@@ -36847,6 +36847,301 @@ window.decouperCSV = decouperCSV;
 
 
 // ==============================================================================
+// LIRE UN CLASSEUR : .xlsx (Excel) ET .ods (LibreOffice)
+// ==============================================================================
+//
+// « Fais tous les imports. » Le bouton ne lisait que du .csv et du .txt, et ce
+// n'est pas ce qui atterrit dans le dossier : Pronote propose l'export Excel,
+// et le professeur qui tient sa liste à la main la tient dans LibreOffice. On
+// lui demandait donc, avant même de commencer, d'ouvrir son fichier et de le
+// réenregistrer dans un autre format — une manœuvre à expliquer, donc une
+// manœuvre à rater.
+//
+// Embarquer une bibliothèque de lecture de classeurs coûterait quelques
+// centaines de kilo-octets pour un usage de deux minutes par année scolaire.
+// Or un classeur n'est qu'une archive ZIP de fichiers XML, et le dépôt sait
+// DÉJÀ décompresser : « DecompressionStream('deflate-raw') » sert aux liens de
+// partage depuis des mois. On lit donc l'archive nous-mêmes, et le classeur
+// redevient le texte que « analyserListe » sait déjà analyser — pas un
+// kilo-octet de plus dans le dossier.
+
+// Le ZIP écrit ses nombres en petit-boutien, sur deux ou quatre octets.
+function entierDuZip(octets, pos, taille) {
+    let n = 0;
+    for (let i = taille - 1; i >= 0; i--) n = n * 256 + (octets[pos + i] || 0);
+    return n;
+}
+
+const ZIP_FIN = 0x06054b50;      // fin du catalogue
+const ZIP_ENTREE = 0x02014b50;   // une entrée du catalogue
+const ZIP_LOCAL = 0x04034b50;    // l'en-tête qui précède les octets d'un membre
+
+// UNE ARCHIVE ZIP SE LIT PAR LA FIN : son catalogue est à la fin, et sa
+// signature peut être suivie d'un commentaire de longueur quelconque. On
+// remonte donc depuis le dernier octet. Le commentaire tient sur deux octets
+// de longueur, donc jamais plus de 65535 : au-delà, ce n'est pas un ZIP.
+function finDuCatalogueZip(octets) {
+    if (!octets || octets.length < 22) return -1;
+    const plancher = Math.max(0, octets.length - (22 + 65535));
+    for (let p = octets.length - 22; p >= plancher; p--) {
+        if (entierDuZip(octets, p, 4) === ZIP_FIN) return p;
+    }
+    return -1;
+}
+
+function catalogueDuZip(octets) {
+    const fin = finDuCatalogueZip(octets);
+    if (fin < 0) return null;
+    const combien = entierDuZip(octets, fin + 10, 2);
+    let p = entierDuZip(octets, fin + 16, 4);
+    const entrees = [];
+    const decodeur = new TextDecoder();
+    for (let i = 0; i < combien; i++) {
+        if (entierDuZip(octets, p, 4) !== ZIP_ENTREE) break;
+        const methode = entierDuZip(octets, p + 10, 2);
+        const comprimee = entierDuZip(octets, p + 20, 4);
+        const nomLong = entierDuZip(octets, p + 28, 2);
+        const extraLong = entierDuZip(octets, p + 30, 2);
+        const motLong = entierDuZip(octets, p + 32, 2);
+        const debut = entierDuZip(octets, p + 42, 4);
+        const nom = decodeur.decode(octets.subarray(p + 46, p + 46 + nomLong));
+        entrees.push({ nom, methode, comprimee, debut });
+        p += 46 + nomLong + extraLong + motLong;
+    }
+    return entrees.length ? entrees : null;
+}
+
+// On prend les tailles dans le CATALOGUE, jamais dans l'en-tête local : quand
+// le classeur a été écrit au fil de l'eau (le drapeau « descripteur de
+// données »), l'en-tête local annonce des tailles nulles et seul le catalogue
+// dit la vérité. LibreOffice écrit ainsi.
+async function tirerDuZip(octets, entree) {
+    const tete = entree.debut;
+    if (entierDuZip(octets, tete, 4) !== ZIP_LOCAL) return null;
+    const nomLong = entierDuZip(octets, tete + 26, 2);
+    const extraLong = entierDuZip(octets, tete + 28, 2);
+    const debut = tete + 30 + nomLong + extraLong;
+    const corps = octets.subarray(debut, debut + entree.comprimee);
+    // 0 : rangé tel quel — c'est ce que font les deux logiciels pour le
+    // « mimetype » d'un .ods, et c'est ce qu'écrit un classeur minuscule.
+    if (entree.methode === 0) return new TextDecoder().decode(corps);
+    if (entree.methode !== 8) return null;
+    try {
+        return await decomprimer('1', corps);
+    } catch (e) {
+        return null;
+    }
+}
+
+// Les entités XML. Les cinq nommées, et les numériques : un prénom accentué
+// sorti d'un vieux tableur arrive parfois en « &#233; ».
+function deEntitesXml(texte) {
+    return String(texte)
+        .replace(/&#x([0-9a-fA-F]+);/g, (m, h) => String.fromCodePoint(parseInt(h, 16)))
+        .replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(Number(d)))
+        .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+        // L'esperluette en DERNIER : la remettre d'abord ferait relire comme
+        // une entité ce qui n'en est pas une, « &amp;lt; » devenant « < ».
+        .replace(/&amp;/g, '&');
+}
+
+// Un élément XML, bornes comprises, sans se laisser prendre par les éléments
+// vides : une expression paresseuse qui cherche « </c> » depuis un « <c/> »
+// avalerait la case suivante. On distingue donc les deux formes.
+function elementsXml(xml, nom) {
+    const motif = new RegExp('<' + nom + '(\\s[^>]*?)?(/>|>([\\s\\S]*?)</' + nom + '>)', 'g');
+    const trouves = [];
+    let m;
+    while ((m = motif.exec(xml))) {
+        trouves.push({ attributs: m[1] || '', dedans: m[3] === undefined ? '' : m[3] });
+    }
+    return trouves;
+}
+
+function attributXml(attributs, nom) {
+    const m = new RegExp('\\s' + nom + '="([^"]*)"').exec(attributs || '');
+    return m ? deEntitesXml(m[1]) : null;
+}
+
+// « AB » est la 28e colonne. Une liste exportée a souvent des cases vides au
+// milieu, et le tableur ne les écrit pas : sans lire la référence, les noms
+// glisseraient d'une colonne.
+function numeroDeColonneXlsx(ref) {
+    let n = 0;
+    for (const c of String(ref).toUpperCase()) {
+        const v = c.charCodeAt(0) - 64;
+        if (v < 1 || v > 26) break;
+        n = n * 26 + v;
+    }
+    return n;
+}
+
+// Les <t> d'un même mot sont des MORCEAUX du même mot : « Du » et « pont »
+// s'il a été écrit en deux styles. On les recolle sans rien entre eux. Le
+// <rPh> part d'abord : c'est une prononciation, pas le nom.
+function texteDesTXml(bloc) {
+    const propre = String(bloc).replace(/<rPh[\s\S]*?<\/rPh>/g, '');
+    return elementsXml(propre, 't').map(e => deEntitesXml(e.dedans)).join('');
+}
+
+function motsPartagesDuXlsx(xml) {
+    return elementsXml(xml || '', 'si').map(e => texteDesTXml(e.dedans));
+}
+
+function lignesDuXlsx(feuille, mots) {
+    const lignes = [];
+    for (const ligne of elementsXml(feuille || '', 'row')) {
+        const cases = [];
+        for (const c of elementsXml(ligne.dedans, 'c')) {
+            const ref = attributXml(c.attributs, 'r');
+            const ou = ref ? Math.max(1, numeroDeColonneXlsx(ref)) - 1 : cases.length;
+            const type = attributXml(c.attributs, 't') || 'n';
+            let valeur = '';
+            if (type === 's') {
+                const i = Number((elementsXml(c.dedans, 'v')[0] || {}).dedans);
+                valeur = mots[i] === undefined ? '' : mots[i];
+            } else if (type === 'inlineStr' || type === 'str') {
+                valeur = type === 'str'
+                    ? deEntitesXml((elementsXml(c.dedans, 'v')[0] || {}).dedans || '')
+                    : texteDesTXml(c.dedans);
+            } else {
+                const v = elementsXml(c.dedans, 'v')[0];
+                valeur = v ? deEntitesXml(v.dedans) : '';
+            }
+            while (cases.length < ou) cases.push('');
+            cases[ou] = valeur;
+        }
+        lignes.push(cases);
+    }
+    return lignes;
+}
+
+// Le .ods répète : « table:number-columns-repeated="18" » pour dix-huit cases
+// vides de suite, et autant pour les lignes. LibreOffice en met des centaines
+// à la fin de chaque feuille. On ne répète donc PAS une ligne vide — sinon la
+// liste de vingt-huit élèves deviendrait mille lignes à parcourir — et on
+// borne la répétition des colonnes au-delà de toute feuille raisonnable.
+const ODS_COLONNES_MAX = 256;
+
+function lignesDuOds(xml) {
+    const premiere = elementsXml(xml || '', 'table:table')[0];
+    if (!premiere) return [];
+    const lignes = [];
+    for (const ligne of elementsXml(premiere.dedans, 'table:table-row')) {
+        const cases = [];
+        const uneCase = (c) => {
+            const combien = Math.min(
+                ODS_COLONNES_MAX,
+                Math.max(1, Number(attributXml(c.attributs, 'table:number-columns-repeated')) || 1));
+            const valeur = elementsXml(c.dedans, 'text:p')
+                .map(p => deEntitesXml(p.dedans.replace(/<[^>]*>/g, '')))
+                .join(' ').trim();
+            for (let i = 0; i < combien; i++) cases.push(valeur);
+        };
+        for (const c of elementsXml(ligne.dedans, 'table:table-cell')) uneCase(c);
+        const vide = !cases.some(v => v !== '');
+        const fois = vide ? 1 : Math.max(1,
+            Number(attributXml(ligne.attributs, 'table:number-rows-repeated')) || 1);
+        for (let i = 0; i < Math.min(fois, 64); i++) lignes.push(cases.slice());
+    }
+    return lignes;
+}
+
+// Les lignes et les colonnes vides de la fin partent : un tableur en laisse
+// toujours, et « analyserListe » compterait une colonne de plus.
+function rognerLesLignes(lignes) {
+    const utiles = lignes.map(l => l.map(v => String(v === undefined ? '' : v)));
+    while (utiles.length && !utiles[utiles.length - 1].some(v => v.trim())) utiles.pop();
+    let largeur = 0;
+    utiles.forEach(l => {
+        for (let i = l.length - 1; i >= 0; i--) {
+            if (l[i].trim()) { largeur = Math.max(largeur, i + 1); break; }
+        }
+    });
+    return utiles.map(l => {
+        const coupe = l.slice(0, largeur);
+        while (coupe.length < largeur) coupe.push('');
+        return coupe;
+    });
+}
+
+// On rend du texte, pas un tableau : tout le reste de l'import existe déjà et
+// travaille sur du texte — l'aperçu, le choix des colonnes, le séparateur, le
+// recours quand la lecture s'est trompée. Un classeur qui devient du texte
+// hérite de tout cela d'un coup. La tabulation sépare, et une case qui en
+// contient se protège comme dans un CSV, puisque « decouperCSV » sait lire
+// les guillemets.
+function texteDesLignes(lignes) {
+    return lignes.map(l => l.map(v => (
+        /[\t\n\r"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v
+    )).join('\t')).join('\n');
+}
+
+// On choisit la PREMIÈRE feuille du classeur. Un export de Pronote n'en a
+// qu'une, et le professeur voit tout de suite, dans l'aperçu, si la lecture
+// s'est trompée.
+async function texteDUnClasseur(octets) {
+    const entrees = catalogueDuZip(octets);
+    if (!entrees) return null;
+    const trouver = (nom) => entrees.find(e => e.nom === nom);
+    const feuilles = entrees
+        .filter(e => /^xl\/worksheets\/sheet[^/]*\.xml$/.test(e.nom))
+        .sort((a, b) => a.nom.localeCompare(b.nom, 'en', { numeric: true }));
+    if (feuilles.length) {
+        const partages = trouver('xl/sharedStrings.xml');
+        const mots = partages ? motsPartagesDuXlsx(await tirerDuZip(octets, partages)) : [];
+        const feuille = await tirerDuZip(octets, feuilles[0]);
+        if (feuille === null) return null;
+        return texteDesLignes(rognerLesLignes(lignesDuXlsx(feuille, mots)));
+    }
+    const contenu = trouver('content.xml');
+    if (contenu) {
+        const xml = await tirerDuZip(octets, contenu);
+        if (xml === null) return null;
+        return texteDesLignes(rognerLesLignes(lignesDuOds(xml)));
+    }
+    return null;
+}
+
+// UN CLASSEUR SE RECONNAÎT À SES OCTETS, pas à son nom. Un fichier renommé
+// « liste.csv » mais enregistré en Excel est un cas ordinaire, et l'inverse
+// aussi. « PK » est la signature de toute archive ZIP.
+function laSignatureDUnClasseur(octets) {
+    return !!octets && octets.length > 4 && octets[0] === 0x50 && octets[1] === 0x4b;
+}
+
+// Le point d'entrée du bouton : un fichier, du texte. Qu'il soit tableur ou
+// non, on rend du texte, et le reste de l'import ne sait pas la différence.
+async function texteDUnFichierDeListe(fichier) {
+    const octets = new Uint8Array(await fichier.arrayBuffer());
+    if (laSignatureDUnClasseur(octets)) {
+        const texte = await texteDUnClasseur(octets);
+        if (texte !== null) return { texte, classeur: true };
+        // Une archive qui n'est pas un classeur : un .zip, un .docx. On ne la
+        // lit pas comme du texte — ce serait déverser des octets binaires dans
+        // la liste des élèves.
+        return { texte: null, classeur: true };
+    }
+    // Le BOM d'Excel, et les accents : « analyserListe » retire déjà le BOM,
+    // mais il faut décoder en UTF-8 pour qu'il y ait quelque chose à retirer.
+    return { texte: new TextDecoder().decode(octets), classeur: false };
+}
+
+window.texteDUnClasseur = texteDUnClasseur;
+window.texteDUnFichierDeListe = texteDUnFichierDeListe;
+window.catalogueDuZip = catalogueDuZip;
+window.lignesDuXlsx = lignesDuXlsx;
+window.lignesDuOds = lignesDuOds;
+window.motsPartagesDuXlsx = motsPartagesDuXlsx;
+window.rognerLesLignes = rognerLesLignes;
+window.texteDesLignes = texteDesLignes;
+window.deEntitesXml = deEntitesXml;
+window.numeroDeColonneXlsx = numeroDeColonneXlsx;
+window.laSignatureDUnClasseur = laSignatureDUnClasseur;
+
+
+// ==============================================================================
 // UNE CLASSE POUR ESSAYER
 // On ne découvre pas ce que fait le bilan sur une classe vide, et l'on n'a pas
 // envie d'inventer trente élèves à la main pour voir à quoi il ressemble. Cette
@@ -37166,8 +37461,8 @@ async function openClassManagerModal(classeVoulue, vueVoulue) {
                     <textarea id="cm-paste-area" placeholder="Collez ici une liste d'élèves (un par ligne, ou copié depuis Excel/Sheets)"></textarea>
                     <div style="display:flex; gap:8px; margin-top:6px;">
                         <button id="cm-import-paste-btn" class="btn-action secondary" style="flex:1;">📋 Lire le texte collé</button>
-                        <button id="cm-import-file-btn" class="btn-action secondary" style="flex:1;">📄 Lire un fichier .csv</button>
-                        <input type="file" id="cm-import-file-input" accept=".csv,.txt" style="display:none;">
+                        <button id="cm-import-file-btn" class="btn-action secondary" style="flex:1;">📄 Lire un fichier (.csv, Excel, LibreOffice)</button>
+                        <input type="file" id="cm-import-file-input" accept=".csv,.txt,.tsv,.xlsx,.ods,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet" style="display:none;">
                     </div>
                     <!-- Rien n'est importé avant que le professeur ait vu ce
                          qui va l'être : c'est là que se corrige le choix des
@@ -37914,13 +38209,29 @@ async function openClassManagerModal(classeVoulue, vueVoulue) {
         const importFileInput = box.querySelector('#cm-import-file-input');
         if (importFileBtn && importFileInput) {
             importFileBtn.onclick = () => importFileInput.click();
-            importFileInput.onchange = () => {
+            importFileInput.onchange = async () => {
                 const file = importFileInput.files[0];
-                if (!file || !getSelected()) return;
-                const reader = new FileReader();
-                reader.onload = (e) => lireEtAjouter(e.target.result);
-                reader.readAsText(file);
                 importFileInput.value = '';
+                if (!file || !getSelected()) return;
+                let lu = null;
+                try {
+                    lu = await texteDUnFichierDeListe(file);
+                } catch (e) {
+                    lu = null;
+                }
+                // UN FICHIER QU'ON NE SAIT PAS LIRE LE DIT, et le dit avec le
+                // nom du format : « rien à importer » laisserait croire que la
+                // liste est vide alors que c'est le fichier qui est d'un autre
+                // monde — un .docx, un .zip, un .numbers.
+                if (!lu || lu.texte === null) {
+                    if (typeof showToast === 'function') {
+                        showToast(lu && lu.classeur
+                            ? 'Ce fichier n’est pas un classeur lisible (essayez .xlsx, .ods ou .csv)'
+                            : 'Fichier illisible');
+                    }
+                    return;
+                }
+                lireEtAjouter(lu.texte);
             };
         }
 

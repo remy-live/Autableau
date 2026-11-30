@@ -677,4 +677,184 @@ function edtPdf() {
     return Buffer.from(out, 'latin1');
 }
 
-module.exports = { APP_URL, CHROMIUM, creerRapport, ouvrirApp, tableauVierge, petitPdf, pdfA4, fichePdf, edtPdf, polyDense, polyEnCases, polyEnCouleur, tableDAddition, rechargerApp};
+// --- FABRIQUER DE VRAIS CLASSEURS ------------------------------------------
+//
+// Pour éprouver la lecture des .xlsx et des .ods, il faut de VRAIS fichiers :
+// une archive ZIP avec son catalogue, ses sommes de contrôle et ses deux
+// méthodes de rangement. Du XML écrit à la main n'éprouverait que la moitié du
+// chemin — justement pas celle où l'on se trompe.
+
+const zlib = require('zlib');
+
+const TABLE_CRC = (() => {
+    const t = new Int32Array(256);
+    for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        t[n] = c;
+    }
+    return t;
+})();
+
+function crc32(buf) {
+    let c = -1;
+    for (let i = 0; i < buf.length; i++) c = TABLE_CRC[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ -1) >>> 0;
+}
+
+// Les entrées : { nom, texte, ranger, fluide }.
+//   « ranger » met le membre tel quel (méthode 0), comme le font les deux
+//   logiciels pour le « mimetype » d'un .ods, et comme le fait tout écrivain
+//   de ZIP pour un membre trop petit pour gagner à être dégonflé.
+//   « fluide » écrit le membre AU FIL DE L'EAU : l'en-tête local annonce des
+//   tailles nulles, le drapeau « descripteur de données » est lévé, et les
+//   vraies tailles ne sont dites qu'APRÈS les octets — et dans le catalogue.
+//   LibreOffice écrit ainsi, et c'est le piège : un lecteur qui croit
+//   l'en-tête local lit zéro octet et rend une feuille vide.
+function faireUnZip(entrees) {
+    const locaux = [];
+    const catalogue = [];
+    let position = 0;
+    entrees.forEach(e => {
+        const nom = Buffer.from(e.nom, 'utf8');
+        const clair = Buffer.from(e.texte, 'utf8');
+        const corps = e.ranger ? clair : zlib.deflateRawSync(clair);
+        const methode = e.ranger ? 0 : 8;
+        const somme = crc32(clair);
+
+        const tete = Buffer.alloc(30);
+        tete.writeUInt32LE(0x04034b50, 0);
+        tete.writeUInt16LE(20, 4);
+        tete.writeUInt16LE(e.fluide ? 0x08 : 0, 6);
+        tete.writeUInt16LE(methode, 8);
+        tete.writeUInt32LE(e.fluide ? 0 : somme, 14);
+        tete.writeUInt32LE(e.fluide ? 0 : corps.length, 18);
+        tete.writeUInt32LE(e.fluide ? 0 : clair.length, 22);
+        tete.writeUInt16LE(nom.length, 26);
+        locaux.push(tete, nom, corps);
+        if (e.fluide) {
+            const apres = Buffer.alloc(16);
+            apres.writeUInt32LE(0x08074b50, 0);
+            apres.writeUInt32LE(somme, 4);
+            apres.writeUInt32LE(corps.length, 8);
+            apres.writeUInt32LE(clair.length, 12);
+            locaux.push(apres);
+        }
+
+        const fiche = Buffer.alloc(46);
+        fiche.writeUInt32LE(0x02014b50, 0);
+        fiche.writeUInt16LE(20, 4);
+        fiche.writeUInt16LE(20, 6);
+        fiche.writeUInt16LE(e.fluide ? 0x08 : 0, 8);
+        fiche.writeUInt16LE(methode, 10);
+        fiche.writeUInt32LE(somme, 16);
+        fiche.writeUInt32LE(corps.length, 20);
+        fiche.writeUInt32LE(clair.length, 24);
+        fiche.writeUInt16LE(nom.length, 28);
+        fiche.writeUInt32LE(position, 42);
+        catalogue.push(fiche, nom);
+
+        position += 30 + nom.length + corps.length + (e.fluide ? 16 : 0);
+    });
+    const membres = Buffer.concat(locaux);
+    const table = Buffer.concat(catalogue);
+    const fin = Buffer.alloc(22);
+    fin.writeUInt32LE(0x06054b50, 0);
+    fin.writeUInt16LE(entrees.length, 8);
+    fin.writeUInt16LE(entrees.length, 10);
+    fin.writeUInt32LE(table.length, 12);
+    fin.writeUInt32LE(membres.length, 16);
+    return Buffer.concat([membres, table, fin]);
+}
+
+function echapperXml(t) {
+    return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function lettreDeColonne(n) {
+    let s = '';
+    while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = (n - r - 1) / 26; }
+    return s;
+}
+
+// Un .xlsx comme Excel l'écrit : les textes dans la table partagée, les
+// nombres en clair, et les cases vides tout simplement absentes — c'est
+// pourquoi la référence « r » de chaque case est indispensable à la lecture.
+function classeurXlsx(lignes, options) {
+    const o = options || {};
+    const mots = [];
+    const numeroDuMot = (t) => {
+        const i = mots.indexOf(t);
+        if (i >= 0) return i;
+        mots.push(t);
+        return mots.length - 1;
+    };
+    const corps = lignes.map((ligne, y) => {
+        const cases = ligne.map((v, x) => {
+            const ref = lettreDeColonne(x + 1) + (y + 1);
+            if (v === '' || v === null || v === undefined) return '';
+            if (typeof v === 'number') return `<c r="${ref}"><v>${v}</v></c>`;
+            if (o.enLigne) return `<c r="${ref}" t="inlineStr"><is><t>${echapperXml(v)}</t></is></c>`;
+            return `<c r="${ref}" t="s"><v>${numeroDuMot(String(v))}</v></c>`;
+        }).filter(Boolean).join('');
+        return `<row r="${y + 1}">${cases}</row>`;
+    }).join('');
+
+    const feuille = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        + '<sheetData>' + corps + '</sheetData></worksheet>';
+    const partages = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        + `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${mots.length}" uniqueCount="${mots.length}">`
+        + mots.map(m => `<si><t>${echapperXml(m)}</t></si>`).join('') + '</sst>';
+
+    const entrees = [
+        { nom: '[Content_Types].xml', texte: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>' },
+        { nom: '_rels/.rels', texte: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+        { nom: 'xl/workbook.xml', texte: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets><sheet name="Feuille1" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+        { nom: 'xl/worksheets/sheet1.xml', texte: feuille }
+    ];
+    if (mots.length) entrees.push({ nom: 'xl/sharedStrings.xml', texte: partages });
+    if (o.enPlus) o.enPlus.forEach(e => entrees.push(e));
+    entrees.forEach(e => { if (o.ranger) e.ranger = true; if (o.fluide) e.fluide = true; });
+    return faireUnZip(entrees);
+}
+
+// Un .ods comme LibreOffice l'écrit : son « mimetype » rangé tel quel en
+// premier membre, et ses répétitions — une case vide répétée dix-huit fois,
+// des centaines de lignes vides à la fin de la feuille.
+function classeurOds(lignes, options) {
+    const o = options || {};
+    const uneCase = (v) => {
+        if (v === '' || v === null || v === undefined) return '<table:table-cell/>';
+        if (typeof v === 'number') {
+            return `<table:table-cell office:value-type="float" office:value="${v}"><text:p>${v}</text:p></table:table-cell>`;
+        }
+        return `<table:table-cell office:value-type="string"><text:p>${echapperXml(v)}</text:p></table:table-cell>`;
+    };
+    const corps = lignes.map(ligne => {
+        const cases = ligne.map(uneCase).join('');
+        return `<table:table-row>${cases}<table:table-cell table:number-columns-repeated="${o.videsEnFin || 14}"/></table:table-row>`;
+    }).join('')
+        + `<table:table-row table:number-rows-repeated="${o.lignesVidesEnFin || 1048000}"><table:table-cell table:number-columns-repeated="16384"/></table:table-row>`;
+
+    const contenu = '<?xml version="1.0" encoding="UTF-8"?>'
+        + '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"'
+        + ' xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"'
+        + ' xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">'
+        + '<office:body><office:spreadsheet>'
+        + '<table:table table:name="Feuille1">' + corps + '</table:table>'
+        + '</office:spreadsheet></office:body></office:document-content>';
+
+    const entrees = [
+        { nom: 'mimetype', texte: 'application/vnd.oasis.opendocument.spreadsheet', ranger: true },
+        { nom: 'META-INF/manifest.xml', texte: '<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"/>' },
+        { nom: 'content.xml', texte: contenu }
+    ];
+    if (o.enPlus) o.enPlus.forEach(e => entrees.push(e));
+    entrees.forEach(e => { if (o.fluide) e.fluide = true; });
+    if (o.ranger) entrees.forEach(e => { e.ranger = true; });
+    return faireUnZip(entrees);
+}
+
+module.exports = { APP_URL, CHROMIUM, creerRapport, ouvrirApp, tableauVierge, petitPdf, pdfA4, fichePdf, edtPdf, polyDense, polyEnCases, polyEnCouleur, tableDAddition, rechargerApp, faireUnZip, classeurXlsx, classeurOds, crc32};
