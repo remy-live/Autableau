@@ -37140,6 +37140,351 @@ window.deEntitesXml = deEntitesXml;
 window.numeroDeColonneXlsx = numeroDeColonneXlsx;
 window.laSignatureDUnClasseur = laSignatureDUnClasseur;
 
+// ==============================================================================
+// LA GÉOMÉTRIE DES FEUILLES DE CLASSE
+// ==============================================================================
+//
+//   « Il faut que tout tienne sur une feuille. »
+//   « Idéalement pour les listes de classe il faudrait que ça occupe toute la
+//     hauteur de la feuille. »
+//   « L'idéal est évidemment d'occuper l'espace. »
+//
+// Deux exigences qui se contredisent dès qu'une classe est un peu grosse, et
+// tout ce fichier ne fait que les arbitrer. On raisonne en MILLIMÈTRES DE
+// PAPIER, pas en points d'écran : c'est du papier qui sort de l'imprimante, et
+// la maquette s'était déjà fait prendre à calculer un millimètre de paysage
+// comme un millimètre de portrait — le plancher de six millimètres en valait
+// huit et demi, et la feuille du conseil débordait de son pied de page.
+//
+// RIEN ICI NE TOUCHE À L'ÉCRAN. Pas un « getBoundingClientRect », pas une
+// toile : des nombres qui entrent, des nombres qui sortent. C'est ce qui rend
+// la chose mesurable — et c'est aussi ce qui fait que l'aperçu à l'écran et le
+// PDF imprimé décident la MÊME chose, puisqu'ils partagent ce calcul au lieu
+// d'en avoir chacun un.
+
+const FEUILLE_A4 = { petit: 210, grand: 297 };
+
+// Le bord que les imprimantes familiales ne savent pas atteindre.
+const MARGE_MM = 10;
+
+// LE PLANCHER ET LE PLAFOND DE LA LIGNE.
+// Six millimètres : en dessous, on ne pose plus un chiffre à la main — mesuré
+// sur du papier, un « 14,5 » écrit au stylo demande cinq millimètres de haut.
+// Onze : au-delà, la feuille a l'air vide et le professeur croit qu'il manque
+// des élèves.
+const LIGNE_MINI_MM = 6;
+const LIGNE_MAXI_MM = 11;
+
+// « Je trouve que la colonne pour les prénoms est trop grande, il faut
+// s'arrêter au plus long nom et prénom. » Trente-six millimètres est le point
+// au-delà duquel on coupe plutôt que d'élargir : c'est la largeur de
+// « BENALI Yanis » et d'une grande moitié des noms de collège.
+const LARGEUR_NOM_MAXI_MM = 36;
+
+// La police dans sa ligne, et la case à cocher dans la sienne. Trois
+// millimètres de haut de police, c'est huit points et demi : la taille d'un
+// tableau de notes de Pronote.
+const PART_DE_LA_LIGNE = 0.66;
+const POLICE_MINI_MM = 1.8;
+const POLICE_MAXI_MM = 3.0;
+const PART_DE_LA_COCHE = 0.6;
+const COCHE_MAXI_MM = 3.9;
+
+const POINT_EN_MM = 25.4 / 72;
+
+function borner(v, bas, haut) {
+    return Math.min(haut, Math.max(bas, v));
+}
+
+// ------------------------------------------------------------------------------
+// MESURER UN MOT SANS ÉCRAN
+// ------------------------------------------------------------------------------
+//
+// IL FAUT MESURER LES NOMS POUR SAVOIR OÙ LES COUPER, et la mesure doit être
+// celle du PAPIER. Mesurer sur une toile donnerait la largeur de la police que
+// le navigateur a trouvée ce jour-là, qui n'est pas celle que l'imprimante
+// posera — et la colonne calculée juste à l'écran déborderait dans le PDF.
+//
+// On embarque donc les largeurs de l'Helvetica, la police que tout lecteur de
+// PDF possède sans qu'on l'envoie. Elles sont en millièmes de cadratin : la
+// largeur d'un mot de huit points et demi se lit directement. Et les lettres
+// accentuées y ont EXACTEMENT la largeur de leur lettre nue — « é » vaut « e »
+// —, parce qu'un accent se compose par-dessus sans élargir : on n'a donc pas
+// deux cents largeurs de plus à retenir, une table de correspondance suffit.
+const LARGEURS_HELVETICA = {
+    // de l'espace au tilde, dans l'ordre des codes
+    normal: [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278,
+        333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278,
+        278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722,
+        278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667,
+        944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556,
+        556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333,
+        500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584],
+    gras: [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278,
+        333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333,
+        333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722,
+        278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667,
+        944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611,
+        556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389,
+        556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584]
+};
+
+// Une lettre accentuée vaut sa lettre nue. On passe par la décomposition
+// d'Unicode plutôt que par une liste à tenir : « normalize('NFD') » sépare la
+// lettre de son accent, et il n'y a plus qu'à jeter l'accent.
+//
+// SAUF POUR LE i, ET C'EST LA SEULE EXCEPTION : en Helvetica, le i accentué
+// est PLUS LARGE que le i nu — deux cent soixante-dix-huit millièmes contre
+// deux cent vingt-deux. Le fût du i est si étroit que l'accent dépasse, et la
+// fonte lui fait de la place. L'exception compte : « Loïc », « Benoît » et
+// « Maïté » sont des prénoms de classe. Nous avions écrit la règle générale
+// sans l'exception, et c'est la table de jsPDF qui a dit non.
+const ACCENT_ELARGIT = { i: [278, 278] };
+
+const LARGEURS_A_PART = {
+    'Œ': [1000, 1000], 'œ': [944, 944], 'Æ': [1000, 1000], 'æ': [889, 889],
+    'ß': [611, 611], 'Ø': [778, 778], 'ø': [611, 611], 'Þ': [667, 667],
+    '’': [222, 238], '‘': [222, 238], '“': [333, 500], '”': [333, 500],
+    '…': [1000, 1000], '–': [556, 556], '—': [1000, 1000], '°': [400, 400],
+    '«': [556, 556], '»': [556, 556],
+    // L'espace insécable, écrite en clair : invisible dans la source, elle
+    // serait illisible et impossible à chercher.
+    '\u00A0': [278, 278]
+};
+
+function largeurEnMilliemes(texte, gras) {
+    const table = LARGEURS_HELVETICA[gras ? 'gras' : 'normal'];
+    const rang = gras ? 1 : 0;
+    let somme = 0;
+    for (const signe of String(texte === undefined || texte === null ? '' : texte)) {
+        const code = signe.codePointAt(0);
+        if (code >= 32 && code <= 126) { somme += table[code - 32]; continue; }
+        const apart = LARGEURS_A_PART[signe];
+        if (apart) { somme += apart[rang]; continue; }
+        // La lettre nue sous l'accent.
+        const decompose = signe.normalize('NFD');
+        const nue = decompose.replace(/[̀-ͯ]/g, '');
+        const elargi = (nue !== decompose) && ACCENT_ELARGIT[nue];
+        if (elargi) { somme += elargi[rang]; continue; }
+        const c = nue ? nue.codePointAt(0) : 0;
+        if (c >= 32 && c <= 126) { somme += table[c - 32]; continue; }
+        // Un signe qu'on ne connaît pas : on compte comme un « n », pour ne
+        // jamais rendre une largeur nulle qui ferait croire que ça rentre.
+        somme += table['n'.charCodeAt(0) - 32];
+    }
+    return somme;
+}
+
+// La largeur d'un mot, en millimètres, pour une police donnée en millimètres
+// de hauteur de cadratin.
+function largeurMm(texte, gras, policeMm) {
+    return largeurEnMilliemes(texte, gras) / 1000 * (Number(policeMm) || 0);
+}
+
+function policeEnPoints(policeMm) {
+    return (Number(policeMm) || 0) / POINT_EN_MM;
+}
+
+// ------------------------------------------------------------------------------
+// LE NOM ET LE PRÉNOM, QUAND L'IMPORT N'EN DONNE QU'UN
+// ------------------------------------------------------------------------------
+//
+// La liste importée range les élèves sous un seul nom : « ALMEIDA Alicia ». La
+// feuille, elle, veut les deux morceaux — le nom en gras, le prénom à côté, et
+// surtout pour pouvoir RANGER : « pour l'ordre des élèves on peut ranger comme
+// on souhaite ».
+//
+// LA MAJUSCULE DIT LE NOM DE FAMILLE, et c'est ainsi que l'écrivent la vie
+// scolaire, Pronote et le professeur qui tape sa liste. On prend donc la plus
+// longue suite de mots tout en majuscules — « DE LA TOUR Marie » en a trois.
+// Sans majuscule pour trancher, on suit l'ordre français ordinaire, prénom
+// d'abord : « Léa Martin ».
+// Les particules qui ne tiennent pas debout seules : un élève ne s'appelle pas
+// « DE », il s'appelle « DE LA TOUR ».
+const PARTICULE = /^(de|du|des|la|le|les|d|l|van|von|der|den|ten|el|al|ben|bin|da|di|do|dos|della|mac|mc|o|saint|sainte|st|ste)['’]?$/i;
+
+function separerNomEtPrenom(complet, options) {
+    const o = options || {};
+    const mots = String(complet || '').trim().split(/\s+/).filter(Boolean);
+    if (!mots.length) return { nom: '', prenom: '' };
+    if (mots.length === 1) {
+        return o.inverse ? { nom: mots[0], prenom: '' } : { nom: '', prenom: mots[0] };
+    }
+    const majuscule = (m) => /\p{Lu}/u.test(m) && !/\p{Ll}/u.test(m);
+    let debut = -1, fin = -1, longue = 0;
+    for (let i = 0; i < mots.length; i++) {
+        if (!majuscule(mots[i])) continue;
+        let j = i;
+        while (j + 1 < mots.length && majuscule(mots[j + 1])) j++;
+        if (j - i + 1 > longue) { longue = j - i + 1; debut = i; fin = j; }
+        i = j;
+    }
+    if (debut >= 0 && !o.inverse) {
+        // TOUT EN MAJUSCULES : la majuscule ne dit plus rien, puisqu'elle est
+        // partout. On suit alors l'ordre des listes de vie scolaire, qui
+        // mettent le nom d'abord — mais une particule ne tient pas debout
+        // seule : « DE LA TOUR MARIE » donnerait un élève nommé « DE ».
+        if (longue === mots.length) {
+            let k = 0;
+            while (k + 1 < mots.length - 1 && PARTICULE.test(mots[k])) k++;
+            return {
+                nom: mots.slice(0, k + 1).join(' '),
+                prenom: mots.slice(k + 1).join(' ')
+            };
+        }
+        return {
+            nom: mots.slice(debut, fin + 1).join(' '),
+            prenom: mots.slice(0, debut).concat(mots.slice(fin + 1)).join(' ')
+        };
+    }
+    return o.inverse
+        ? { nom: mots.slice(0, -1).join(' '), prenom: mots[mots.length - 1] }
+        : { nom: mots.slice(1).join(' '), prenom: mots[0] };
+}
+
+// « Pour l'ordre des élèves on peut ranger comme on souhaite. » Trois ordres,
+// et le troisième est celui du fichier : une liste de vie scolaire arrive déjà
+// rangée, et y toucher ferait perdre le repère de celui qui la relit.
+function ordonnerLesEleves(eleves, ordre) {
+    const liste = (eleves || []).slice();
+    if (ordre === 'fichier') return liste;
+    const cle = (e) => ordre === 'prenom'
+        ? [e.prenom || '', e.nom || ''] : [e.nom || '', e.prenom || ''];
+    return liste.sort((a, b) => {
+        const ka = cle(a), kb = cle(b);
+        return ka[0].localeCompare(kb[0], 'fr', { sensitivity: 'base' })
+            || ka[1].localeCompare(kb[1], 'fr', { sensitivity: 'base' });
+    });
+}
+
+// ------------------------------------------------------------------------------
+// COUPER UN NOM TROP LONG
+// ------------------------------------------------------------------------------
+//
+// « Ne pas hésiter à couper les noms composés. »
+//
+// « VANDENBERGHE-LECOMTE Arthur » prendrait à lui seul quarante-cinq
+// millimètres pour vingt-sept élèves qui en demandent vingt-cinq. On réduit
+// d'abord la seconde moitié à son initiale, puis, s'il le faut, on coupe.
+//
+// ET C'EST LA TÊTE QUI CÈDE, PAS L'INITIALE. « VANDENBERGH-L. » dit qui c'est ;
+// « VANDENBERGHE… » laisse le doute entre deux frères. Celui qui lit la feuille
+// connaît ses élèves ; celui qui écrit dedans a besoin de la place.
+function nomCoupe(eleve, maxiMm, policeMm) {
+    const nom = String((eleve && eleve.nom) || '');
+    const prenom = String((eleve && eleve.prenom) || '');
+    const large = (n, p) => largeurMm(n, true, policeMm)
+        + (p ? largeurMm(' ' + p, false, policeMm) : 0);
+    if (large(nom, prenom) <= maxiMm) return { nom, prenom, coupe: false };
+
+    let tete = nom;
+    const bouts = nom.split('-');
+    if (bouts.length > 1) {
+        const court = bouts[0] + '-' + bouts.slice(1)
+            .map(b => (b.charAt(0) ? b.charAt(0) + '.' : '')).join('-');
+        if (large(court, prenom) <= maxiMm) return { nom: court, prenom, coupe: true };
+        tete = court;
+    }
+    let queue = '';
+    const tiret = tete.lastIndexOf('-');
+    if (tiret > 0 && /^\p{Lu}\.$/u.test(tete.slice(tiret + 1))) {
+        queue = tete.slice(tiret);
+        tete = tete.slice(0, tiret);
+    }
+    while (tete.length > 3 && large(tete + '…' + queue, prenom) > maxiMm) {
+        tete = tete.slice(0, -1);
+    }
+    return { nom: tete + '…' + queue, prenom, coupe: true };
+}
+
+// La largeur à donner à la colonne : celle du plus long, une fois coupés ceux
+// qui dépassent, plus le bourrage de la cellule.
+const BOURRAGE_DE_CASE_MM = 2.4;
+
+function colonneDesNoms(eleves, policeMm, maxiMm) {
+    const maxi = maxiMm === undefined ? LARGEUR_NOM_MAXI_MM : maxiMm;
+    const coupes = (eleves || []).map(e => nomCoupe(e, maxi, policeMm));
+    let large = 0;
+    coupes.forEach(c => {
+        const l = largeurMm(c.nom, true, policeMm)
+            + (c.prenom ? largeurMm(' ' + c.prenom, false, policeMm) : 0);
+        if (l > large) large = l;
+    });
+    return {
+        largeurMm: Math.min(maxi, large) + BOURRAGE_DE_CASE_MM,
+        maxiMm: maxi,
+        combienCoupes: coupes.filter(c => c.coupe).length,
+        coupes
+    };
+}
+
+// ------------------------------------------------------------------------------
+// COMBIEN DE FEUILLES, ET QUELLE HAUTEUR DE LIGNE
+// ------------------------------------------------------------------------------
+//
+// ET ON PARTAGE À PARTS ÉGALES. Vingt-huit élèves sur deux feuilles, ce n'est
+// pas vingt et huit : c'est quatorze et quatorze. Autrement la première est
+// tassée au plancher pendant que la seconde est aux trois quarts blanche —
+// « l'idéal est évidemment d'occuper l'espace ».
+function partageEnPages(combien, tiennentParPage, pagesImposees) {
+    const n = Math.max(1, Math.round(Number(combien) || 0));
+    const tiennent = Math.max(1, Math.floor(Number(tiennentParPage) || 1));
+    const pages = pagesImposees
+        ? Math.max(1, Math.round(pagesImposees))
+        : Math.max(1, Math.ceil(n / tiennent));
+    return { pages, parPage: Math.max(1, Math.ceil(n / pages)) };
+}
+
+// ET CE QUI NE TIENT PAS NE SE TASSE PAS : ON LE DIT. Sur une seule feuille
+// imposée, on descend sous le plancher plutôt que de déborder — et l'on
+// annonce de combien, en clair, pour que le professeur sache avant d'imprimer.
+function geometrieDesLignes(options) {
+    const o = options || {};
+    const dispo = Math.max(0, Number(o.hauteurDispoMm) || 0);
+    const { pages, parPage } = partageEnPages(o.combien, dispo / LIGNE_MINI_MM,
+        o.pagesImposees);
+    const brute = dispo / parPage;
+    const sousLePlancher = brute < LIGNE_MINI_MM - 1e-9;
+    // LE PLANCHER N'AGIT PAS ICI, IL AGIT PLUS HAUT : c'est lui qui dit
+    // combien d'élèves tiennent, donc combien de feuilles il faut. Une fois le
+    // partage fait, relever la ligne au plancher ne servirait qu'à faire
+    // déborder la feuille qu'on venait d'ajuster. Il ne reste donc que le
+    // plafond, et le drapeau qui dit qu'on est passé dessous.
+    const ligneMm = Math.min(LIGNE_MAXI_MM, brute);
+    return {
+        pages, parPage, sousLePlancher,
+        ligneMm,
+        policeMm: borner(ligneMm * PART_DE_LA_LIGNE, POLICE_MINI_MM, POLICE_MAXI_MM),
+        cocheMm: Math.min(COCHE_MAXI_MM, ligneMm * PART_DE_LA_COCHE),
+        resteMm: Math.max(0, dispo - ligneMm * parPage)
+    };
+}
+
+// Le reste de la largeur, partagé à parts égales : une colonne de devoir plus
+// large qu'une autre n'aurait aucun sens, on y écrit tous la même chose.
+function colonnesEgales(largeurDispoMm, largeurNomMm, combien, minimumMm) {
+    const n = Math.max(0, Math.round(Number(combien) || 0));
+    if (!n) return { largeurMm: 0, tiennent: 0, debordent: 0 };
+    const reste = Math.max(0, largeurDispoMm - largeurNomMm);
+    const mini = minimumMm === undefined ? 8 : minimumMm;
+    const brute = reste / n;
+    if (brute >= mini) return { largeurMm: brute, tiennent: n, debordent: 0 };
+    const tiennent = Math.max(1, Math.floor(reste / mini));
+    return { largeurMm: mini, tiennent, debordent: n - tiennent };
+}
+
+window.borner = borner;
+window.largeurEnMilliemes = largeurEnMilliemes;
+window.largeurMm = largeurMm;
+window.policeEnPoints = policeEnPoints;
+window.separerNomEtPrenom = separerNomEtPrenom;
+window.ordonnerLesEleves = ordonnerLesEleves;
+window.nomCoupe = nomCoupe;
+window.colonneDesNoms = colonneDesNoms;
+window.partageEnPages = partageEnPages;
+window.geometrieDesLignes = geometrieDesLignes;
+window.colonnesEgales = colonnesEgales;
+
 
 // ==============================================================================
 // UNE CLASSE POUR ESSAYER
