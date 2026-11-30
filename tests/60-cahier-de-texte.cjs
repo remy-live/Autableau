@@ -258,8 +258,15 @@ module.exports = async function (browser) {
             attendu: prochain ? jourIso(prochain.jour) : null
         };
     });
+    // « \w » NE CONNAÎT PAS LES ACCENTS, et un mois français en porte.
+    //
+    // Cette vérification a tenu deux ans par chance de calendrier : elle tombe
+    // dès que le prochain cours est en DÉCEMBRE, en FÉVRIER ou en AOÛT —
+    // « mardi 1 décembre » bute sur le « é », et la vérification annonce une
+    // panne du cahier là où il n'y en a aucune. On lit donc les lettres comme
+    // des lettres, accents compris.
     r.verifie('le cahier annonce le prochain cours de cette classe',
-        /Prochain cours : \w+ \d+ \w+, \d+ h/.test(affichee.annonce), affichee.annonce);
+        /Prochain cours : \p{L}+ \d+ \p{L}+, \d+ h/u.test(affichee.annonce), affichee.annonce);
     r.egal('et pose la date d\'échéance dessus', affichee.champ, affichee.attendu);
 
     const sansCreneau = await page.evaluate(async () => {

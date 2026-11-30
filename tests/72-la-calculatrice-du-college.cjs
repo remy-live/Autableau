@@ -59,6 +59,34 @@ module.exports = async function (browser) {
     }, suite);
 
     // ------------------------------------------------------------------
+    // 0. « = » FERME LES PARENTHÈSES RESTÉES OUVERTES
+    //
+    //    « J'ai eu ce bug » — « √0.01 » répondait « Erreur syn. ».
+    //
+    //    La touche « √ » écrit « √( », et c'est voulu : c'est ainsi qu'on sait
+    //    jusqu'où va la racine. Mais l'écriture naturelle DESSINE le trait
+    //    au-dessus du contenu et ne montre aucune parenthèse : on lit
+    //    « √0.01 », on n'a aucune raison de fermer quoi que ce soit, et l'on
+    //    appuie sur « = » devant une expression qui n'est pas finie. Toute
+    //    calculatrice de collège referme ce qui reste ouvert.
+    // ------------------------------------------------------------------
+    r.egal('« √0.01 = » donne un dixième, et non « Erreur syn. »',
+        (await taper(['AC', '√', '0', '.', '0', '1', '='])).ecran, '1/10');
+    r.egal('« √9 = » donne trois', (await taper(['AC', '√', '9', '='])).ecran, '3');
+    r.egal('« sin 30 = » donne une moitié, sans fermer non plus',
+        (await taper(['AC', 'sin', '3', '0', '='])).ecran, '1/2');
+    r.egal('une parenthèse ouverte à la main se ferme aussi',
+        (await taper(['AC', '3', '+', '(', '2', '×', '4', '='])).ecran, '11');
+    r.egal('et deux d\'un coup', (await taper(['AC', '√', '(', '2', '+', '2', '='])).ecran, '2');
+    // ON N'EN RETIRE JAMAIS. Une fermante de trop est une faute de l'élève, et
+    // elle doit le rester : une calculatrice qui corrige en douce les erreurs
+    // de parenthèses n'apprend plus à en poser.
+    r.egal('mais une fermante de trop reste une faute',
+        (await taper(['AC', '2', '+', '3', ')', '='])).ecran, 'Erreur syn.');
+    r.egal('et un calcul déjà bien fermé ne change pas',
+        (await taper(['AC', '(', '2', '+', '3', ')', '×', '2', '='])).ecran, '10');
+
+    // ------------------------------------------------------------------
     // 1. ELLE RÉPOND EN FRACTIONS
     // ------------------------------------------------------------------
     r.egal('un tiers s\'écrit 1/3, pas 0,333333',

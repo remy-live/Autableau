@@ -27121,6 +27121,24 @@ document.querySelectorAll('.calc-btn').forEach(btn => {
             // Le calcul est fini : le curseur revient au bout, là où l'on
             // écrirait la suite.
             curseurCalc = null;
+            // ON FERME LES PARENTHÈSES RESTÉES OUVERTES, comme toute
+            // calculatrice de collège.
+            //
+            // « J'ai eu ce bug » : « √0.01 » répondait « Erreur syn. ». La
+            // touche « √ » écrit « √( » — c'est écrit plus bas, et c'est
+            // voulu — mais l'affichage NATUREL dessine le trait au-dessus du
+            // contenu et ne montre AUCUNE parenthèse. On voit « √0.01 », on
+            // n'a aucune raison de fermer quoi que ce soit, et l'on appuie sur
+            // « = » devant une expression qui, elle, n'est pas finie.
+            //
+            // Le même piège vaut pour « sin( », « PGCD( » et toutes les
+            // touches qui ouvrent : sur une vraie calculatrice, « = » les
+            // referme toutes d'un coup. On compte donc ce qui reste ouvert, et
+            // l'on ajoute les fermantes qui manquent — sans jamais en enlever
+            // une de trop, qui serait une faute de l'élève et doit le rester.
+            const ouvertes = (expression.match(/\(/g) || []).length
+                           - (expression.match(/\)/g) || []).length;
+            if (ouvertes > 0) expression += ')'.repeat(ouvertes);
             try {
                 // LA DIVISION EUCLIDIENNE ET LA DÉCOMPOSITION NE RENDENT PAS UN
                 // NOMBRE mais une phrase — « 7 reste 2 », « 60 = 2²×3×5 ». Elles

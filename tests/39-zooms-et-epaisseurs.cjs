@@ -280,6 +280,7 @@ module.exports = async function (browser) {
     // disparaissent : on lirait « le test a planté » au lieu de lire CE QUI est
     // cassé. Si l'écriture n'a vraiment pas lieu, on laisse donc les
     // vérifications d'en dessous le dire, chacune par son nom.
+    let ecriture = 'arrivée';
     try {
         await page.waitForFunction(() => {
             try {
@@ -288,8 +289,19 @@ module.exports = async function (browser) {
                     && garde.strokeOpacity === 0.4 && garde.lineDash === 'dashed';
             } catch (e) { return false; }
         }, null, { timeout: 6000 });
-    } catch (e) { /* on dira l'état réel : les vérifications qui suivent parlent */ }
+    } catch (e) { ecriture = 'JAMAIS ARRIVÉE en 6 s'; }
+    // ET L'ON DIT CE QU'ON A VU AVANT ET APRÈS LE RECHARGEMENT.
+    //
+    // Ces sept vérifications retombent de temps à autre, et seulement au
+    // milieu de la suite entière — jamais seules, jamais même avec vingt-deux
+    // chapitres autour. Sans ces deux relevés, on ne sait pas laquelle des
+    // deux moitiés lâche : l'écriture différée qui n'a pas lieu, ou la
+    // relecture au démarrage qui ne la reprend pas. Le message le dira.
+    const avant = await page.evaluate(() => localStorage.getItem('AuTableau_stylo'));
     await rechargerApp(page);
+    const apres = await page.evaluate(() => localStorage.getItem('AuTableau_stylo'));
+    const journal = ' — écriture ' + ecriture + ' ; rangé avant : ' + String(avant)
+        + ' ; rangé après : ' + String(apres);
     const repris = await page.evaluate(() => {
         const v = (id) => { const e = document.getElementById(id); return e ? e.value : null; };
         return {
@@ -307,7 +319,7 @@ module.exports = async function (browser) {
             })()
         };
     });
-    r.egal('le stylo, lui, a bien traversé le rechargement', repris.stylo,
+    r.egal('le stylo, lui, a bien traversé le rechargement' + journal, repris.stylo,
         { epaisseur: 7.5, taille: 48, opacite: 0.4, tirets: 'dashed' });
     r.egal('et le trait qu\'on trace fait bien 7,5', repris.trace, 7.5);
     r.egal('l\'épaisseur affichée est celle qu\'on dessine', repris.barre.epaisseur, '7.5');
