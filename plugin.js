@@ -41386,3 +41386,517 @@ registerPlugin('lecteurDicteeTool', 'Français', {
         document.querySelectorAll('#plugins-grid .btn[data-mode="dictee"]').forEach(b => b.classList.remove('active'));
     }
 });
+
+// ==============================================================================
+// FEUILLES DE CLASSE — la fenêtre qui règle les six feuilles
+// ==============================================================================
+//
+//   « J'aimerais bien intégrer un outil où on glisse ses classes (ou on importe
+//     une liste Pronote) et il prépare un tableau de notes […] et pouvoir aussi
+//     avoir un fichier pour préparer le conseil de classe […] Et aussi pour
+//     rendre des papiers où on coche. […] Quelque chose qui génère des planches
+//     de billets de circulation. »
+//
+// LA CLASSE VIENT DE L'APPLICATION, pas d'une saisie de plus : les listes sont
+// déjà là, importées une fois pour toutes, et c'est tout le propos — on ne
+// retape pas vingt-huit noms pour faire une feuille d'appel.
+//
+// CHAQUE RÉGLAGE SE RETIENT. « Pour l'en-tête on peut rajouter ou non une idée
+// d'établissement et cela se retient une fois sur l'autre. » Le nom de
+// l'établissement ne change pas d'un trimestre à l'autre, ni les matières de
+// la classe, ni l'habitude d'imprimer avec ou sans décisions du conseil.
+registerPlugin('feuillesDeClasse', 'Outils Profs', {
+    CLE: 'au_tableau_feuilles_de_classe',
+    widgetEl: null,
+    feuille: 'notes',
+    page: 0,
+    classeId: null,
+    classes: [],
+    reglages: null,
+
+    REGLAGES_PAR_DEFAUT: {
+        etablissement: '', avecEtablissement: false,
+        periode: '', matiere: '',
+        ordre: 'nom', bande: true, moyennes: true,
+        decisions: true, intitulesDecisions: '',
+        repartition: true,
+        devoirs: 8, intitulesDevoirs: '',
+        matieres: '', aCocher: '',
+        pages: 'auto', billetsNominatifs: true, planches: 2
+    },
+
+    lireLesReglages: function () {
+        const r = Object.assign({}, this.REGLAGES_PAR_DEFAUT);
+        try {
+            const garde = JSON.parse(localStorage.getItem(this.CLE) || 'null');
+            if (garde && typeof garde === 'object') {
+                Object.keys(r).forEach(k => {
+                    if (garde[k] !== undefined && typeof garde[k] === typeof r[k]) {
+                        r[k] = garde[k];
+                    }
+                });
+            }
+        } catch (e) { /* un réglage illisible ne doit pas priver de l'outil */ }
+        return r;
+    },
+
+    garderLesReglages: function () {
+        try { localStorage.setItem(this.CLE, JSON.stringify(this.reglages)); }
+        catch (e) { /* mémoire pleine ou refusée : la feuille marche quand même */ }
+    },
+
+    init: function () {
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.dataset.pluginId = 'feuillesDeClasse';
+        btn.title = 'Feuilles de classe';
+        btn.setAttribute('data-tooltip', 'Feuilles de classe');
+        btn.innerHTML = '<svg viewBox="0 0 24 24" class="stroke-icon" fill="none"'
+            + ' stroke="currentColor" stroke-width="2" stroke-linecap="round"'
+            + ' stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/>'
+            + '<path d="M15 3v4h4"/><path d="M9 11h7M9 14.5h7M9 18h4"/></svg>';
+        document.getElementById('plugins-grid').appendChild(btn);
+        btn.addEventListener('click', (e) => { this.ouvrir(); e.stopPropagation(); });
+    },
+
+    ouvrir: async function () {
+        this.aRemplacer = null;
+        return this.montrer();
+    },
+
+    montrer: async function () {
+        this.reglages = this.lireLesReglages();
+        try { this.classes = await ClassesStore.loadAll(); } catch (e) { this.classes = []; }
+        this.classes = (this.classes || []).filter(c => !c.archived);
+        if (!this.classes.length) {
+            if (typeof showToast === 'function') {
+                showToast('Aucune classe : importez d’abord une liste dans « Mes classes »');
+            }
+            const b = document.getElementById('btn-classes-menu');
+            if (b) b.click();
+            return;
+        }
+        if (!this.classeId || !this.classes.some(c => c.id === this.classeId)) {
+            this.classeId = this.classes[0].id;
+        }
+        if (!this.widgetEl) this.creerFenetre();
+        this.widgetEl.style.display = 'flex';
+        this.peindre();
+    },
+
+    fermer: function () {
+        if (this.widgetEl) this.widgetEl.style.display = 'none';
+        this.aRemplacer = null;
+    },
+
+    // ROUVRIR UNE FEUILLE POSÉE SUR LE TABLEAU. Tout ce qu'un outil pose doit
+    // pouvoir se reprendre : on projette la feuille de notes, on s'aperçoit
+    // qu'il y manque une colonne, et l'on ne veut pas effacer pour recommencer
+    // — on rouvre, on règle, et la feuille se remplace à sa place.
+    edit: async function (imgObj) {
+        const etat = (imgObj && imgObj.pluginData && imgObj.pluginData.etat) || {};
+        if (etat.feuille) this.feuille = etat.feuille;
+        if (etat.classeId) this.classeId = etat.classeId;
+        this.page = etat.page || 0;
+        await this.montrer();
+        this.aRemplacer = imgObj;
+    },
+
+    classeCourante: function () {
+        return this.classes.find(c => c.id === this.classeId) || this.classes[0];
+    },
+
+    // Ce qu'on passe au plan : les réglages de la fenêtre, plus la classe.
+    optionsDuPlan: function () {
+        const c = this.classeCourante();
+        const r = this.reglages;
+        return {
+            eleves: (c && c.students || []).map(s => s.name),
+            classe: c ? c.name : '',
+            etablissement: r.avecEtablissement ? r.etablissement : '',
+            periode: r.periode, matiere: r.matiere,
+            ordre: r.ordre, bande: r.bande, moyennes: r.moyennes,
+            decisions: r.decisions,
+            intitulesDecisions: r.intitulesDecisions.trim()
+                ? r.intitulesDecisions : undefined,
+            repartition: r.repartition,
+            devoirs: r.devoirs,
+            intitulesDevoirs: r.intitulesDevoirs,
+            matieres: r.matieres.trim() ? r.matieres : undefined,
+            aCocher: r.aCocher.trim() ? r.aCocher : undefined,
+            pages: r.pages,
+            billetsNominatifs: r.billetsNominatifs,
+            planches: r.planches
+        };
+    },
+
+    planCourant: function () {
+        return planDeLaFeuille(this.feuille, this.optionsDuPlan());
+    },
+
+    creerFenetre: function () {
+        this.widgetEl = document.createElement('div');
+        this.widgetEl.id = 'fdc-modal';
+        this.widgetEl.style.cssText = 'position:fixed; top:6vh; left:4vw; width:1080px;'
+            + ' max-width:92vw; height:86vh; background:var(--surface-pleine,#ffffff);'
+            + ' border-radius:12px; box-shadow:0 20px 60px rgba(0,0,0,0.4); z-index:99999;'
+            + ' display:flex; flex-direction:column; overflow:hidden;'
+            + ' border:1px solid var(--border,#bdc3c7);';
+        this.widgetEl.innerHTML = `
+            <div id="fdc-entete">
+                <div class="fdc-titre">🗒️ Feuilles de classe</div>
+                <div class="fdc-cmd">
+                    <select id="fdc-classe" class="fdc-champ" title="La classe"></select>
+                    <button id="fdc-poser" class="btn-action secondary" title="Poser la feuille sur le tableau">📌 Au tableau</button>
+                    <button id="fdc-tableur" class="btn-action secondary" title="Ouvrir la grille vide dans un tableur">⬇ Tableur</button>
+                    <button id="fdc-pdf" class="btn-action primary" title="Enregistrer en PDF">⬇ PDF</button>
+                    <button id="fdc-fermer" class="btn-action secondary" title="Fermer">✕</button>
+                </div>
+            </div>
+            <div id="fdc-onglets"></div>
+            <div id="fdc-corps">
+                <div id="fdc-reglages"></div>
+                <div id="fdc-scene">
+                    <div id="fdc-apercu"></div>
+                    <div id="fdc-pages"></div>
+                </div>
+            </div>`;
+        document.body.appendChild(this.widgetEl);
+        if (typeof equiperFenetre === 'function') equiperFenetre(this.widgetEl, 'feuilles-de-classe');
+        else if (typeof ramenerFenetreDansLecran === 'function') ramenerFenetreDansLecran(this.widgetEl);
+
+        const q = (s) => this.widgetEl.querySelector(s);
+        // UN BOUTON QUI MANQUE NE DOIT PAS EMPORTER LA FENÊTRE. Sans cette
+        // précaution, une seule commande absente du gabarit faisait échouer
+        // toute la construction, et le professeur n'avait plus rien du tout
+        // au lieu d'avoir l'outil moins une commande.
+        [['#fdc-fermer', () => this.fermer()],
+         ['#fdc-poser', () => this.poserAuTableau()],
+         ['#fdc-pdf', () => this.enregistrerLePdf()],
+         ['#fdc-tableur', () => this.enregistrerLeTableur()]].forEach(([sel, faire]) => {
+            const b = q(sel);
+            if (b) b.onclick = faire;
+        });
+
+        const onglets = q('#fdc-onglets');
+        FEUILLES_DE_CLASSE.forEach(f => {
+            const b = document.createElement('button');
+            b.className = 'fdc-onglet';
+            b.dataset.feuille = f.cle;
+            b.textContent = f.court || f.nom;
+            b.title = f.nom;
+            b.onclick = () => { this.feuille = f.cle; this.page = 0; this.peindre(); };
+            onglets.appendChild(b);
+        });
+        window.FeuillesDeClasse = this;
+    },
+
+    // Les réglages : ceux qui servent à CETTE feuille, et rien d'autre. Une
+    // fenêtre qui montre les vingt réglages des six feuilles à la fois donne à
+    // chercher celui qu'on veut ; une fenêtre qui n'en montre que six donne à
+    // le trouver.
+    REGLAGES_PAR_FEUILLE: {
+        notes: ['etablissement', 'periode', 'matiere', 'ordre', 'bande', 'devoirs',
+                'intitulesDevoirs', 'moyennes'],
+        cocher: ['etablissement', 'periode', 'ordre', 'bande', 'aCocher'],
+        conseil: ['etablissement', 'periode', 'ordre', 'bande', 'moyennes', 'matieres',
+                  'decisions', 'intitulesDecisions', 'pages'],
+        matieres: ['etablissement', 'periode', 'bande', 'matieres'],
+        synthese: ['etablissement', 'periode', 'bande', 'repartition', 'decisions',
+                   'intitulesDecisions'],
+        billets: ['etablissement', 'ordre', 'billetsNominatifs', 'planches']
+    },
+
+    peindre: function () {
+        const q = (s) => this.widgetEl.querySelector(s);
+        const r = this.reglages;
+
+        const choix = q('#fdc-classe');
+        choix.innerHTML = this.classes.map(c =>
+            `<option value="${c.id}">${(c.name || 'Classe')
+                .replace(/</g, '&lt;')} — ${(c.students || []).length}</option>`).join('');
+        choix.value = this.classeId;
+        choix.onchange = () => { this.classeId = choix.value; this.page = 0; this.peindre(); };
+
+        this.widgetEl.querySelectorAll('.fdc-onglet').forEach(b =>
+            b.classList.toggle('actif', b.dataset.feuille === this.feuille));
+
+        const zone = q('#fdc-reglages');
+        zone.innerHTML = '';
+        const voulus = this.REGLAGES_PAR_FEUILLE[this.feuille] || [];
+        const maj = (k, v) => { r[k] = v; this.garderLesReglages(); this.peindre(); };
+
+        const bloc = (titre) => {
+            const d = document.createElement('div');
+            d.className = 'fdc-bloc';
+            if (titre) {
+                const t = document.createElement('div');
+                t.className = 'fdc-bloc-titre'; t.textContent = titre;
+                d.appendChild(t);
+            }
+            zone.appendChild(d);
+            return d;
+        };
+        const caseACocher = (parent, cle, libelle, aide) => {
+            const l = document.createElement('label');
+            l.className = 'fdc-case';
+            const i = document.createElement('input');
+            i.type = 'checkbox'; i.checked = !!r[cle];
+            i.onchange = () => maj(cle, i.checked);
+            l.appendChild(i);
+            l.appendChild(document.createTextNode(' ' + libelle));
+            if (aide) l.title = aide;
+            parent.appendChild(l);
+            return l;
+        };
+        const champ = (parent, cle, libelle, reglage) => {
+            const o = reglage || {};
+            const l = document.createElement('label');
+            l.className = 'fdc-ligne';
+            l.appendChild(Object.assign(document.createElement('span'),
+                { textContent: libelle }));
+            const i = document.createElement(o.lignes ? 'textarea' : 'input');
+            if (o.lignes) i.rows = o.lignes; else i.type = o.type || 'text';
+            if (o.min !== undefined) { i.min = o.min; i.max = o.max; }
+            i.value = r[cle];
+            i.placeholder = o.exemple || '';
+            i.disabled = !!o.eteint;
+            i.oninput = () => {
+                r[cle] = o.type === 'number' ? Number(i.value) : i.value;
+                this.garderLesReglages();
+                clearTimeout(this._minuteur);
+                this._minuteur = setTimeout(() => this.rafraichirLApercu(), 250);
+            };
+            l.appendChild(i);
+            parent.appendChild(l);
+            return i;
+        };
+        const liste = (parent, cle, libelle, choix2) => {
+            const l = document.createElement('label');
+            l.className = 'fdc-ligne';
+            l.appendChild(Object.assign(document.createElement('span'),
+                { textContent: libelle }));
+            const s = document.createElement('select');
+            choix2.forEach(([v, t]) => s.appendChild(Object.assign(
+                document.createElement('option'), { value: v, textContent: t })));
+            s.value = r[cle];
+            s.onchange = () => maj(cle, s.value);
+            l.appendChild(s);
+            parent.appendChild(l);
+        };
+
+        if (voulus.includes('etablissement')) {
+            const b = bloc('En-tête');
+            caseACocher(b, 'avecEtablissement', 'Nom de l’établissement');
+            champ(b, 'etablissement', '', { exemple: 'Collège Jean-Moulin',
+                eteint: !r.avecEtablissement });
+            if (voulus.includes('periode')) champ(b, 'periode', 'Période',
+                { exemple: 'Trimestre 2' });
+            if (voulus.includes('matiere')) champ(b, 'matiere', 'Matière',
+                { exemple: 'Mathématiques' });
+        }
+
+        const bListe = bloc('La liste');
+        if (voulus.includes('ordre')) liste(bListe, 'ordre', 'Ordre',
+            [['nom', 'Nom (A → Z)'], ['prenom', 'Prénom (A → Z)'],
+             ['fichier', 'Celui du fichier']]);
+        if (voulus.includes('bande')) caseACocher(bListe, 'bande',
+            'Une ligne sur deux grisée');
+        if (voulus.includes('pages')) liste(bListe, 'pages', 'Sur',
+            [['auto', 'Au mieux'], ['1', 'Une feuille'], ['2', 'Deux feuilles']]);
+
+        if (voulus.includes('devoirs')) {
+            const b = bloc('Les devoirs');
+            champ(b, 'devoirs', 'Combien de colonnes',
+                { type: 'number', min: 1, max: 20 });
+            champ(b, 'intitulesDevoirs', 'Intitulés imprimés — un par ligne',
+                { lignes: 3, exemple: 'Contrôle n° 1\nDevoir maison' });
+            caseACocher(b, 'moyennes', 'Colonne de moyenne');
+        }
+
+        if (voulus.includes('aCocher')) {
+            const b = bloc('Les colonnes à cocher');
+            champ(b, 'aCocher', 'Une par ligne', { lignes: 4,
+                exemple: A_COCHER_PAR_DEFAUT.join('\n') });
+        }
+
+        if (voulus.includes('matieres')) {
+            const b = bloc('Les matières');
+            if (voulus.includes('moyennes')) caseACocher(b, 'moyennes',
+                'Colonnes de moyennes par matière');
+            champ(b, 'matieres', 'Une par ligne — abrégé après deux points',
+                { lignes: 5, exemple: MATIERES_PAR_DEFAUT.join('\n') });
+        }
+
+        // LES DÉCISIONS SONT OPTIONNELLES *ET* MODIFIABLES. « Il faut que les
+        // décisions du conseil, félicitations, compliments, encouragements et
+        // cetera, soient optionnelles car parfois dans certains établissements
+        // il n'y a pas cela. » Et là où il y en a, elles ne portent pas partout
+        // le même nom.
+        if (voulus.includes('decisions')) {
+            const b = bloc('Les décisions du conseil');
+            caseACocher(b, 'decisions', 'Les faire figurer');
+            champ(b, 'intitulesDecisions', 'Les intitulés — un par ligne',
+                { lignes: 4, exemple: DECISIONS_PAR_DEFAUT.join('\n'),
+                  eteint: !r.decisions });
+        }
+        if (voulus.includes('repartition')) {
+            const b = bloc('La synthèse');
+            caseACocher(b, 'repartition', 'Répartition des moyennes');
+        }
+
+        if (voulus.includes('billetsNominatifs')) {
+            const b = bloc('Les billets');
+            caseACocher(b, 'billetsNominatifs', 'Un billet par élève, nominatif');
+            if (!r.billetsNominatifs) champ(b, 'planches', 'Planches à blanc',
+                { type: 'number', min: 1, max: 20 });
+        }
+
+        this.rafraichirLApercu();
+    },
+
+    rafraichirLApercu: function () {
+        const q = (s) => this.widgetEl.querySelector(s);
+        let plan = null;
+        try { plan = this.planCourant(); } catch (e) { plan = null; }
+        this.planAffiche = plan;
+        const apercu = q('#fdc-apercu');
+        if (!plan || !plan.pages.length) {
+            apercu.innerHTML = '<p class="fdc-rien">Cette feuille n’a rien à montrer.</p>';
+            q('#fdc-pages').innerHTML = '';
+            return;
+        }
+        this.page = Math.max(0, Math.min(plan.pages.length - 1, this.page));
+        apercu.innerHTML = feuilleEnSVG(plan, this.page);
+        const svg = apercu.querySelector('svg');
+        if (svg) {
+            // LA FEUILLE PREND TOUTE LA PLACE QU'ON LUI LAISSE SANS SE
+            // DÉFORMER, et ses dimensions en millimètres RESTENT écrites dans
+            // la balise : c'est d'elles que le navigateur tire ses
+            // proportions. Les lui enlever laissait un SVG sans taille propre,
+            // étiré sur toute la hauteur — une feuille paysage se retrouvait
+            // dans un cadre portrait, cernée de blanc.
+            svg.style.cssText = 'max-width:100%;max-height:100%;width:auto;'
+                + 'height:auto;background:#fff;box-shadow:0 2px 14px rgba(0,0,0,.18)';
+        }
+        const pages = q('#fdc-pages');
+        pages.innerHTML = '';
+        if (plan.pages.length > 1) {
+            const dire = document.createElement('span');
+            dire.textContent = `Feuille ${this.page + 1} sur ${plan.pages.length}`;
+            const avant = document.createElement('button');
+            avant.className = 'btn-action secondary'; avant.textContent = '‹';
+            avant.disabled = this.page === 0;
+            avant.onclick = () => { this.page--; this.rafraichirLApercu(); };
+            const apres = document.createElement('button');
+            apres.className = 'btn-action secondary'; apres.textContent = '›';
+            apres.disabled = this.page >= plan.pages.length - 1;
+            apres.onclick = () => { this.page++; this.rafraichirLApercu(); };
+            pages.appendChild(avant); pages.appendChild(dire); pages.appendChild(apres);
+        }
+    },
+
+    nomDuFichier: function () {
+        const c = this.classeCourante();
+        const f = FEUILLES_DE_CLASSE.find(x => x.cle === this.feuille);
+        return [(c && c.name) || 'Classe', (f && f.nom) || this.feuille]
+            .join(' — ').replace(/[\\/:*?"<>|]/g, '-') + '.pdf';
+    },
+
+    // Le tableur sort la grille VIDE : c'est dedans qu'on tape les notes, et
+    // c'est lui qui fera les moyennes. Un tableau déjà rempli n'aurait rien à
+    // calculer.
+    enregistrerLeTableur: function () {
+        const texte = feuilleEnTableur(this.feuille, this.optionsDuPlan());
+        const nom = this.nomDuFichier().replace(/\.pdf$/, '.csv');
+        const lien = document.createElement('a');
+        lien.href = URL.createObjectURL(new Blob([texte], { type: 'text/csv;charset=utf-8' }));
+        lien.download = nom;
+        document.body.appendChild(lien);
+        lien.click();
+        document.body.removeChild(lien);
+        setTimeout(() => URL.revokeObjectURL(lien.href), 2000);
+        if (typeof showToast === 'function') {
+            showToast('✅ Fichier .csv enregistré — ouvrez-le dans un tableur');
+        }
+    },
+
+    enregistrerLePdf: function () {
+        const plan = this.planAffiche || this.planCourant();
+        const pdf = feuilleEnPDF(plan, this.nomDuFichier());
+        if (!pdf) {
+            if (typeof showToast === 'function') showToast('Le moteur PDF n’est pas là');
+            return;
+        }
+        pdf.save(this.nomDuFichier());
+        if (typeof showToast === 'function') {
+            showToast(`✅ ${plan.pages.length} feuille${plan.pages.length > 1 ? 's' : ''} en PDF`);
+        }
+    },
+
+    // POSER LA FEUILLE AU TABLEAU : on la projette pour la commenter — « voilà
+    // ce que je vous distribue » — et l'on écrit dessus au crayon comme sur
+    // n'importe quel document.
+    etatDeLaFeuille: function () {
+        return { feuille: this.feuille, classeId: this.classeId, page: this.page };
+    },
+
+    poserAuTableau: function () {
+        const plan = this.planAffiche || this.planCourant();
+        if (!plan || !plan.pages.length) return;
+        const svg = feuilleEnSVG(plan, this.page, { parMillimetre: 4 });
+        const cible = this.aRemplacer;
+        const etat = this.etatDeLaFeuille();
+        createStampFromSVG(svg, (stamp) => {
+            if (typeof imageCache !== 'undefined') imageCache[stamp.src] = stamp.img;
+            // UNE FEUILLE QU'ON ROUVRE SE REMPLACE À SA PLACE : elle garde son
+            // coin et sa taille. En reposer une seconde à côté obligerait à
+            // effacer la première, et l'on finirait avec deux feuilles presque
+            // pareilles dont on ne sait plus laquelle est la bonne.
+            if (cible) {
+                cible.src = stamp.src;
+                cible.cw = stamp.w; cible.ch = stamp.h;
+                cible.h = cible.w * (stamp.h / stamp.w);
+                cible.pluginData = { id: 'feuillesDeClasse', etat };
+                this.fermer();
+                saveState(); draw();
+                if (typeof showToast === 'function') showToast('Feuille mise à jour');
+                return;
+            }
+            this.currentStamp = stamp;
+            this.etatPose = etat;
+            this.fermer();
+            if (typeof setMode === 'function') setMode('feuillesDeClasse');
+            if (typeof showToast === 'function') {
+                showToast('📌 Cliquez sur le tableau pour poser la feuille');
+            }
+        });
+    },
+
+    onDraw: function (ctx) {
+        if (typeof mode !== 'undefined' && mode === 'feuillesDeClasse'
+            && this.currentStamp && typeof mouseLogicalPos !== 'undefined' && mouseLogicalPos) {
+            ctx.globalAlpha = 0.5;
+            ctx.drawImage(this.currentStamp.img, mouseLogicalPos.x, mouseLogicalPos.y,
+                this.currentStamp.w, this.currentStamp.h);
+            ctx.globalAlpha = 1;
+        }
+    },
+
+    onCanvasClick: function (x, y) {
+        if (typeof mode === 'undefined' || mode !== 'feuillesDeClasse') return false;
+        if (!this.currentStamp) return false;
+        images.push({
+            src: this.currentStamp.src, x, y,
+            w: this.currentStamp.w, h: this.currentStamp.h,
+            cx: 0, cy: 0, cw: this.currentStamp.w, ch: this.currentStamp.h,
+            z: globalZ++,
+            pluginData: { id: 'feuillesDeClasse', etat: this.etatPose || this.etatDeLaFeuille() }
+        });
+        this.currentStamp = null;
+        this.etatPose = null;
+        if (typeof setMode === 'function') setMode('select');
+        saveState(); draw();
+        return true;
+    }
+});

@@ -37485,6 +37485,1092 @@ window.partageEnPages = partageEnPages;
 window.geometrieDesLignes = geometrieDesLignes;
 window.colonnesEgales = colonnesEgales;
 
+// ==============================================================================
+// LES FEUILLES DE CLASSE : UN PLAN, PUIS DEUX RENDUS
+// ==============================================================================
+//
+// « J'aimerais bien intégrer un outil où on glisse ses classes et il prépare un
+//   tableau de note […] il faut que tout tienne sur une feuille […] Export en
+//   pdf et tableur. »
+//
+// UNE SEULE GÉOMÉTRIE, DEUX RENDUS. La feuille n'est pas dessinée deux fois :
+// on en fabrique un PLAN — une liste de cadres, de traits, de mots et de cases
+// à cocher, tous situés en millimètres de papier —, et c'est ce plan que l'on
+// peint à l'écran en SVG et que l'on écrit dans le PDF. Si l'aperçu et le
+// papier sortaient de deux codes différents, ils finiraient par ne plus se
+// ressembler, et c'est l'aperçu que le professeur regarde avant d'imprimer
+// vingt-huit exemplaires.
+//
+// LE PLAN EST PUR : aucune mesure d'écran n'y entre, et c'est pour cela qu'on
+// peut l'éprouver sans rien afficher. On lui demande « où est le nom du
+// douzième élève » et il répond un nombre.
+
+// Chaque feuille a un nom long, qui la décrit, et un nom court, qui tient sur
+// un onglet. Les six noms longs mis bout à bout font plus large que la fenêtre
+// et le dernier onglet sortait par la droite.
+const FEUILLES_DE_CLASSE = [
+    { cle: 'notes', nom: 'Tableau de notes', court: 'Notes', paysage: false },
+    { cle: 'cocher', nom: 'Feuille à cocher', court: 'À cocher', paysage: false },
+    { cle: 'conseil', nom: 'Conseil — une ligne par élève', court: 'Conseil : élèves', paysage: true },
+    { cle: 'matieres', nom: 'Conseil — une feuille par matière', court: 'Conseil : matières', paysage: false },
+    { cle: 'synthese', nom: 'Conseil — synthèse de la classe', court: 'Synthèse', paysage: false },
+    { cle: 'billets', nom: 'Billets de circulation', court: 'Billets', paysage: false }
+];
+
+// Les décisions du conseil sont OPTIONNELLES ET MODIFIABLES. « Il faut que les
+// décisions du conseil, félicitations, compliments, encouragements et cetera,
+// soient optionnelles car parfois dans certains établissements il n'y a pas
+// cela. » Et là où il y en a, elles ne portent pas partout le même nom : un
+// collège dit « avertissement de travail », un autre « mise en garde ».
+const DECISIONS_PAR_DEFAUT = ['Félicitations', 'Compliments', 'Encouragements',
+    'Mise en garde', 'Avertissement de travail'];
+
+const MATIERES_PAR_DEFAUT = ['Français', 'Mathématiques',
+    'Histoire-géographie : HG', 'Anglais', 'Espagnol',
+    'Sciences de la vie et de la Terre : SVT', 'Physique-chimie : PC',
+    'Technologie : TEC', 'Éducation physique et sportive : EPS',
+    'Arts plastiques : ART', 'Éducation musicale : MUS'];
+
+const BILLETS_PAR_PLANCHE = 6;
+
+// La hauteur de cadratin en millimètres pour chaque rôle de texte. Trois
+// millimètres est la taille des lignes d'élèves, celle qu'on a réglée sur la
+// maquette ; le reste s'accroche à elle.
+const POLICE_TITRE_MM = 4.6;
+const POLICE_SOUS_MM = 2.7;
+const POLICE_ENTETE_MM = 2.5;
+const POLICE_PIED_MM = 2.2;
+const POLICE_ETAB_MM = 2.6;
+
+// La hauteur des capitales de l'Helvetica, en part de cadratin : c'est elle
+// qui permet de centrer un mot dans sa ligne, et non la hauteur de cadratin —
+// centrer sur le cadratin pose le texte trop haut, parce que le cadratin
+// compte la place des jambages qu'une majuscule n'occupe pas.
+const CAPITALE = 0.717;
+
+const TRAIT_MM = 0.2;
+const TRAIT_FORT_MM = 0.4;
+const ENCRE = '#1a1a1a';
+const TRAIT = '#8a8a8a';
+const TRAIT_PALE = '#c8c8c8';
+const BANDE = '#f0f0f0';
+const GRIS = '#6a6a6a';
+
+// L'en-tête des devoirs est HAUT ET VIDE, et c'est demandé :
+// « je préfère laisser de la place pour écrire verticalement les intitulés des
+// devoirs ». Le professeur écrit « contrôle no 2 » debout, le jour où il le
+// donne, et non six semaines avant dans un outil.
+const ENTETE_DEVOIRS_MM = 30;
+
+// L'ORIENTATION EST DÉCLARÉE UNE FOIS, DANS LA TABLE DES SIX FEUILLES, et
+// chaque plan va l'y chercher. Elle était écrite deux fois — dans la table,
+// pour l'onglet, et dans le plan, pour le papier — et deux écritures de la
+// même chose finissent toujours par ne plus dire la même chose.
+function orientationDe(cle) {
+    const f = FEUILLES_DE_CLASSE.find(x => x.cle === cle);
+    return !!(f && f.paysage);
+}
+
+function planVide(paysage) {
+    return {
+        largeur: paysage ? FEUILLE_A4.grand : FEUILLE_A4.petit,
+        hauteur: paysage ? FEUILLE_A4.petit : FEUILLE_A4.grand,
+        paysage: !!paysage,
+        pages: []
+    };
+}
+
+// Centrer un mot dans sa ligne : la ligne de pied se place de façon que la
+// capitale soit à égale distance du haut et du bas.
+function baseDansLaLigne(y, hauteur, policeMm) {
+    return y + (hauteur + policeMm * CAPITALE) / 2;
+}
+
+// Répartir la largeur : les colonnes à largeur fixe la prennent, les autres se
+// partagent ce qui reste au prorata de leur part. Une colonne de devoir plus
+// large qu'une autre n'aurait aucun sens — on y écrit tous la même chose.
+function repartirLesColonnes(largeurTotale, colonnes) {
+    let fixe = 0, parts = 0;
+    colonnes.forEach(c => {
+        if (c.largeur) fixe += c.largeur; else parts += (c.part || 1);
+    });
+    const reste = Math.max(0, largeurTotale - fixe);
+    let x = 0;
+    return colonnes.map(c => {
+        const l = c.largeur ? c.largeur : (parts ? reste * (c.part || 1) / parts : 0);
+        const pose = Object.assign({}, c, { x, largeur: l });
+        x += l;
+        return pose;
+    });
+}
+
+// ------------------------------------------------------------------------------
+// L'EN-TÊTE ET LE PIED, COMMUNS AUX SIX FEUILLES
+// ------------------------------------------------------------------------------
+//
+// « Pour l'en-tête on peut rajouter ou non une idée d'établissement et cela se
+// retient une fois sur l'autre. » L'établissement est donc optionnel, et son
+// absence ne laisse pas un blanc : la feuille remonte.
+function enTeteDeFeuille(o, titre, lignes, largeur) {
+    const traces = [];
+    let y = MARGE_MM;
+    const droite = largeur - MARGE_MM;
+    if (o.etablissement) {
+        traces.push({ t: 'texte', x: MARGE_MM, y: y + POLICE_ETAB_MM * CAPITALE,
+            texte: o.etablissement, police: POLICE_ETAB_MM, couleur: GRIS });
+        y += POLICE_ETAB_MM + 2.2;
+    }
+    traces.push({ t: 'texte', x: MARGE_MM, y: y + POLICE_TITRE_MM * CAPITALE,
+        texte: titre, police: POLICE_TITRE_MM, gras: true, couleur: ENCRE });
+    (lignes || []).forEach((l, i) => {
+        traces.push({ t: 'texte', x: droite,
+            y: y + POLICE_SOUS_MM * CAPITALE + i * (POLICE_SOUS_MM + 1.2),
+            texte: l, police: POLICE_SOUS_MM, ancre: 'droite', couleur: GRIS });
+    });
+    y += Math.max(POLICE_TITRE_MM,
+        (lignes || []).length * (POLICE_SOUS_MM + 1.2)) + 2.4;
+    traces.push({ t: 'ligne', x1: MARGE_MM, y1: y, x2: droite, y2: y,
+        trait: ENCRE, epaisseur: TRAIT_FORT_MM });
+    return { traces, bas: y + 3 };
+}
+
+// UNE LÉGENDE QUI NE TIENT PAS SE RÉTRÉCIT, PUIS SE COUPE. Celle du conseil
+// nomme les onze matières ; écrite telle quelle, elle sortait de la feuille
+// par la droite et passait par-dessus la mention des pages. On la mesure donc
+// avant de la poser — c'est à cela que sert la table des largeurs.
+const PLANCHER_DE_LEGENDE_MM = 1.8;
+const PAS_DE_POLICE = 0.05;
+
+function texteQuiTient(texte, largeurMaxi, police, gras) {
+    const t = String(texte || '');
+    if (!t) return { texte: '', police };
+    let p = police;
+    // ON NE DESCEND PAS SOUS UN MILLIMÈTRE HUIT : en dessous, la légende n'est
+    // plus lisible et mieux vaut la couper que faire semblant. Et l'on vérifie
+    // le cran SUIVANT avant de le franchir : à tester le cran courant, la
+    // boucle passait toujours un cran de trop — mesuré, elle finissait à un
+    // millimètre soixante-quinze.
+    while (p - PAS_DE_POLICE >= PLANCHER_DE_LEGENDE_MM
+           && largeurMm(t, gras, p) > largeurMaxi) {
+        p = Number((p - PAS_DE_POLICE).toFixed(2));
+    }
+    if (largeurMm(t, gras, p) <= largeurMaxi) return { texte: t, police: p };
+    let court = t;
+    while (court.length > 1 && largeurMm(court + '…', gras, p) > largeurMaxi) {
+        court = court.slice(0, -1);
+    }
+    return { texte: court + '…', police: p };
+}
+
+// LE PIED RÉSERVE TOUJOURS SA LIGNE DE MENTION, qu'il y ait quelque chose à
+// dire ou non. C'est la leçon de la maquette, qui écrivait « page 1 sur 2 »
+// dans l'en-tête : la mention le faisait grandir, la place mesurée n'était
+// plus celle qu'on avait, et il fallait tout remesurer une seconde fois.
+// Réservée d'avance, elle ne coûte rien et la seconde passe disparaît.
+function piedDeFeuille(gauche, droite, largeur, hauteur) {
+    const y = hauteur - MARGE_MM;
+    const yMention = y - POLICE_PIED_MM - 3.5;
+    const yTrait = yMention - POLICE_PIED_MM - 1.5;
+    const utile = largeur - 2 * MARGE_MM;
+    const traces = [{ t: 'ligne', x1: MARGE_MM, y1: yTrait,
+        x2: largeur - MARGE_MM, y2: yTrait,
+        trait: TRAIT_PALE, epaisseur: TRAIT_MM }];
+    // Les deux légendes se partagent la largeur : chacune la moitié, et un
+    // peu plus pour celle de gauche, qui est la plus bavarde.
+    if (gauche) {
+        const q = texteQuiTient(gauche, droite ? utile * 0.62 : utile, POLICE_PIED_MM);
+        traces.push({ t: 'texte', x: MARGE_MM, y, texte: q.texte,
+            police: q.police, couleur: GRIS });
+    }
+    if (droite) {
+        const q = texteQuiTient(droite, gauche ? utile * 0.34 : utile, POLICE_PIED_MM);
+        traces.push({ t: 'texte', x: largeur - MARGE_MM, y, texte: q.texte,
+            police: q.police, ancre: 'droite', couleur: GRIS });
+    }
+    return { traces, haut: yTrait - 3, mention: yMention };
+}
+
+// ------------------------------------------------------------------------------
+// LA GRILLE D'ÉLÈVES
+// ------------------------------------------------------------------------------
+//
+// « La possibilité de surligner une ligne sur 2 (donc le nom et plusieurs
+// colonnes). » La bande grise traverse toute la ligne, colonne des noms
+// comprise : c'est elle qui sert à ne pas se tromper de ligne en lisant de
+// gauche à droite, et s'arrêter avant le nom lui ôterait tout son office.
+function tracerLaGrille(reglage) {
+    const { x, y, largeur, hauteur, colonnes, lignes, geo, bande,
+            enteteHauteur, police } = reglage;
+    const traces = [];
+    const cols = repartirLesColonnes(largeur, colonnes).map(c =>
+        Object.assign({}, c, { x: c.x + x }));
+    const hautDesLignes = y + (enteteHauteur || 0);
+    const combien = lignes.length;
+    const bas = hautDesLignes + geo.ligneMm * combien;
+
+    // L'en-tête de la grille : son fond, ses intitulés, et les intitulés
+    // DEBOUT quand ils sont imprimés.
+    if (enteteHauteur) {
+        traces.push({ t: 'cadre', x, y, w: largeur, h: enteteHauteur,
+            fond: '#fafafa', trait: ENCRE, epaisseur: TRAIT_MM });
+        cols.forEach(c => {
+            if (!c.titre) return;
+            if (c.debout) {
+                traces.push({ t: 'texte', x: c.x + c.largeur / 2,
+                    y: y + enteteHauteur - 1.8, texte: c.titre,
+                    police: Math.min(POLICE_ENTETE_MM, c.largeur * 0.8),
+                    gras: true, couleur: ENCRE, debout: true, ancre: 'gauche' });
+            } else {
+                // DANS UN EN-TÊTE HAUT, L'INTITULÉ SE POSE EN BAS. Centré, il
+                // flottait au milieu d'une bande vide et donnait à croire que
+                // le blanc du dessus lui appartenait — alors qu'il est réservé
+                // au professeur, qui y écrit le devoir debout.
+                const base = enteteHauteur > 12
+                    ? y + enteteHauteur - 2
+                    : baseDansLaLigne(y, enteteHauteur, POLICE_ENTETE_MM);
+                traces.push({ t: 'texte', x: c.x + c.largeur / 2, y: base,
+                    texte: c.titre, police: POLICE_ENTETE_MM, gras: true,
+                    couleur: ENCRE, ancre: 'centre' });
+            }
+        });
+    }
+
+    lignes.forEach((ligne, i) => {
+        const hy = hautDesLignes + i * geo.ligneMm;
+        if (bande && i % 2 === 1) {
+            traces.push({ t: 'cadre', x, y: hy, w: largeur, h: geo.ligneMm,
+                fond: BANDE });
+        }
+        cols.forEach((c, k) => {
+            const cellule = ligne[k];
+            if (cellule === null || cellule === undefined) return;
+            if (cellule.coche) {
+                const cote = Math.min(geo.cocheMm, c.largeur - 1.5);
+                traces.push({ t: 'coche', x: c.x + (c.largeur - cote) / 2,
+                    y: hy + (geo.ligneMm - cote) / 2, cote });
+                return;
+            }
+            if (cellule.nom !== undefined) {
+                // Le nom en gras, le prénom à côté : c'est le nom qu'on cherche
+                // des yeux en parcourant la colonne.
+                const bx = c.x + 1.2;
+                const base = baseDansLaLigne(hy, geo.ligneMm, police);
+                traces.push({ t: 'texte', x: bx, y: base, texte: cellule.nom,
+                    police, gras: true, couleur: ENCRE });
+                if (cellule.prenom) {
+                    traces.push({ t: 'texte',
+                        x: bx + largeurMm(cellule.nom + ' ', true, police),
+                        y: base, texte: cellule.prenom, police, couleur: ENCRE });
+                }
+                return;
+            }
+            if (cellule.texte) {
+                traces.push({ t: 'texte',
+                    x: cellule.centre ? c.x + c.largeur / 2 : c.x + 1.2,
+                    y: baseDansLaLigne(hy, geo.ligneMm, police),
+                    texte: cellule.texte, police, couleur: cellule.couleur || ENCRE,
+                    gras: !!cellule.gras,
+                    ancre: cellule.centre ? 'centre' : 'gauche' });
+            }
+        });
+        if (i) traces.push({ t: 'ligne', x1: x, y1: hy, x2: x + largeur, y2: hy,
+            trait: TRAIT_PALE, epaisseur: TRAIT_MM });
+    });
+
+    // Le cadre et les séparations verticales : elles descendent jusqu'au bas
+    // des lignes, pas jusqu'au bas de la feuille — une colonne qui continue
+    // sous le dernier élève invite à écrire là où personne n'est inscrit.
+    traces.push({ t: 'cadre', x, y, w: largeur, h: bas - y,
+        trait: ENCRE, epaisseur: TRAIT_MM });
+    cols.forEach((c, k) => {
+        if (!k) return;
+        traces.push({ t: 'ligne', x1: c.x, y1: y, x2: c.x, y2: bas,
+            trait: TRAIT, epaisseur: TRAIT_MM });
+    });
+    if (enteteHauteur) traces.push({ t: 'ligne', x1: x, y1: hautDesLignes,
+        x2: x + largeur, y2: hautDesLignes, trait: ENCRE, epaisseur: TRAIT_MM });
+    return { traces, bas, colonnes: cols };
+}
+
+// Les élèves, rangés et séparés en nom et prénom. La liste arrive du magasin
+// des classes sous un seul nom par élève : « ALMEIDA Alicia ».
+function elevesDeLaFeuille(o) {
+    const bruts = (o.eleves || []).map(e => {
+        if (e && typeof e === 'object' && (e.nom !== undefined || e.prenom !== undefined)) {
+            return { nom: e.nom || '', prenom: e.prenom || '' };
+        }
+        return separerNomEtPrenom(typeof e === 'string' ? e : (e && e.name) || '',
+            { inverse: !!o.inverse });
+    });
+    return ordonnerLesEleves(bruts, o.ordre || 'nom');
+}
+
+// Les matières : une par ligne, et l'abrégé après deux points quand on veut
+// l'imposer. « Histoire-géographie : HG ».
+function matieresDeLaFeuille(o) {
+    const brut = o.matieres === undefined ? MATIERES_PAR_DEFAUT : o.matieres;
+    const lignes = Array.isArray(brut) ? brut : String(brut).split('\n');
+    return lignes.map(l => String(l).trim()).filter(Boolean).map(l => {
+        const deuxPoints = l.lastIndexOf(':');
+        if (deuxPoints > 0) {
+            return { nom: l.slice(0, deuxPoints).trim(),
+                     abr: l.slice(deuxPoints + 1).trim() };
+        }
+        return { nom: l, abr: l.slice(0, 3) };
+    });
+}
+
+function decisionsDeLaFeuille(o) {
+    // ELLES SONT LÀ PAR DÉFAUT, ET ON LES ENLÈVE : c'est l'usage le plus
+    // répandu, et celui qui n'en a pas décoche une case. L'inverse obligerait
+    // tout le monde à en cocher une.
+    if (o.decisions === false) return [];
+    const brut = o.intitulesDecisions === undefined
+        ? DECISIONS_PAR_DEFAUT : o.intitulesDecisions;
+    const lignes = Array.isArray(brut) ? brut : String(brut).split('\n');
+    return lignes.map(l => String(l).trim()).filter(Boolean);
+}
+
+// L'initiale d'une décision sert d'en-tête de colonne : la colonne fait quatre
+// millimètres, et « Encouragements » n'y tient pas. Deux décisions qui
+// commencent par la même lettre se distinguent par un chiffre, sinon la
+// légende du pied ne servirait à rien.
+function initialesDesDecisions(decisions) {
+    const vues = {};
+    return decisions.map(d => {
+        const i = (d.match(/\p{L}/u) || ['?'])[0].toUpperCase();
+        vues[i] = (vues[i] || 0) + 1;
+        return vues[i] > 1 ? i + vues[i] : i;
+    });
+}
+
+// ------------------------------------------------------------------------------
+// LE SQUELETTE D'UNE FEUILLE EN LISTE
+// ------------------------------------------------------------------------------
+//
+// Trois des six feuilles sont une liste qui descend jusqu'au pied de page :
+// les notes, les cases à cocher, le conseil. Elles partagent donc tout —
+// l'en-tête, le pied, le partage en pages, la hauteur de ligne.
+//
+// ET LA MENTION « PAGE 1 SUR 2 » EST AU PIED, PAS À L'EN-TÊTE. Dans la
+// maquette elle s'écrivait dans l'en-tête, donc elle le faisait GRANDIR : la
+// place qu'on venait de mesurer n'était plus celle qu'on avait, et il fallait
+// repasser une fois pour corriger — dix-neuf points de débord, mesurés. Au
+// pied, dont la hauteur est réservée d'avance, elle ne coûte rien et la
+// seconde passe disparaît.
+function squeletteEnListe(o, spec) {
+    const plan = planVide(spec.paysage);
+    const entete = enTeteDeFeuille(o, spec.titre, spec.lignesDuHaut, plan.largeur);
+    const pied = piedDeFeuille(spec.piedGauche, spec.piedDroite,
+        plan.largeur, plan.hauteur);
+    const largeurUtile = plan.largeur - 2 * MARGE_MM;
+    const dispo = pied.haut - entete.bas - (spec.enteteHauteur || 0)
+        - (spec.retrait || 0);
+    const geo = geometrieDesLignes({ hauteurDispoMm: dispo,
+        combien: spec.combien, pagesImposees: spec.pagesImposees });
+    const colonnes = spec.colonnes(geo, largeurUtile);
+
+    for (let page = 0; page < geo.pages; page++) {
+        const debut = page * geo.parPage;
+        const fin = Math.min(spec.combien, debut + geo.parPage);
+        const lignes = [];
+        for (let i = debut; i < fin; i++) lignes.push(spec.cellules(i, colonnes, geo));
+        const dit = [];
+        if (geo.pages > 1) {
+            dit.push(`Page ${page + 1} sur ${geo.pages} — ${fin - debut} `
+                + `${spec.quoi || 'élèves'} sur ${spec.combien}`);
+        }
+        if (geo.sousLePlancher) {
+            dit.push('Sur une seule feuille : lignes de '
+                + geo.ligneMm.toFixed(1).replace('.', ',') + ' mm');
+        }
+        const grille = tracerLaGrille({
+            x: MARGE_MM, y: entete.bas, largeur: largeurUtile,
+            colonnes, lignes, geo, bande: o.bande !== false,
+            enteteHauteur: spec.enteteHauteur || 0, police: geo.policeMm
+        });
+        const traces = entete.traces.concat(grille.traces, pied.traces);
+        if (dit.length) {
+            traces.push({ t: 'texte', x: plan.largeur / 2, y: pied.mention,
+                texte: dit.join(' — '), police: POLICE_PIED_MM, gras: true,
+                ancre: 'centre', couleur: '#b32d24' });
+        }
+        plan.pages.push({ traces, geo, colonnes: grille.colonnes,
+                          bas: grille.bas, du: debut, au: fin });
+    }
+    plan.geo = geo;
+    return plan;
+}
+
+// ------------------------------------------------------------------------------
+// 1. LE TABLEAU DE NOTES
+// ------------------------------------------------------------------------------
+function planDesNotes(o) {
+    const eleves = elevesDeLaFeuille(o);
+    const devoirs = Math.max(1, Math.round(Number(o.devoirs) || 8));
+    const intitules = Array.isArray(o.intitulesDevoirs) ? o.intitulesDevoirs
+        : String(o.intitulesDevoirs || '').split('\n').map(x => x.trim()).filter(Boolean);
+    return squeletteEnListe(o, {
+        paysage: orientationDe('notes'),
+        titre: o.titre || 'Relevé de notes',
+        lignesDuHaut: [((o.classe || '') + (o.matiere ? ' — ' + o.matiere : '')).trim(),
+            eleves.length + ' élève' + (eleves.length > 1 ? 's' : '')].filter(Boolean),
+        piedGauche: intitules.length
+            ? 'Intitulés imprimés'
+            : 'L’en-tête est réglé : on y écrit le devoir debout, le jour où on le donne.',
+        piedDroite: o.periode || '',
+        enteteHauteur: ENTETE_DEVOIRS_MM,
+        combien: eleves.length,
+        colonnes: (geo) => {
+            const num = largeurMm('00', false, geo.policeMm) + 2.4;
+            const nom = colonneDesNoms(eleves, geo.policeMm).largeurMm;
+            const cols = [{ titre: 'N°', largeur: num },
+                          { titre: 'Nom et prénom', largeur: nom }];
+            for (let i = 0; i < devoirs; i++) {
+                cols.push({ titre: intitules[i] || '', debout: true, part: 1 });
+            }
+            if (o.moyennes !== false) {
+                cols.push({ titre: 'Moy.', largeur: 12 });
+            }
+            return cols;
+        },
+        cellules: (i, cols) => {
+            const e = eleves[i];
+            const coupe = nomCoupe(e, LARGEUR_NOM_MAXI_MM, 3);
+            const l = [{ texte: String(i + 1), centre: true },
+                       { nom: coupe.nom, prenom: coupe.prenom }];
+            while (l.length < cols.length) l.push({});
+            return l;
+        }
+    });
+}
+
+// ------------------------------------------------------------------------------
+// 2. LA FEUILLE À COCHER
+// ------------------------------------------------------------------------------
+//
+// « Et aussi pour rendre des papiers où on coche. » Les cases font quatre
+// millimètres de côté quelle que soit la ligne : une case qu'on coche debout,
+// au fond de la classe, avec un stylo qui ne marche qu'à moitié.
+const A_COCHER_PAR_DEFAUT = ['Carnet signé', 'Autorisation de sortie',
+    'Photo d’identité', 'Manuel rendu'];
+
+function planACocher(o) {
+    const eleves = elevesDeLaFeuille(o);
+    const brut = o.aCocher === undefined ? A_COCHER_PAR_DEFAUT : o.aCocher;
+    const colonnes = (Array.isArray(brut) ? brut : String(brut).split('\n'))
+        .map(x => String(x).trim()).filter(Boolean);
+    return squeletteEnListe(o, {
+        paysage: orientationDe('cocher'),
+        titre: o.titre || 'Documents à rendre',
+        lignesDuHaut: [o.classe || '',
+            eleves.length + ' élève' + (eleves.length > 1 ? 's' : '')].filter(Boolean),
+        piedGauche: 'Au Tableau ! — feuille de suivi',
+        piedDroite: o.periode || '',
+        enteteHauteur: ENTETE_DEVOIRS_MM,
+        combien: eleves.length,
+        colonnes: (geo) => {
+            const num = largeurMm('00', false, geo.policeMm) + 2.4;
+            const nom = colonneDesNoms(eleves, geo.policeMm).largeurMm;
+            const cols = [{ titre: 'N°', largeur: num },
+                          { titre: 'Nom et prénom', largeur: nom }];
+            colonnes.forEach(c => cols.push({ titre: c, debout: true, part: 1 }));
+            return cols;
+        },
+        cellules: (i, cols) => {
+            const coupe = nomCoupe(eleves[i], LARGEUR_NOM_MAXI_MM, 3);
+            const l = [{ texte: String(i + 1), centre: true },
+                       { nom: coupe.nom, prenom: coupe.prenom }];
+            while (l.length < cols.length) l.push({ coche: true });
+            return l;
+        }
+    });
+}
+
+// ------------------------------------------------------------------------------
+// 3. LE CONSEIL DE CLASSE, UNE LIGNE PAR ÉLÈVE
+// ------------------------------------------------------------------------------
+//
+// En paysage, parce qu'il y faut les moyennes de toutes les matières ET une
+// appréciation où l'on puisse écrire. « Pour les moyennes cela peut être une
+// option et on le fait à la main » : sans elles, l'appréciation prend toute la
+// largeur rendue.
+function planDuConseil(o) {
+    const eleves = elevesDeLaFeuille(o);
+    const mats = matieresDeLaFeuille(o);
+    const decisions = decisionsDeLaFeuille(o);
+    const sigles = initialesDesDecisions(decisions);
+    const avecMoyennes = o.moyennes !== false;
+    return squeletteEnListe(o, {
+        paysage: orientationDe('conseil'),
+        titre: o.titre || 'Conseil de classe',
+        lignesDuHaut: [o.classe || '', o.periode || '',
+            eleves.length + ' élève' + (eleves.length > 1 ? 's' : '')].filter(Boolean),
+        piedGauche: avecMoyennes
+            ? mats.map(m => m.abr + ' ' + m.nom.toLowerCase()).join(' · ')
+            : 'Les moyennes se remplissent à la main, ou ne figurent pas : c’est au choix.',
+        piedDroite: decisions.length
+            ? decisions.map((d, i) => sigles[i] + ' ' + d.toLowerCase()).join(' · ')
+            : '',
+        enteteHauteur: 7,
+        combien: eleves.length,
+        pagesImposees: o.pages === 1 || o.pages === '1' ? 1
+            : (o.pages === 2 || o.pages === '2' ? 2 : 0),
+        colonnes: (geo) => {
+            const num = largeurMm('00', false, geo.policeMm) + 2.4;
+            const nom = colonneDesNoms(eleves, geo.policeMm).largeurMm;
+            const cols = [{ titre: 'N°', largeur: num },
+                          { titre: 'Nom et prénom', largeur: nom }];
+            if (avecMoyennes) {
+                const largeurAbr = Math.max(7,
+                    Math.max.apply(null, mats.map(m => largeurMm(m.abr, true, POLICE_ENTETE_MM))) + 1.6);
+                mats.forEach(m => cols.push({ titre: m.abr, largeur: largeurAbr }));
+                cols.push({ titre: 'Moy.', largeur: 11 });
+            }
+            cols.push({ titre: 'Appréciation générale du conseil', part: 1 });
+            sigles.forEach(s => cols.push({ titre: s, largeur: 5.5 }));
+            return cols;
+        },
+        cellules: (i, cols) => {
+            const coupe = nomCoupe(eleves[i], LARGEUR_NOM_MAXI_MM, 3);
+            const l = [{ texte: String(i + 1), centre: true },
+                       { nom: coupe.nom, prenom: coupe.prenom }];
+            if (avecMoyennes) {
+                mats.forEach(() => l.push({}));
+                l.push({});
+            }
+            l.push({});
+            sigles.forEach(() => l.push({ coche: true }));
+            return l;
+        }
+    });
+}
+
+// ------------------------------------------------------------------------------
+// 4. LE CONSEIL DE CLASSE, UNE FEUILLE PAR MATIÈRE
+// ------------------------------------------------------------------------------
+//
+// LE CADRE « VIE DE CLASSE » PREND CE QUI RESTE. Les lignes de matières ne
+// dépassent pas le plafond ; à huit matières il resterait sinon un tiers de
+// feuille blanc au bas. C'est souvent là que le conseil se décide, et l'on n'y
+// écrit jamais trop à l'aise.
+const RESERVE_VIE_DE_CLASSE_MM = 32;
+
+function planParMatiere(o) {
+    const mats = matieresDeLaFeuille(o);
+    const plan = squeletteEnListe(o, {
+        paysage: orientationDe('matieres'),
+        titre: o.titre || 'Appréciations par matière',
+        lignesDuHaut: [o.classe || '', o.periode || ''].filter(Boolean),
+        piedGauche: 'Au Tableau ! — à remettre au professeur principal',
+        piedDroite: '',
+        enteteHauteur: 7,
+        retrait: RESERVE_VIE_DE_CLASSE_MM,
+        combien: mats.length,
+        quoi: 'matières',
+        colonnes: () => [
+            { titre: 'Matière', part: 2 },
+            { titre: 'Professeur', largeur: 30 },
+            { titre: 'Moy. classe', largeur: 15 },
+            { titre: 'Min', largeur: 10 },
+            { titre: 'Max', largeur: 10 },
+            { titre: 'Appréciation de la classe', part: 3 }
+        ],
+        cellules: (i, cols) => {
+            const l = [{ texte: mats[i].nom, gras: true }];
+            while (l.length < cols.length) l.push({});
+            return l;
+        }
+    });
+    plan.pages.forEach(p => {
+        const haut = p.bas + 4;
+        const pied = piedDeFeuille('', '', plan.largeur, plan.hauteur);
+        const bas = pied.haut - 1;
+        p.traces.push({ t: 'cadre', x: MARGE_MM, y: haut,
+            w: plan.largeur - 2 * MARGE_MM, h: Math.max(20, bas - haut),
+            trait: ENCRE, epaisseur: TRAIT_MM });
+        p.traces.push({ t: 'texte', x: MARGE_MM + 1.6,
+            y: haut + 1.4 + POLICE_ENTETE_MM * CAPITALE,
+            texte: 'Vie de classe — ambiance, assiduité, points à signaler',
+            police: POLICE_ENTETE_MM, gras: true, couleur: GRIS });
+    });
+    return plan;
+}
+
+// ------------------------------------------------------------------------------
+// 5. LA SYNTHÈSE DE LA CLASSE
+// ------------------------------------------------------------------------------
+//
+// CELLE-CI NE S'ÉTIRE PAS : ce n'est pas une liste, et c'est le cadre
+// d'observations qui prend ce qui reste.
+//
+// ET ELLE N'INVENTE AUCUN CHIFFRE. L'application ne tient pas les notes des
+// élèves — « pour les moyennes cela peut être une option et on le fait à la
+// main » — donc les cases sortent VIDES, et l'histogramme sort en rails à
+// remplir. Une moyenne générale calculée sur rien, imprimée en gros au haut de
+// la feuille du conseil, serait pire que pas de synthèse du tout : personne ne
+// la vérifierait avant de la lire à voix haute.
+const TRANCHES_DE_MOYENNE = ['moins de 8', 'de 8 à 10', 'de 10 à 12',
+    'de 12 à 14', 'de 14 à 16', '16 et plus'];
+
+function planDeLaSynthese(o) {
+    const plan = planVide(orientationDe('synthese'));
+    const eleves = elevesDeLaFeuille(o);
+    const decisions = decisionsDeLaFeuille(o);
+    const largeurUtile = plan.largeur - 2 * MARGE_MM;
+    const entete = enTeteDeFeuille(o, o.titre || 'Synthèse de la classe',
+        [o.classe || '', o.periode || ''].filter(Boolean), plan.largeur);
+    const pied = piedDeFeuille(
+        'Les cases sont à remplir : l’application ne tient pas les notes.',
+        '', plan.largeur, plan.hauteur);
+    const traces = entete.traces.slice();
+    let y = entete.bas;
+
+    // Les quatre chiffres de tête, en cases vides. L'effectif, lui, on le
+    // connaît : c'est la liste de la classe, pas une moyenne.
+    const CHIFFRE_H = 17;
+    const cases = [
+        { l: 'élèves', v: String(eleves.length) },
+        { l: 'moyenne générale', v: '' },
+        { l: 'la plus basse', v: '' },
+        { l: 'la plus haute', v: '' }
+    ];
+    const largeurCase = (largeurUtile - 3 * 3) / 4;
+    cases.forEach((c, i) => {
+        const x = MARGE_MM + i * (largeurCase + 3);
+        traces.push({ t: 'cadre', x, y, w: largeurCase, h: CHIFFRE_H,
+            fond: '#fafafa', trait: TRAIT, epaisseur: TRAIT_MM, rayon: 1.5 });
+        if (c.v) {
+            traces.push({ t: 'texte', x: x + largeurCase / 2, y: y + 9.5,
+                texte: c.v, police: 7, gras: true, ancre: 'centre', couleur: ENCRE });
+        }
+        traces.push({ t: 'texte', x: x + largeurCase / 2, y: y + CHIFFRE_H - 2.6,
+            texte: c.l, police: POLICE_PIED_MM, ancre: 'centre', couleur: GRIS });
+    });
+    y += CHIFFRE_H + 6;
+
+    // « Idem pour la répartition des moyennes » : optionnelle elle aussi.
+    if (o.repartition !== false) {
+        traces.push({ t: 'texte', x: MARGE_MM, y: y + POLICE_ENTETE_MM * CAPITALE,
+            texte: 'Répartition des moyennes', police: POLICE_ENTETE_MM,
+            gras: true, couleur: ENCRE });
+        y += POLICE_ENTETE_MM + 2.5;
+        const libelle = 22, compte = 12, rail = largeurUtile - libelle - compte - 4;
+        TRANCHES_DE_MOYENNE.forEach(t => {
+            const h = 7;
+            traces.push({ t: 'texte', x: MARGE_MM,
+                y: baseDansLaLigne(y, h, POLICE_SOUS_MM), texte: t,
+                police: POLICE_SOUS_MM, couleur: ENCRE });
+            traces.push({ t: 'cadre', x: MARGE_MM + libelle, y: y + 1.2,
+                w: rail, h: h - 2.4, fond: '#f4f4f4',
+                trait: TRAIT_PALE, epaisseur: TRAIT_MM });
+            traces.push({ t: 'cadre', x: MARGE_MM + libelle + rail + 4, y: y + 1,
+                w: compte - 4, h: h - 2, trait: TRAIT, epaisseur: TRAIT_MM });
+            y += h;
+        });
+        y += 4;
+    }
+
+    if (decisions.length) {
+        traces.push({ t: 'texte', x: MARGE_MM, y: y + POLICE_ENTETE_MM * CAPITALE,
+            texte: 'Décisions du conseil', police: POLICE_ENTETE_MM,
+            gras: true, couleur: ENCRE });
+        y += POLICE_ENTETE_MM + 2.5;
+        decisions.forEach((d, i) => {
+            const h = 6.5;
+            if (o.bande !== false && i % 2 === 1) {
+                traces.push({ t: 'cadre', x: MARGE_MM, y, w: largeurUtile, h, fond: BANDE });
+            }
+            traces.push({ t: 'texte', x: MARGE_MM + 1.6,
+                y: baseDansLaLigne(y, h, POLICE_SOUS_MM), texte: d,
+                police: POLICE_SOUS_MM, couleur: ENCRE });
+            traces.push({ t: 'ligne', x1: MARGE_MM, y1: y + h,
+                x2: MARGE_MM + largeurUtile, y2: y + h,
+                trait: TRAIT_PALE, epaisseur: TRAIT_MM });
+            y += h;
+        });
+        traces.push({ t: 'ligne', x1: MARGE_MM + largeurUtile - 18, y1: y - decisions.length * 6.5,
+            x2: MARGE_MM + largeurUtile - 18, y2: y, trait: TRAIT, epaisseur: TRAIT_MM });
+        traces.push({ t: 'cadre', x: MARGE_MM, y: y - decisions.length * 6.5,
+            w: largeurUtile, h: decisions.length * 6.5,
+            trait: ENCRE, epaisseur: TRAIT_MM });
+        y += 4;
+    }
+
+    const bas = pied.haut - 1;
+    traces.push({ t: 'cadre', x: MARGE_MM, y, w: largeurUtile,
+        h: Math.max(22, bas - y), trait: ENCRE, epaisseur: TRAIT_MM });
+    traces.push({ t: 'texte', x: MARGE_MM + 1.6, y: y + 1.4 + POLICE_ENTETE_MM * CAPITALE,
+        texte: 'Observations du professeur principal', police: POLICE_ENTETE_MM,
+        gras: true, couleur: GRIS });
+
+    plan.pages.push({ traces: traces.concat(pied.traces), bas: y });
+    return plan;
+}
+
+// ------------------------------------------------------------------------------
+// 6. LES PLANCHES DE BILLETS DE CIRCULATION
+// ------------------------------------------------------------------------------
+//
+// « Quelque chose qui génère des planches de billets de circulation. »
+// « Il manque le retour, le nom du professeur et la salle. »
+//
+// SORTIE ET RETOUR SUR LA MÊME LIGNE : c'est le même geste, et c'est l'écart
+// entre les deux qu'on regarde après coup. Six par planche : à huit, il ne
+// reste plus de quoi écrire le motif.
+//
+// « Pour le numéro du billet on repart à 1 » : la numérotation ne traîne pas
+// d'une impression à l'autre, elle recommence à chaque planche imprimée.
+function planDesBillets(o) {
+    const nominatif = o.billetsNominatifs !== false;
+    const eleves = nominatif ? elevesDeLaFeuille(o) : [];
+    const planches = nominatif
+        ? Math.max(1, Math.ceil(eleves.length / BILLETS_PAR_PLANCHE))
+        : Math.max(1, Math.round(Number(o.planches) || 1));
+    const plan = planVide(orientationDe('billets'));
+    const largeurUtile = plan.largeur - 2 * MARGE_MM;
+
+    for (let p = 0; p < planches; p++) {
+        const entete = enTeteDeFeuille(o, 'Billets de circulation',
+            [nominatif ? 'Planche nominative' : 'Planche à remplir',
+             o.classe || '',
+             'Planche ' + (p + 1) + ' sur ' + planches].filter(Boolean), plan.largeur);
+        const pied = piedDeFeuille('Découper suivant les pointillés',
+            'Au Tableau !', plan.largeur, plan.hauteur);
+        const traces = entete.traces.slice();
+        const hautTotal = pied.haut - entete.bas;
+        const colonnes = 2, rangs = BILLETS_PAR_PLANCHE / colonnes;
+        const lb = (largeurUtile - 4) / colonnes;
+        const hb = (hautTotal - (rangs - 1) * 4) / rangs;
+
+        for (let i = 0; i < BILLETS_PAR_PLANCHE; i++) {
+            const cx = MARGE_MM + (i % colonnes) * (lb + 4);
+            const cy = entete.bas + Math.floor(i / colonnes) * (hb + 4);
+            traces.push({ t: 'cadre', x: cx, y: cy, w: lb, h: hb,
+                trait: TRAIT, epaisseur: TRAIT_MM, pointille: true, rayon: 1.2 });
+            let y = cy + 3;
+            if (o.etablissement) {
+                traces.push({ t: 'texte', x: cx + 3, y: y + POLICE_PIED_MM * CAPITALE,
+                    texte: o.etablissement, police: POLICE_PIED_MM, couleur: GRIS });
+                y += POLICE_PIED_MM + 1.4;
+            }
+            traces.push({ t: 'texte', x: cx + 3, y: y + 3.4 * CAPITALE,
+                texte: 'Billet de circulation', police: 3.4, gras: true, couleur: ENCRE });
+            traces.push({ t: 'texte', x: cx + lb - 3, y: y + 3.4 * CAPITALE,
+                texte: 'n° ' + (p * BILLETS_PAR_PLANCHE + i + 1), police: 3,
+                ancre: 'droite', couleur: GRIS });
+            y += 3.4 + 2.4;
+
+            const e = eleves[p * BILLETS_PAR_PLANCHE + i];
+            const ligne = (gauche, x, large, unite) => {
+                traces.push({ t: 'texte', x, y: y + 2.6 * CAPITALE, texte: gauche,
+                    police: 2.6, couleur: GRIS });
+                const depart = x + largeurMm(gauche + ' ', false, 2.6);
+                const finX = x + large - (unite ? largeurMm(' ' + unite, false, 2.6) : 0);
+                traces.push({ t: 'ligne', x1: depart, y1: y + 3.4, x2: finX, y2: y + 3.4,
+                    trait: TRAIT_PALE, epaisseur: TRAIT_MM });
+                if (unite) traces.push({ t: 'texte', x: x + large,
+                    y: y + 2.6 * CAPITALE, texte: unite, police: 2.6,
+                    ancre: 'droite', couleur: GRIS });
+            };
+            // LES LIGNES OCCUPENT LA HAUTEUR DU BILLET, elles ne se tassent
+            // pas en haut. Un billet se remplit debout, dans le couloir, au
+            // stylo : le pas entre deux lignes est ce qui décide si la main
+            // tient ou pas. Le bas reste à la signature, et le reste se
+            // partage — c'est la même règle que pour les feuilles d'élèves.
+            // Le même plafond que pour les lignes d'une feuille d'élèves :
+            // au-delà, le billet a l'air vide et l'on croit qu'il manque une
+            // ligne à remplir.
+            const PAS_MINI = 5.2, PAS_MAXI = LIGNE_MAXI_MM;
+            const SIGNATURE = 7;
+            const rangsDuBillet = e ? 6 : 6;
+            const dispoBillet = (cy + hb - SIGNATURE) - y;
+            const pas = borner(dispoBillet / rangsDuBillet, PAS_MINI, PAS_MAXI);
+            const moitie = (lb - 6 - 3) / 2;
+            if (e) {
+                const coupe = nomCoupe(e, lb - 6, 3);
+                traces.push({ t: 'texte', x: cx + 3, y: y + 3 * CAPITALE,
+                    texte: coupe.nom, police: 3, gras: true, couleur: ENCRE });
+                traces.push({ t: 'texte',
+                    x: cx + 3 + largeurMm(coupe.nom + ' ', true, 3),
+                    y: y + 3 * CAPITALE, texte: coupe.prenom, police: 3, couleur: ENCRE });
+            } else {
+                ligne('Élève', cx + 3, lb - 6);
+            }
+            y += pas;
+            ligne('Professeur', cx + 3, moitie);
+            ligne('Salle', cx + 3 + moitie + 3, moitie);
+            y += pas;
+            ligne('Date', cx + 3, lb - 6);
+            y += pas;
+            ligne('Sortie à', cx + 3, moitie, 'h');
+            ligne('Retour à', cx + 3 + moitie + 3, moitie, 'h');
+            y += pas;
+            ligne('Destination', cx + 3, lb - 6);
+            y += pas;
+            ligne('Motif', cx + 3, lb - 6);
+            traces.push({ t: 'ligne', x1: cx + lb - 3 - 34, y1: cy + hb - 4.6,
+                x2: cx + lb - 3, y2: cy + hb - 4.6,
+                trait: TRAIT_PALE, epaisseur: TRAIT_MM });
+            traces.push({ t: 'texte', x: cx + lb - 3, y: cy + hb - 1.8,
+                texte: 'Signature du professeur', police: 2.2,
+                ancre: 'droite', couleur: GRIS });
+        }
+        plan.pages.push({ traces: traces.concat(pied.traces) });
+    }
+    return plan;
+}
+
+// ------------------------------------------------------------------------------
+// LE PLAN, PAR SON NOM
+// ------------------------------------------------------------------------------
+function planDeLaFeuille(quoi, options) {
+    const o = options || {};
+    if (quoi === 'notes') return planDesNotes(o);
+    if (quoi === 'cocher') return planACocher(o);
+    if (quoi === 'conseil') return planDuConseil(o);
+    if (quoi === 'matieres') return planParMatiere(o);
+    if (quoi === 'synthese') return planDeLaSynthese(o);
+    if (quoi === 'billets') return planDesBillets(o);
+    return null;
+}
+
+// ------------------------------------------------------------------------------
+// LE PLAN PEINT EN SVG
+// ------------------------------------------------------------------------------
+//
+// Le SVG garde les millimètres : son « viewBox » est en millimètres de papier,
+// si bien qu'un trait de deux dixièmes s'écrit « 0.2 » et qu'une police de
+// trois millimètres s'écrit « 3 ». Rien à convertir, donc rien à se tromper.
+//
+// LA FONTE DEMANDÉE EST CELLE DES LARGEURS QU'ON A MESURÉES : l'Helvetica,
+// avec l'Arial et la Liberation Sans en secours, qui ont les mêmes largeurs au
+// millième. Demander autre chose ferait mentir la géométrie — la colonne des
+// noms serait calculée pour une fonte et peinte avec une autre.
+const FONTE_DES_FEUILLES = "Helvetica, Arial, 'Liberation Sans', 'Nimbus Sans', sans-serif";
+
+function echapperPourSVG(t) {
+    return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function feuilleEnSVG(plan, page, reglage) {
+    if (!plan || !plan.pages.length) return '';
+    const r = reglage || {};
+    const p = plan.pages[Math.max(0, Math.min(plan.pages.length - 1, page || 0))];
+    const L = plan.largeur, H = plan.hauteur;
+    const px = r.parMillimetre ? ` width="${(L * r.parMillimetre).toFixed(0)}"`
+        + ` height="${(H * r.parMillimetre).toFixed(0)}"`
+        : ` width="${L}mm" height="${H}mm"`;
+    const out = [`<svg xmlns="http://www.w3.org/2000/svg"${px}`
+        + ` viewBox="0 0 ${L} ${H}" font-family="${FONTE_DES_FEUILLES}">`,
+        `<rect x="0" y="0" width="${L}" height="${H}" fill="#ffffff"/>`];
+    const n = (v) => Number(v).toFixed(3).replace(/\.?0+$/, '');
+    p.traces.forEach(t => {
+        if (t.t === 'cadre') {
+            const bits = [`x="${n(t.x)}"`, `y="${n(t.y)}"`, `width="${n(t.w)}"`,
+                `height="${n(t.h)}"`, `fill="${t.fond || 'none'}"`];
+            if (t.rayon) bits.push(`rx="${n(t.rayon)}"`);
+            if (t.trait) bits.push(`stroke="${t.trait}"`,
+                `stroke-width="${n(t.epaisseur || TRAIT_MM)}"`);
+            if (t.pointille) bits.push('stroke-dasharray="1.6 1.2"');
+            out.push(`<rect ${bits.join(' ')}/>`);
+            return;
+        }
+        if (t.t === 'ligne') {
+            const bits = [`x1="${n(t.x1)}"`, `y1="${n(t.y1)}"`, `x2="${n(t.x2)}"`,
+                `y2="${n(t.y2)}"`, `stroke="${t.trait || TRAIT}"`,
+                `stroke-width="${n(t.epaisseur || TRAIT_MM)}"`];
+            if (t.pointille) bits.push('stroke-dasharray="1.6 1.2"');
+            out.push(`<line ${bits.join(' ')}/>`);
+            return;
+        }
+        if (t.t === 'coche') {
+            out.push(`<rect x="${n(t.x)}" y="${n(t.y)}" width="${n(t.cote)}"`
+                + ` height="${n(t.cote)}" rx="0.4" fill="#ffffff"`
+                + ` stroke="${ENCRE}" stroke-width="${n(TRAIT_MM)}"/>`);
+            return;
+        }
+        if (t.t === 'texte') {
+            const ancre = t.ancre === 'centre' ? 'middle'
+                : (t.ancre === 'droite' ? 'end' : 'start');
+            const tourne = t.debout
+                ? ` transform="rotate(-90 ${n(t.x)} ${n(t.y)})"` : '';
+            out.push(`<text x="${n(t.x)}" y="${n(t.y)}" font-size="${n(t.police)}"`
+                + (t.gras ? ' font-weight="bold"' : '')
+                + ` fill="${t.couleur || ENCRE}" text-anchor="${ancre}"${tourne}>`
+                + echapperPourSVG(t.texte) + '</text>');
+        }
+    });
+    out.push('</svg>');
+    return out.join('');
+}
+
+window.FEUILLES_DE_CLASSE = FEUILLES_DE_CLASSE;
+window.DECISIONS_PAR_DEFAUT = DECISIONS_PAR_DEFAUT;
+window.MATIERES_PAR_DEFAUT = MATIERES_PAR_DEFAUT;
+window.A_COCHER_PAR_DEFAUT = A_COCHER_PAR_DEFAUT;
+window.TRANCHES_DE_MOYENNE = TRANCHES_DE_MOYENNE;
+window.repartirLesColonnes = repartirLesColonnes;
+window.baseDansLaLigne = baseDansLaLigne;
+window.elevesDeLaFeuille = elevesDeLaFeuille;
+window.matieresDeLaFeuille = matieresDeLaFeuille;
+window.decisionsDeLaFeuille = decisionsDeLaFeuille;
+window.initialesDesDecisions = initialesDesDecisions;
+window.orientationDe = orientationDe;
+window.planDeLaFeuille = planDeLaFeuille;
+window.feuilleEnSVG = feuilleEnSVG;
+
+// ------------------------------------------------------------------------------
+// LE MÊME PLAN, ÉCRIT DANS UN PDF
+// ------------------------------------------------------------------------------
+//
+// LA GÉOMÉTRIE NE CHANGE PAS D'UN MILLIMÈTRE : ce sont les mêmes nombres
+// qu'à l'écran, aux mêmes places. Seuls les verbes changent — « rect » et
+// « text » de jsPDF au lieu des balises du SVG. C'est tout l'intérêt d'avoir
+// fabriqué un plan plutôt que deux dessins : l'aperçu que le professeur
+// regarde est le papier qui va sortir.
+//
+// ET LE PDF EST VECTORIEL, pas une photographie de l'écran : quelques
+// dizaines de kilo-octets, net à tous les grossissements, et le texte s'y
+// cherche. L'Helvetica n'est pas embarquée — tout lecteur la possède —, et
+// c'est exactement la fonte dont on a mesuré les largeurs.
+function couleurEnTrois(hex) {
+    const h = String(hex || '#000000').replace('#', '');
+    const n = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+    return [parseInt(n.slice(0, 2), 16), parseInt(n.slice(2, 4), 16),
+            parseInt(n.slice(4, 6), 16)];
+}
+
+function feuilleEnPDF(plan, titre) {
+    const moteur = window.jspdf && window.jspdf.jsPDF;
+    if (!moteur || !plan || !plan.pages.length) return null;
+    const pdf = new moteur({ orientation: plan.paysage ? 'landscape' : 'portrait',
+        unit: 'mm', format: 'a4' });
+    if (titre) pdf.setProperties({ title: titre });
+
+    plan.pages.forEach((page, i) => {
+        if (i) pdf.addPage(plan.paysage ? [plan.largeur, plan.hauteur] : 'a4',
+            plan.paysage ? 'landscape' : 'portrait');
+        pdf.setLineJoin('miter');
+        page.traces.forEach(t => {
+            if (t.t === 'cadre') {
+                let style = '';
+                if (t.fond) { pdf.setFillColor.apply(pdf, couleurEnTrois(t.fond)); style += 'F'; }
+                if (t.trait) {
+                    pdf.setDrawColor.apply(pdf, couleurEnTrois(t.trait));
+                    pdf.setLineWidth(t.epaisseur || TRAIT_MM);
+                    pdf.setLineDashPattern(t.pointille ? [1.6, 1.2] : [], 0);
+                    style += 'D';
+                }
+                if (!style) return;
+                if (t.rayon) pdf.roundedRect(t.x, t.y, t.w, t.h, t.rayon, t.rayon, style);
+                else pdf.rect(t.x, t.y, t.w, t.h, style);
+                pdf.setLineDashPattern([], 0);
+                return;
+            }
+            if (t.t === 'ligne') {
+                pdf.setDrawColor.apply(pdf, couleurEnTrois(t.trait || TRAIT));
+                pdf.setLineWidth(t.epaisseur || TRAIT_MM);
+                pdf.setLineDashPattern(t.pointille ? [1.6, 1.2] : [], 0);
+                pdf.line(t.x1, t.y1, t.x2, t.y2);
+                pdf.setLineDashPattern([], 0);
+                return;
+            }
+            if (t.t === 'coche') {
+                pdf.setFillColor(255, 255, 255);
+                pdf.setDrawColor.apply(pdf, couleurEnTrois(ENCRE));
+                pdf.setLineWidth(TRAIT_MM);
+                pdf.roundedRect(t.x, t.y, t.cote, t.cote, 0.4, 0.4, 'FD');
+                return;
+            }
+            if (t.t === 'texte') {
+                if (!t.texte) return;
+                pdf.setFont('helvetica', t.gras ? 'bold' : 'normal');
+                pdf.setFontSize(policeEnPoints(t.police));
+                pdf.setTextColor.apply(pdf, couleurEnTrois(t.couleur || ENCRE));
+                const reglage = { align: t.ancre === 'centre' ? 'center'
+                    : (t.ancre === 'droite' ? 'right' : 'left') };
+                // L'intitulé debout : jsPDF tourne dans le sens inverse des
+                // aiguilles, comme le « rotate(-90) » du SVG.
+                if (t.debout) reglage.angle = 90;
+                pdf.text(String(t.texte), t.x, t.y, reglage);
+            }
+        });
+    });
+    return pdf;
+}
+
+window.feuilleEnPDF = feuilleEnPDF;
+
+// ------------------------------------------------------------------------------
+// LE MÊME PLAN, VERSÉ DANS UN TABLEUR
+// ------------------------------------------------------------------------------
+//
+// « Export en pdf et tableur. »
+//
+// LE PDF EST POUR LE PAPIER, LE TABLEUR EST POUR CALCULER : on sort la grille
+// vide dans un classeur, on tape les notes dedans, et c'est le tableur qui
+// fait les moyennes. Une image de tableau ne sert à rien pour cela.
+//
+// LE SÉPARATEUR EST LE POINT-VIRGULE, comme partout ailleurs dans le dépôt :
+// l'Excel français lit la virgule comme une décimale, et une liste séparée par
+// des virgules y arrive tout entière dans la première colonne. C'est la faute
+// la plus fréquente des exports de vie scolaire.
+function caseDeTableur(v) {
+    const t = String(v === undefined || v === null ? '' : v);
+    return /[;\n\r"]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+}
+
+function feuilleEnTableur(quoi, options) {
+    const o = options || {};
+    const eleves = elevesDeLaFeuille(o);
+    const lignes = [];
+    const pousser = (l) => lignes.push(l.map(caseDeTableur).join(';'));
+
+    if (quoi === 'matieres') {
+        pousser(['Matière', 'Professeur', 'Moyenne de classe', 'Min', 'Max',
+                 'Appréciation de la classe']);
+        matieresDeLaFeuille(o).forEach(m => pousser([m.nom, '', '', '', '', '']));
+    } else if (quoi === 'cocher') {
+        const brut = o.aCocher === undefined ? A_COCHER_PAR_DEFAUT : o.aCocher;
+        const cols = (Array.isArray(brut) ? brut : String(brut).split('\n'))
+            .map(x => String(x).trim()).filter(Boolean);
+        pousser(['N°', 'Nom', 'Prénom'].concat(cols));
+        eleves.forEach((e, i) => pousser([i + 1, e.nom, e.prenom]
+            .concat(cols.map(() => ''))));
+    } else if (quoi === 'conseil' || quoi === 'synthese') {
+        const mats = o.moyennes === false ? [] : matieresDeLaFeuille(o);
+        const dec = decisionsDeLaFeuille(o);
+        pousser(['N°', 'Nom', 'Prénom'].concat(mats.map(m => m.nom),
+            mats.length ? ['Moyenne générale'] : [], ['Appréciation du conseil'], dec));
+        eleves.forEach((e, i) => pousser([i + 1, e.nom, e.prenom]
+            .concat(mats.map(() => ''), mats.length ? [''] : [], [''], dec.map(() => ''))));
+    } else if (quoi === 'billets') {
+        pousser(['N°', 'Nom', 'Prénom', 'Professeur', 'Salle', 'Date',
+                 'Sortie à', 'Retour à', 'Destination', 'Motif']);
+        eleves.forEach((e, i) => pousser([i + 1, e.nom, e.prenom,
+            '', '', '', '', '', '', '']));
+    } else {
+        const combien = Math.max(1, Math.round(Number(o.devoirs) || 8));
+        const intitules = Array.isArray(o.intitulesDevoirs) ? o.intitulesDevoirs
+            : String(o.intitulesDevoirs || '').split('\n').map(x => x.trim()).filter(Boolean);
+        const colonnes = [];
+        for (let i = 0; i < combien; i++) colonnes.push(intitules[i] || 'Devoir ' + (i + 1));
+        pousser(['N°', 'Nom', 'Prénom'].concat(colonnes,
+            o.moyennes === false ? [] : ['Moyenne']));
+        eleves.forEach((e, i) => pousser([i + 1, e.nom, e.prenom]
+            .concat(colonnes.map(() => ''), o.moyennes === false ? [] : [''])));
+    }
+    // La marque d'ordre d'Excel : sans elle, « Maëlys » arrive en « MaÃ«lys ».
+    return '\uFEFF' + lignes.join('\r\n') + '\r\n';
+}
+
+window.feuilleEnTableur = feuilleEnTableur;
+window.caseDeTableur = caseDeTableur;
+window.couleurEnTrois = couleurEnTrois;
+window.texteQuiTient = texteQuiTient;
+
 
 // ==============================================================================
 // UNE CLASSE POUR ESSAYER
