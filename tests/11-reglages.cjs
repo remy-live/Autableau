@@ -996,6 +996,210 @@ module.exports = async function (browser) {
             return !!sien && sien.textContent.trim() === 'Encombrement';
         }), '');
 
+    // =========================================================================
+    // L'HEURE SUR TOUT L'ÉCRAN
+    // =========================================================================
+    //
+    //   « Le plein écran n'est jamais le plein écran, je pense à l'horloge. »
+    //   « Pour l'horloge, pourrait même être écrite plus grande. »
+    //
+    // Le cadran du coin fait soixante-douze points de côté. Il se tire déjà
+    // jusqu'à trois cent vingt, ce qui suffit pour travailler à côté ; cela ne
+    // suffit pas pour le moment où TOUTE la classe doit voir l'heure — un
+    // contrôle qui se termine, un rangement, une sortie.
+    const enGrand = await page.evaluate(async () => {
+        // Un essai plus haut a mis l'heure en chiffres : on remet le cadran,
+        // puisque c'est lui qu'on mesure ici.
+        reglagesDate.horloge = 'aiguilles';
+        reglagesDate.heure = true;
+        reglagesDate.affichee = true;
+        // Et on lui rend sa taille de départ : un essai plus haut a tiré sa
+        // poignée, et l'on compare ici au cadran ORDINAIRE du coin.
+        poserLaTailleDeLHorloge(72);
+        majAffichageDate();
+        await new Promise(k => setTimeout(k, 200));
+        const petit = document.getElementById('titre-horloge')
+            .getBoundingClientRect().width;
+        const boite = ouvrirLHorlogeEnGrand();
+        await new Promise(k => setTimeout(k, 400));
+        const r = boite.getBoundingClientRect();
+        const cadran = boite.querySelector('.hg-cadran');
+        const rc = cadran ? cadran.getBoundingClientRect() : null;
+        const ch = boite.querySelector('.hg-chiffres');
+        const d = new Date();
+        const attendue = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        // Les repères des heures : une horloge sans eux n'apprend plus à lire
+        // l'heure à personne, et c'est à cela qu'elle sert en sixième.
+        const reperes = boite.querySelectorAll('.th-reperes line');
+        const dansLeCadran = [...reperes].every(l => {
+            const dist = (x, y) => Math.hypot(Number(x) - 20, Number(y) - 20);
+            return dist(l.getAttribute('x1'), l.getAttribute('y1')) < 18
+                && dist(l.getAttribute('x2'), l.getAttribute('y2')) < 18;
+        });
+        return {
+            petit: Math.round(petit),
+            boite: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)],
+            ecran: [window.innerWidth, window.innerHeight],
+            pleine: boite.classList.contains('fen-pleine'),
+            etage: Number(getComputedStyle(boite).zIndex) || 0,
+            cadran: rc ? Math.round(rc.width) : 0,
+            police: Math.round(parseFloat(getComputedStyle(ch).fontSize)),
+            heure: ch.textContent, attendue,
+            reperes: reperes.length, dansLeCadran,
+            aiguilles: boite.querySelectorAll('.th-heure, .th-minute').length,
+            date: !!boite.querySelector('.hg-date'),
+            // ELLE N'EST PAS PRISE POUR UN VOILE. En couvrant l'écran
+            // exactement, une fenêtre cochait toutes les cases de la
+            // reconnaissance du voile : le système la dissolvait, lui retirait
+            // son fond, centrait ses enfants, et équipait son CONTENU d'une
+            // seconde barre de titre. C'est la seule fenêtre du dépôt qui
+            // s'ouvre d'emblée à la taille exacte de l'écran : c'est donc ici
+            // qu'il faut le mesurer.
+            dissoute: boite.classList.contains('voile-dissous'),
+            fond: getComputedStyle(boite).backgroundColor,
+            secondesBarres: boite.querySelectorAll('.fen-tete').length,
+            fenetresDedans: boite.querySelectorAll('.fen-titree').length,
+            bat: !!window.majLHorlogeEnGrand
+        };
+    });
+    r.egal('le petit cadran du coin fait soixante-douze points', enGrand.petit, 72);
+    r.egal('en grand, elle occupe l\'écran entier',
+        [enGrand.boite[2], enGrand.boite[3]], enGrand.ecran);
+    r.egal('et part du coin', [enGrand.boite[0], enGrand.boite[1]], [0, 0]);
+    r.verifie('elle s\'ouvre en pleine vue, sans qu\'on ait à l\'agrandir',
+        enGrand.pleine, JSON.stringify(enGrand));
+    r.verifie('et par-dessus les tiroirs', enGrand.etage >= 100045,
+        String(enGrand.etage));
+    // La vraie mesure de la demande : combien de fois plus grand.
+    r.verifie('le cadran y est au moins six fois plus large que dans le coin',
+        enGrand.cadran >= enGrand.petit * 6,
+        enGrand.petit + ' → ' + enGrand.cadran);
+    r.egal('il porte ses douze repères', enGrand.reperes, 12);
+    r.verifie('et ils sont DANS le cadran, pas autour', enGrand.dansLeCadran);
+    r.egal('il porte ses deux aiguilles', enGrand.aiguilles, 2);
+    r.verifie('les chiffres sont lisibles du fond de la classe',
+        enGrand.police >= 100, String(enGrand.police));
+    r.egal('et ils disent l\'heure qu\'il est', enGrand.heure, enGrand.attendue);
+    r.verifie('la date l\'accompagne', enGrand.date);
+    r.verifie('elle n\'est pas prise pour un voile', !enGrand.dissoute);
+    r.verifie('son fond reste opaque', /^rgb\(/.test(enGrand.fond), enGrand.fond);
+    r.egal('elle n\'a qu\'une barre de titre', enGrand.secondesBarres, 1);
+    r.egal('et son contenu n\'est pas équipé en fenêtre',
+        enGrand.fenetresDedans, 0);
+
+    // QUI A CHOISI L'HEURE EN CHIFFRES N'A PAS DE CADRAN, et les chiffres
+    // prennent toute la place qu'il laisse. Le réglage du coin vaut aussi en
+    // grand : ce serait étrange d'avoir refusé le cadran et de le retrouver
+    // sur tout l'écran.
+    const enChiffres = await page.evaluate(async () => {
+        const boite = document.getElementById('horloge-en-grand');
+        const avant = Math.round(parseFloat(
+            getComputedStyle(boite.querySelector('.hg-chiffres')).fontSize));
+        reglagesDate.horloge = 'chiffres';
+        ouvrirLHorlogeEnGrand();
+        await new Promise(k => setTimeout(k, 300));
+        const apres = Math.round(parseFloat(
+            getComputedStyle(boite.querySelector('.hg-chiffres')).fontSize));
+        const out = {
+            avant, apres,
+            cadran: boite.querySelectorAll('.hg-cadran').length,
+            marquee: boite.classList.contains('hg-sans-cadran'),
+            // Et la barre de titre a survécu au changement de contenu.
+            garde: !!boite.querySelector('.fen-tete')
+        };
+        reglagesDate.horloge = 'aiguilles';
+        ouvrirLHorlogeEnGrand();
+        await new Promise(k => setTimeout(k, 300));
+        out.cadranRevenu = boite.querySelectorAll('.hg-cadran').length;
+        return out;
+    });
+    r.egal('en chiffres, il n\'y a pas de cadran', enChiffres.cadran, 0);
+    r.verifie('la fenêtre le sait', enChiffres.marquee);
+    r.verifie('et les chiffres prennent la place du cadran',
+        enChiffres.apres > enChiffres.avant * 1.5,
+        enChiffres.avant + ' → ' + enChiffres.apres);
+    r.verifie('la barre de titre survit au changement de contenu',
+        enChiffres.garde);
+    r.egal('et le cadran revient si on le redemande', enChiffres.cadranRevenu, 1);
+
+    // ET ELLE SE REFERME COMME TOUTE FENÊTRE : Échap, et la croix. On ne reste
+    // pas prisonnier d'une horloge.
+    const refermee = await page.evaluate(async () => {
+        const boite = document.getElementById('horloge-en-grand');
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await new Promise(k => setTimeout(k, 300));
+        const r = boite.getBoundingClientRect();
+        const rendue = Math.round(r.width) < window.innerWidth;
+        const croix = boite.querySelector('.fen-fermer');
+        if (croix) croix.click();
+        await new Promise(k => setTimeout(k, 300));
+        return { rendue, fermee: !boite.isConnected || !boite.getClientRects().length,
+                 avaitUneCroix: !!croix };
+    });
+    r.verifie('Échap rend l\'écran', refermee.rendue);
+    r.verifie('elle a une croix', refermee.avaitUneCroix);
+    r.verifie('et la croix la referme', refermee.fermee);
+
+    // ET LA ROUVRIR LA REND EN PLEINE VUE. Échap l'avait rendue à la taille
+    // d'une fenêtre ; la rouvrir donnait alors une petite horloge au milieu de
+    // l'écran, et l'on cherchait le bouton d'agrandissement devant la classe.
+    const rouverte = await page.evaluate(async () => {
+        ouvrirLHorlogeEnGrand();
+        await new Promise(k => setTimeout(k, 400));
+        const b = document.getElementById('horloge-en-grand');
+        const r = b.getBoundingClientRect();
+        return { pleine: b.classList.contains('fen-pleine'),
+                 largeur: Math.round(r.width), ecran: window.innerWidth };
+    });
+    r.verifie('la rouvrir la rend en pleine vue', rouverte.pleine,
+        JSON.stringify(rouverte));
+    r.egal('sur tout l\'écran', rouverte.largeur, rouverte.ecran);
+
+    // LE BATTEMENT S'ARRÊTE AVEC ELLE. Un battement qui survit à ce qu'il
+    // anime est une fuite : il tourne pour rien jusqu'à la fin de la séance.
+    const battement = await page.evaluate(async () => {
+        const b = document.getElementById('horloge-en-grand');
+        if (b) b.remove();
+        await new Promise(k => setTimeout(k, 1600));
+        return { arrete: window.battementDeLHorlogeEnGrand === undefined
+                       || window.battementDeLHorlogeEnGrand === null };
+    });
+    r.verifie('et son battement s\'arrête avec elle', battement.arrete);
+
+    // ON L'OUVRE DEPUIS LES RÉGLAGES DE LA DATE : c'est là qu'on règle déjà
+    // tout ce qui touche à l'heure, et le double-clic sur le cadran est pris —
+    // c'est lui qui ouvre ces réglages-là.
+    const parLesReglages = await page.evaluate(async () => {
+        const bouton = document.getElementById('rd-plein-ecran');
+        if (!bouton) return { absent: true };
+        // On OUVRE le menu avant, sinon « il s'est refermé » ne dit rien.
+        basculerReglagesDate();
+        await new Promise(k => setTimeout(k, 200));
+        const popup = document.getElementById('reglages-date');
+        const popupOuverteAvant = popup.getClientRects().length > 0
+            && getComputedStyle(popup).visibility !== 'hidden';
+        bouton.click();
+        await new Promise(k => setTimeout(k, 500));
+        const boite = document.getElementById('horloge-en-grand');
+        const ouverte = !!boite && boite.classList.contains('fen-pleine');
+        // ET L'ON MESURE CE QU'ON VOIT, pas une classe devinée : le menu
+        // s'appelle « visible », et chercher « ouvert » passait toujours.
+        const popupFermee = popup.getClientRects().length === 0
+            || getComputedStyle(popup).visibility === 'hidden'
+            || !popup.classList.contains('visible');
+        if (boite) boite.remove();
+        return { libelle: bouton.textContent.trim(), ouverte,
+                 popupOuverteAvant, popupFermee };
+    });
+    r.verifie('les réglages de la date proposent l\'heure sur tout l\'écran',
+        !parLesReglages.absent, JSON.stringify(parLesReglages));
+    r.verifie('et le disent en clair',
+        /écran/i.test(parLesReglages.libelle || ''), String(parLesReglages.libelle));
+    r.verifie('le bouton l\'ouvre bien en pleine vue', parLesReglages.ouverte);
+    r.verifie('le menu était bien ouvert avant', parLesReglages.popupOuverteAvant);
+    r.verifie('et il se referme derrière le bouton', parLesReglages.popupFermee,
+        JSON.stringify(parLesReglages));
+
     r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
     await context.close();
     return r.bilan();

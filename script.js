@@ -27534,6 +27534,11 @@ function meriteDesCommandes(el) {
 // tout de suite, elle passerait pour un bandeau. On laisse donc deux images
 // à l'affichage avant de juger — et si l'on a décliné, un prochain appel
 // pourra reconsidérer, car une fenêtre grandit parfois avec son contenu.
+// La bande du haut où la barre de titre revient, et le temps qu'elle reste
+// visible en entrant, pour qu'on voie par où sortir.
+const BANDE_DE_LA_TETE_PX = 56;
+const ATTENTE_DE_LA_TETE_MS = 2200;
+
 function equiperFenetre(el, cle, options) {
     if (!el || el.dataset.equipee) return;
 
@@ -27698,6 +27703,20 @@ function ressembleAUnVoile(el) {
     // en une ligne — ils ne couvrent pas l'écran.
     const r = el.getBoundingClientRect();
     if (r.width < window.innerWidth - 2 || r.height < window.innerHeight - 2) return false;
+    // UNE FENÊTRE N'EST JAMAIS UN VOILE, SI GRANDE SOIT-ELLE.
+    //
+    // La règle était déjà écrite vingt lignes plus bas — « ce qui porte une
+    // barre de titre est une fenêtre, et une fenêtre n'a pas de voile » —
+    // mais la RECONNAISSANCE du voile ne se l'appliquait pas à elle-même.
+    // Tant qu'une fenêtre s'arrêtait à huit pixels des bords, cela ne se
+    // voyait pas. La pleine vue, elle, couvre l'écran exactement : la fenêtre
+    // cochait alors toutes les cases du voile, et le système la dissolvait —
+    // fond retiré, enfants centrés, et son CORPS équipé d'une seconde barre
+    // de titre, intitulée du premier mot qu'il contenait. Mesuré sur les
+    // Feuilles de classe : la fenêtre à (0, 0) sur 1400 × 880, le fond à
+    // « rgba(0, 0, 0, 0) », l'en-tête réduit à 413 pixels et centré, et une
+    // barre « En-tête » apparue au milieu de la feuille.
+    if (el.dataset.equipee || el.classList.contains('fen-titree')) return false;
     if (el.closest('#board, .toolbar, .drawer, #demo-barre, #demo-liste, .media-player-panel')) return false;
     const s = getComputedStyle(el);
     if (s.display === 'none' || s.visibility === 'hidden') return false;
@@ -28209,7 +28228,7 @@ function equiperVraiment(el, cle, options) {
     // carré de vingt-deux pixels ne faisait donc qu'annoncer un geste qui
     // marche partout ailleurs sur la barre, et prendre la place du nom.
     tete.innerHTML = `<span class="fen-nom">${echapperTexte(nom || '')}</span>`
-        + `<button type="button" class="fen-plein" title="Agrandir la fenêtre">${ICONE_PLEIN}</button>`
+        + `<button type="button" class="fen-plein" title="Pleine vue — l\u2019outil seul, sur tout l\u2019écran">${ICONE_PLEIN}</button>`
         + `<button type="button" class="fen-fermer" title="Fermer">${ICONE_FERMER}</button>`;
     el.insertBefore(tete, el.firstChild);
     el.classList.add('fen-titree');
@@ -28611,41 +28630,99 @@ function equiperVraiment(el, cle, options) {
         });
     }
 
-    // --- AGRANDIR LA FENÊTRE, ET NON « PLEIN ÉCRAN » ---
+    // --- LA PLEINE VUE ---
     //
-    // Ce bouton étire la fenêtre aux bords de l'écran. Il ne met PAS le
-    // navigateur en plein écran — c'est « btn-ecran-plein », au coin, qui le
-    // fait. Les deux ont porté le même nom le temps d'une suite, et le
-    // chapitre 53 l'a vu : « Je crois qu'il y a plusieurs plein écran. »
-    // Deux gestes différents ne peuvent pas s'appeler pareil, surtout quand
-    // l'un des deux fait sortir de l'application.
+    //   « Le plein écran n'est jamais le plein écran. On a toujours les
+    //     tiroirs, la barre de titre, et cela pour tous les plugins. »
+    //
+    // Et c'était vrai de trois façons à la fois, mesurées sur le Tableau
+    // Studio dans un écran de 1400 × 880 :
+    //
+    //   — la fenêtre s'arrêtait à 1384 × 864 à partir de (8, 8) : il restait
+    //     un CADRE DE HUIT PIXELS tout autour, par lequel on voyait le
+    //     tableau et les barres ;
+    //   — elle gardait sa BARRE DE TITRE, trente-quatre pixels ;
+    //   — et son étage valait ZÉRO. Tous les étages de l'application lui
+    //     passaient donc par-dessus : la barre des plugins et les tiroirs à
+    //     40, les barres personnalisées à 35, le bloc du titre avec la date et
+    //     l'horloge à 30, la boîte des classes à 41, la barre d'écran et le
+    //     bouton de don à 1000, les messages à 9999.
+    //
+    // Le bouton portait d'ailleurs le bon nom : « agrandir la fenêtre ». Mais
+    // ce n'est pas ce qu'on lui demande quand on le presse — on lui demande de
+    // ne plus voir que l'outil. Un appui donne donc maintenant la PLEINE VUE :
+    // de bord à bord, sans cadre, et par-dessus tout le reste.
+    //
+    // ET L'ÉTAGE EST DÉCLARÉ UNE FOIS, ICI. C'est ce qui empêche le défaut de
+    // revenir plugin par plugin : aucune fenêtre n'a plus à savoir à quelle
+    // hauteur se mettre. Au-dessus de tout ce que l'application pose, et
+    // au-dessous des écrans du premier démarrage, qui doivent rester devant.
     let avantPlein = null;
+    let montrerLaTete = null;
+
+    const laTeteSuitLePointeur = (e) => {
+        if (!avantPlein) return;
+        const haut = e.clientY - el.getBoundingClientRect().top;
+        el.classList.toggle('fen-tete-montree', haut < BANDE_DE_LA_TETE_PX);
+    };
+
     const basculerPlein = () => {
         if (avantPlein) {
             Object.assign(el.style, avantPlein);
             avantPlein = null;
             bouton.innerHTML = ICONE_PLEIN;
-            bouton.title = 'Agrandir la fenêtre';
-            el.classList.remove('fen-pleine');
+            bouton.title = 'Pleine vue — l\u2019outil seul, sur tout l\u2019écran';
+            el.classList.remove('fen-pleine', 'fen-tete-montree');
+            el.removeEventListener('pointermove', laTeteSuitLePointeur);
+            el.removeEventListener('pointerdown', laTeteSuitLePointeur);
+            clearTimeout(montrerLaTete);
         } else {
             const s = el.style;
             avantPlein = {
                 left: s.left, top: s.top, width: s.width, height: s.height,
                 maxWidth: s.maxWidth, maxHeight: s.maxHeight, transform: s.transform,
-                boxSizing: s.boxSizing
+                boxSizing: s.boxSizing, zIndex: s.zIndex, borderRadius: s.borderRadius
             };
             const fixe = getComputedStyle(el).position === 'fixed';
-            if (fixe) { el.style.left = '8px'; el.style.top = '8px'; el.style.transform = 'none'; }
+            if (fixe) { el.style.left = '0'; el.style.top = '0'; el.style.transform = 'none'; }
             // Sans cela, les marges intérieures s'ajoutent à la taille demandée
             // et la fenêtre dépasse de l'écran de la valeur de son padding.
             el.style.boxSizing = 'border-box';
             el.style.maxWidth = 'none';
             el.style.maxHeight = 'none';
-            el.style.width = (window.innerWidth - 16) + 'px';
-            el.style.height = (window.innerHeight - 16) + 'px';
+            // En « fixed », cent pour cent est l'écran : la pleine vue suit
+            // alors toute seule un écran qui change de taille, et l'on n'a pas
+            // de veilleur à tenir. Les rares fenêtres posées autrement gardent
+            // leur mesure en pixels.
+            el.style.width = fixe ? '100%' : (window.innerWidth + 'px');
+            el.style.height = fixe ? '100%' : (window.innerHeight + 'px');
+            // ET ELLE PASSE DEVANT, par le chemin que les fenêtres prennent
+            // déjà. L'étage du haut est déclaré une fois pour toutes, à
+            // « FEN_Z_HAUT » : s'en inventer un second ici, c'eût été deux
+            // écritures de la même chose — et deux écritures de la même chose
+            // finissent toujours par ne plus dire la même chose. C'est
+            // exactement le défaut que l'orientation des feuilles avait eu ce
+            // matin.
+            if (typeof passerDevant === 'function') passerDevant(el);
+            else el.style.zIndex = String(FEN_Z_HAUT);
+            el.style.borderRadius = '0';
             bouton.innerHTML = ICONE_REDUIT;
             bouton.title = 'Rendre à la fenêtre sa taille';
             el.classList.add('fen-pleine');
+            // LA BARRE SE MONTRE D'ABORD, PUIS SE RETIRE. Une barre qui
+            // disparaît sans s'être montrée laisse le professeur sans savoir
+            // par où sortir — et chercher la sortie devant une classe est
+            // exactement ce qu'on veut lui épargner.
+            el.classList.add('fen-tete-montree');
+            clearTimeout(montrerLaTete);
+            montrerLaTete = setTimeout(() => el.classList.remove('fen-tete-montree'),
+                ATTENTE_DE_LA_TETE_MS);
+            el.addEventListener('pointermove', laTeteSuitLePointeur);
+            // SUR UN ÉCRAN TACTILE, AUCUN POINTEUR NE S'APPROCHE : il n'y a
+            // que des doigts qui touchent. Un appui dans la bande du haut
+            // rappelle donc la barre — et c'est le geste qu'on essaie déjà,
+            // parce que c'est là qu'elle était.
+            el.addEventListener('pointerdown', laTeteSuitLePointeur);
         }
         if (typeof draw === 'function' && el.querySelector('canvas')) {
             window.dispatchEvent(new Event('resize'));   // les outils qui dessinent se remettent d'aplomb
@@ -28798,6 +28875,14 @@ function ramenerFenetreDansLecran(el) {
     if (!el) return;
     equiperFenetre(el);                 // même repliée : elle s'équipera en s'ouvrant
     if (!el.getClientRects().length) return;
+    // UNE FENÊTRE EN PLEINE VUE N'EST PAS UNE FENÊTRE QUI DÉBORDE. Ce
+    // garde-fou borne tout ce qui dépasse de l'écran moins seize pixels et le
+    // repose à huit pixels du coin — exactement ce que la pleine vue refuse.
+    // Et c'est la pleine vue elle-même qui l'appelait, en annonçant un
+    // changement de taille aux outils qui dessinent : elle se défaisait donc
+    // dans la même image où elle se faisait, et l'on retrouvait le cadre de
+    // huit pixels qu'on venait d'enlever.
+    if (el.classList.contains('fen-pleine')) return;
     const marge = 8;
     // Une fenêtre agrandie à la main garde sa taille : la borne ne s'applique
     // qu'à celles qui n'ont pas été touchées.
@@ -53614,6 +53699,166 @@ function majHorlogeAnalogique() {
 }
 window.majHorlogeAnalogique = majHorlogeAnalogique;
 
+// ==============================================================================
+// L'HORLOGE EN PLEINE VUE
+// ==============================================================================
+//
+//   « Le plein écran n'est jamais le plein écran, je pense à l'horloge. »
+//   « Pour l'horloge, pourrait même être écrite plus grande. »
+//
+// Le cadran du coin fait soixante-douze millimètres de côté par défaut — cinq
+// pour cent de la largeur d'un écran de 1400. Il se tire déjà jusqu'à trois
+// cent vingt, ce qui suffit pour travailler ; cela ne suffit pas pour le
+// moment où TOUTE LA CLASSE doit voir l'heure : un contrôle qui se termine,
+// un rangement, une sortie. Il y faut l'écran entier.
+//
+// ET C'EST UNE FENÊTRE, pas un voile de plus. Bâtie comme les quatre-vingt-
+// douze autres, elle hérite de tout ce qui vient d'être posé : la pleine vue,
+// la barre qui se retire et revient en haut, Échap qui rend l'écran. Rien de
+// particulier à écrire, rien de particulier à maintenir.
+const HORLOGE_EN_GRAND = 'horloge-en-grand';
+
+function dessinDuCadran(d) {
+    const m = d.getMinutes();
+    const reperes = [];
+    for (let i = 0; i < 12; i++) {
+        const a = i * 30 * Math.PI / 180;
+        const quart = i % 3 === 0;
+        // LES RAYONS SE LISENT SUR LE PETIT CADRAN, et ils sont INTÉRIEURS au
+        // cercle : celui-ci a dix-huit de rayon, les repères vont de treize à
+        // seize et demi. Calculés par-dessus — à trente-trois, trente-six —,
+        // ils tombaient hors du cercle et l'on obtenait un cadran nu, sans
+        // une heure dessus. Une horloge sans repères n'apprend plus à lire
+        // l'heure à personne, et c'est précisément à quoi elle sert en
+        // sixième.
+        const r1 = quart ? 13.2 : 14.6, r2 = 16.6;
+        const p = (r) => [20 + r * Math.sin(a), 20 - r * Math.cos(a)];
+        const [x1, y1] = p(r1), [x2, y2] = p(r2);
+        reperes.push(`<line class="${quart ? 'th-quart' : ''}" x1="${x1.toFixed(2)}"`
+            + ` y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}"/>`);
+    }
+    const hAngle = (d.getHours() % 12) * 30 + m * 0.5;
+    return '<svg class="hg-cadran" viewBox="0 0 40 40" aria-hidden="true">'
+        + '<circle class="th-cadran" cx="20" cy="20" r="18"/>'
+        + '<g class="th-reperes">' + reperes.join('') + '</g>'
+        + `<line class="th-heure" x1="20" y1="20" x2="20" y2="11"`
+        + ` style="transform:rotate(${hAngle}deg)"/>`
+        + `<line class="th-minute" x1="20" y1="20" x2="20" y2="6.5"`
+        + ` style="transform:rotate(${m * 6}deg)"/>`
+        + '<circle class="th-axe" cx="20" cy="20" r="1.9"/></svg>';
+}
+
+function majLHorlogeEnGrand() {
+    const boite = document.getElementById(HORLOGE_EN_GRAND);
+    if (!boite || !boite.isConnected) return;
+    const d = new Date();
+    const cadran = boite.querySelector('.hg-place-cadran');
+    // ON NE REFAIT LE CADRAN QUE SI LA MINUTE A CHANGÉ. Redessiner soixante
+    // fois par minute un dessin qui ne bouge qu'une fois ferait travailler la
+    // machine pour rien — et sur un vidéoprojecteur poussif, cela se voit.
+    const minute = d.getHours() + ':' + d.getMinutes();
+    if (cadran && cadran.dataset.minute !== minute) {
+        cadran.dataset.minute = minute;
+        cadran.innerHTML = dessinDuCadran(d);
+    }
+    const chiffres = boite.querySelector('.hg-chiffres');
+    if (chiffres) {
+        chiffres.textContent = d.toLocaleTimeString('fr-FR',
+            { hour: '2-digit', minute: '2-digit' });
+    }
+    const date = boite.querySelector('.hg-date');
+    if (date) {
+        const f = FORMATS_DATE[reglagesDate.format] || FORMATS_DATE.court;
+        date.textContent = f(d);
+    }
+}
+window.majLHorlogeEnGrand = majLHorlogeEnGrand;
+
+let battementDeLHorlogeEnGrand = null;
+window.battementDeLHorlogeEnGrand = null;
+
+// UN BATTEMENT QUI SURVIT À CE QU'IL ANIME EST UNE FUITE : celui-ci s'arrête
+// de lui-même dès que la fenêtre n'est plus là. Et il bat à la seconde, non à
+// la demi-minute comme le petit cadran : quand toute la classe regarde
+// l'heure, une minute fausse de vingt secondes se voit.
+function battreLHorlogeEnGrand() {
+    clearInterval(battementDeLHorlogeEnGrand);
+    battementDeLHorlogeEnGrand = setInterval(() => {
+        const b = document.getElementById(HORLOGE_EN_GRAND);
+        if (!b || !b.isConnected || b.style.display === 'none'
+            || !b.getClientRects().length) {
+            clearInterval(battementDeLHorlogeEnGrand);
+            battementDeLHorlogeEnGrand = null;
+            window.battementDeLHorlogeEnGrand = null;
+            return;
+        }
+        majLHorlogeEnGrand();
+    }, 1000);
+    window.battementDeLHorlogeEnGrand = battementDeLHorlogeEnGrand;
+}
+
+// LE CADRAN *ET* LES CHIFFRES. Le cadran est ce qu'une sixième apprend à
+// lire ; les chiffres sont ce que toute la classe lit d'un coup d'œil du fond
+// de la salle. Les deux ensemble, et chacun garde son office. Qui a choisi
+// l'heure en chiffres n'a pas de cadran, et les chiffres prennent sa place.
+//
+// ON NE RÉÉCRIT QUE LE CONTENU, jamais la boîte entière : la barre de titre
+// que le système y a posée est un enfant comme un autre, et un « innerHTML »
+// sur la boîte l'emporterait avec tout ce qui s'y accroche.
+function remplirLHorlogeEnGrand(boite) {
+    const avecCadran = reglagesDate.horloge !== 'chiffres';
+    let dedans = boite.querySelector('.hg-contenu');
+    if (!dedans) {
+        dedans = document.createElement('div');
+        dedans.className = 'hg-contenu';
+        boite.appendChild(dedans);
+    }
+    dedans.innerHTML = (avecCadran ? '<div class="hg-place-cadran"></div>' : '')
+        + '<div class="hg-chiffres"></div>'
+        + (reglagesDate.affichee ? '<div class="hg-date"></div>' : '');
+    boite.classList.toggle('hg-sans-cadran', !avecCadran);
+}
+
+function ouvrirLHorlogeEnGrand() {
+    let boite = document.getElementById(HORLOGE_EN_GRAND);
+    if (boite) {
+        boite.style.display = 'flex';
+        // ON LA REFAIT À CHAQUE OUVERTURE : entre deux fois, le professeur a
+        // pu passer du cadran aux chiffres, ou éteindre la date.
+        remplirLHorlogeEnGrand(boite);
+        majLHorlogeEnGrand();
+        // ET ELLE REVIENT EN PLEINE VUE. Échap, ou le bouton, l'ont peut-être
+        // rendue à la taille d'une fenêtre ; on la redemande en grand, parce
+        // que c'est la seule chose qu'on lui demande. Sans cela, la rouvrir
+        // donnait une petite fenêtre au milieu de l'écran — et l'on cherchait
+        // le bouton d'agrandissement devant la classe.
+        if (!boite.classList.contains('fen-pleine')) {
+            const p = boite.querySelector('.fen-plein');
+            if (p) p.click();
+        }
+        battreLHorlogeEnGrand();
+        return boite;
+    }
+    boite = document.createElement('div');
+    boite.id = HORLOGE_EN_GRAND;
+    boite.dataset.fenetreTitre = 'Horloge';
+    remplirLHorlogeEnGrand(boite);
+    document.body.appendChild(boite);
+    majLHorlogeEnGrand();
+    if (typeof equiperFenetre === 'function') {
+        equiperFenetre(boite, 'horloge-en-grand', { toujours: true, titre: 'Horloge' });
+    }
+    // ET ELLE S'OUVRE DÉJÀ EN PLEINE VUE : c'est tout ce qu'on lui demande.
+    // L'ouvrir en petite fenêtre pour demander ensuite de l'agrandir serait
+    // deux gestes là où l'on en voulait un.
+    const plein = boite.querySelector('.fen-plein');
+    if (plein) plein.click();
+    battreLHorlogeEnGrand();
+    return boite;
+}
+window.ouvrirLHorlogeEnGrand = ouvrirLHorlogeEnGrand;
+window.remplirLHorlogeEnGrand = remplirLHorlogeEnGrand;
+
 function enregistrerReglagesDate() {
     try { localStorage.setItem(CLE_DATE, JSON.stringify(reglagesDate)); } catch (e) { /* stockage refusé */ }
 }
@@ -53843,6 +54088,27 @@ function brancherLaPriseDuTitre() {
         };
         poignee.addEventListener('pointerup', finirEtirement);
         poignee.addEventListener('pointercancel', finirEtirement);
+    }
+
+    // L'HEURE SUR TOUT L'ÉCRAN, depuis les réglages de la date. On n'a pas
+    // pris le double-clic sur le cadran : il est déjà celui qui ouvre ces
+    // réglages-là, et reprendre un geste occupé pour en faire autre chose
+    // selon l'endroit exact du clic est la plus sûre façon de surprendre.
+    const versLePleinEcran = document.getElementById('rd-plein-ecran');
+    if (versLePleinEcran) {
+        versLePleinEcran.addEventListener('click', (e) => {
+            e.stopPropagation();
+            // LE MENU SE REFERME DERRIÈRE LE BOUTON. Il s'appelle « visible »,
+            // pas « ouvert » : le fermer sous un nom qu'il ne porte pas ne le
+            // fermait pas du tout, et il restait pendu par-dessus l'horloge
+            // qu'on venait d'ouvrir en grand. Un contrôle qui cherchait la
+            // même classe inexistante passait, évidemment.
+            if (typeof basculerReglagesDate === 'function'
+                && document.getElementById('reglages-date').classList.contains('visible')) {
+                basculerReglagesDate();
+            }
+            ouvrirLHorlogeEnGrand();
+        });
     }
 
     // Le double-clic ouvre les réglages : c'est la roue disparue, rendue au

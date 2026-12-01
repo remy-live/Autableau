@@ -857,13 +857,48 @@ module.exports = async function (browser) {
         box.querySelector('.fen-plein').click();
         await new Promise(r => setTimeout(r, 200));
         const b = box.getBoundingClientRect();
+        const tete = box.querySelector('.fen-tete');
         const plein = {
             l: Math.round(b.width), h: Math.round(b.height),
-            attendu: [window.innerWidth - 16, window.innerHeight - 16],
+            coin: [Math.round(b.left), Math.round(b.top)],
+            attendu: [window.innerWidth, window.innerHeight],
             liste: liste(),
             marque: box.classList.contains('fen-pleine'),
-            poigneeCachee: getComputedStyle(box.querySelector('.fen-poignee')).display === 'none'
+            poigneeCachee: getComputedStyle(box.querySelector('.fen-poignee')).display === 'none',
+            // L'ÉTAGE : c'est lui qui manquait. Une fenêtre agrandie vivait
+            // à l'étage zéro, et les tiroirs lui passaient par-dessus.
+            etage: Number(getComputedStyle(box).zIndex) || 0,
+            etageDesTiroirs: Math.max.apply(null,
+                ['bar-plugins', 'bottom-drawer', 'right-drawer', 'barre-ecran',
+                 'project-name-wrapper', 'toast-container']
+                .map(i => { const e = document.getElementById(i);
+                            return e ? (Number(getComputedStyle(e).zIndex) || 0) : 0; })),
+            // LA BARRE SE MONTRE D'ABORD, PUIS SE RETIRE. Une barre qui
+            // disparaît sans s'être montrée laisse le professeur sans savoir
+            // par où sortir, et chercher la sortie devant une classe est
+            // exactement ce qu'on veut lui épargner.
+            teteAuDepart: Math.round(tete.getBoundingClientRect().top) >= -1,
+            // Et la fenêtre n'est pas prise pour un voile : son fond reste
+            // opaque et ses enfants ne sont pas centrés.
+            fond: getComputedStyle(box).backgroundColor,
+            aligne: getComputedStyle(box).alignItems,
+            dissoute: box.classList.contains('voile-dissous')
         };
+        await new Promise(r => setTimeout(r, 2500));
+        plein.teteRetiree = Math.round(
+            box.querySelector('.fen-tete').getBoundingClientRect().bottom) <= 0;
+        box.dispatchEvent(new PointerEvent('pointermove', {
+            clientX: Math.round(b.width / 2), clientY: 4, bubbles: true }));
+        await new Promise(r => setTimeout(r, 300));
+        plein.teteRevenue = Math.round(
+            box.querySelector('.fen-tete').getBoundingClientRect().top) >= -1;
+        // Et elle repart dès qu'on redescend.
+        box.dispatchEvent(new PointerEvent('pointermove', {
+            clientX: Math.round(b.width / 2),
+            clientY: Math.round(b.height / 2), bubbles: true }));
+        await new Promise(r => setTimeout(r, 300));
+        plein.teteRepartie = Math.round(
+            box.querySelector('.fen-tete').getBoundingClientRect().bottom) <= 0;
         // un re-rendu complet du contenu ne doit pas emporter les commandes
         const item = document.querySelector('.cm-class-item');
         if (item) item.click();
@@ -878,8 +913,37 @@ module.exports = async function (browser) {
         plein.listeGagnee = Math.round(plein.liste - avant.liste);
         return plein;
     });
-    r.egal('le plein écran occupe l\'écran, aux marges près',
-        [pleinEcran.l, pleinEcran.h], pleinEcran.attendu);
+    // LA PLEINE VUE OCCUPE L'ÉCRAN ENTIER, SANS CADRE.
+    //
+    //   « Le plein écran n'est jamais le plein écran. On a toujours les
+    //     tiroirs, la barre de titre, et cela pour tous les plugins. »
+    //
+    // La fenêtre s'arrêtait à huit pixels des bords — on voyait le tableau
+    // par ce cadre —, gardait sa barre de titre, et vivait à l'étage zéro,
+    // c'est-à-dire SOUS les tiroirs. Les trois sont corrigés, et les trois
+    // sont mesurés ici.
+    r.egal('la pleine vue occupe l\'écran entier', [pleinEcran.l, pleinEcran.h],
+        pleinEcran.attendu);
+    r.egal('et part du coin, sans cadre autour', pleinEcran.coin, [0, 0]);
+    r.verifie('elle passe par-dessus les tiroirs et les barres',
+        pleinEcran.etage > pleinEcran.etageDesTiroirs,
+        pleinEcran.etage + ' contre ' + pleinEcran.etageDesTiroirs);
+    r.verifie('la barre de titre se montre d\'abord, pour dire par où sortir',
+        pleinEcran.teteAuDepart, JSON.stringify(pleinEcran));
+    r.verifie('puis elle se retire', pleinEcran.teteRetiree,
+        JSON.stringify(pleinEcran));
+    r.verifie('et revient quand le pointeur monte en haut',
+        pleinEcran.teteRevenue, JSON.stringify(pleinEcran));
+    r.verifie('pour repartir quand il redescend', pleinEcran.teteRepartie,
+        JSON.stringify(pleinEcran));
+    // ET ELLE N'EST PAS PRISE POUR UN VOILE. En couvrant l'écran exactement,
+    // la fenêtre cochait toutes les cases de la reconnaissance du voile : le
+    // système la dissolvait, lui retirait son fond et centrait ses enfants.
+    r.verifie('elle n\'est pas prise pour un voile', !pleinEcran.dissoute);
+    r.verifie('son fond reste opaque',
+        /^rgb\(/.test(pleinEcran.fond), pleinEcran.fond);
+    r.verifie('et ses enfants ne sont pas centrés',
+        !/center/.test(pleinEcran.aligne), pleinEcran.aligne);
     // Toute la hauteur gagnée par la fenêtre va à la liste, et rien qu'à elle :
     // c'est la seule chose qui mérite de s'étirer. (Le seuil était naguère
     // « +100 px » ; depuis que la liste est correctement dimensionnée au repos,

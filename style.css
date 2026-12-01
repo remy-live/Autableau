@@ -15686,3 +15686,125 @@ body.rail-en-place #exit-focus-cross { display: none; }
     border: 1px solid var(--border, #dfe6e9); border-radius: 6px;
     background: var(--surface-pleine, #fff);
 }
+
+/* ==========================================================================
+   LA PLEINE VUE
+   ==========================================================================
+   « Le plein écran n'est jamais le plein écran. » En pleine vue, la barre de
+   titre quitte le flux et se retire vers le haut : l'outil prend toute la
+   hauteur. Elle redescend quand le pointeur approche du bord, comme dans un
+   lecteur vidéo — on n'est jamais prisonnier, et l'on n'a rien à chercher. */
+.fen-pleine > .fen-tete {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    transform: translateY(-100%);
+    transition: transform .18s ease;
+    z-index: 3;
+    border-radius: 0;
+}
+.fen-pleine.fen-tete-montree > .fen-tete { transform: none; }
+
+/* Une fenêtre en pleine vue n'a ni coin arrondi ni ombre portée : il n'y a
+   plus rien derrière elle pour que l'un ou l'autre veuille dire quelque
+   chose, et le coin arrondi laissait voir le tableau par quatre entailles. */
+.fen-pleine {
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+}
+
+/* Et la poignée de redimensionnement se retire : on ne retaille pas ce qui
+   occupe déjà tout l'écran, et elle tombait en travers du coin de l'outil. */
+.fen-pleine .fen-poignee { display: none; }
+
+/* Une bande invisible en haut : sur un écran tactile, il n'y a pas de
+   pointeur qui s'approche. On y tape, la barre revient. */
+.fen-pleine::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 18px;
+    z-index: 2;
+}
+
+/* ==========================================================================
+   L'HORLOGE EN PLEINE VUE
+   ==========================================================================
+   « L'horloge pourrait même être écrite plus grande. » Le cadran du coin se
+   tire jusqu'à trois cent vingt points ; ici il prend ce que l'écran donne.
+   Tout est en unités de vue : la même feuille sert au vidéoprojecteur de la
+   salle 214 et au téléphone qu'on pose sur le bureau. */
+#horloge-en-grand {
+    position: fixed;
+    top: 10vh; left: 50%;
+    transform: translateX(-50%);
+    width: min(80vw, 70vh);
+    height: 78vh;
+    background: var(--surface-pleine, #ffffff);
+    border: 1px solid var(--border, #bdc3c7);
+    border-radius: 14px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .4);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2vh;
+    overflow: hidden;
+    padding: 2vh;
+    box-sizing: border-box;
+}
+/* Le contenu vit dans sa propre boîte : la barre de titre que le système
+   pose est un enfant de la fenêtre, et refaire le contenu ne doit pas
+   l'emporter. */
+#horloge-en-grand .hg-contenu {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2vh;
+}
+#horloge-en-grand .hg-place-cadran {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+#horloge-en-grand .hg-cadran {
+    height: 100%;
+    max-width: 100%;
+    aspect-ratio: 1 / 1;
+}
+/* Les chiffres : c'est eux qu'on lit du fond de la salle. Ils tiennent
+   toujours dans la largeur, cadran ou pas. */
+#horloge-en-grand .hg-chiffres {
+    flex: none;
+    font-size: min(18vh, 22vw);
+    line-height: 1;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--texte, #2c3e50);
+    letter-spacing: -.02em;
+}
+#horloge-en-grand.hg-sans-cadran .hg-chiffres { font-size: min(46vh, 34vw); }
+#horloge-en-grand .hg-date {
+    flex: none;
+    font-size: min(5vh, 6vw);
+    color: var(--texte-doux, #7f8c8d);
+}
+/* Le cadran reprend le dessin du petit : mêmes traits, même axe. */
+#horloge-en-grand .th-cadran { fill: var(--surface-pleine, #fff); stroke: var(--texte, #2c3e50); stroke-width: .7; }
+#horloge-en-grand .th-reperes line { stroke: var(--texte-doux, #7f8c8d); stroke-width: .5; stroke-linecap: round; }
+#horloge-en-grand .th-reperes line.th-quart { stroke: var(--texte, #2c3e50); stroke-width: .9; }
+#horloge-en-grand .th-heure,
+#horloge-en-grand .th-minute {
+    stroke: var(--texte, #2c3e50);
+    stroke-linecap: round;
+    transform-origin: 20px 20px;
+}
+#horloge-en-grand .th-heure { stroke-width: 1.5; }
+#horloge-en-grand .th-minute { stroke-width: 1; }
+#horloge-en-grand .th-axe { fill: var(--texte, #2c3e50); }
