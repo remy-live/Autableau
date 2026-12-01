@@ -253,10 +253,12 @@ module.exports = async function (browser) {
         const sansEtab = window.mesurerLePlan('notes', window.OPTIONS());
         const sansBande = window.mesurerLePlan('notes', window.OPTIONS({ bande: false }));
         const avecBande = window.mesurerLePlan('notes', window.OPTIONS());
+        // La bande se reconnaît à SA MARQUE, pas à sa couleur : la couleur
+        // se choisit désormais, et compter les rectangles gris ne compterait
+        // plus rien le jour où le professeur les met en bleu.
         const compterBandes = (q, o) => {
             const plan = planDeLaFeuille(q, o);
-            return plan.pages[0].traces.filter(t => t.t === 'cadre'
-                && t.fond === '#f0f0f0').length;
+            return plan.pages[0].traces.filter(t => t.t === 'cadre' && t.bande).length;
         };
         return {
             avec: col(avec), sans: col(sans), autres: col(autres),
@@ -313,6 +315,228 @@ module.exports = async function (browser) {
     r.verifie('les décisions figurent aussi sur la synthèse',
         options.syntheseDecisions);
     r.verifie('et s\'en retirent de même', options.syntheseSansDecisions === false);
+
+    // =========================================================================
+    // LA COULEUR DE L'ALTERNANCE SE CHOISIT
+    // =========================================================================
+    //
+    //   « J'aimerais pouvoir choisir les couleurs d'alternance. »
+    //
+    // Le gris convient à l'imprimante noir et blanc de la salle des
+    // professeurs ; un bleu très pâle se lit mieux sur une feuille qu'on
+    // garde, et un jaune distingue d'un coup d'œil la feuille d'une classe de
+    // celle d'une autre quand on en tient six dans la main.
+    const couleurs = await page.evaluate(() => {
+        const bandes = (o) => {
+            const plan = planDeLaFeuille('notes', window.OPTIONS(o));
+            return plan.pages[0].traces.filter(t => t.t === 'cadre' && t.bande)
+                .map(t => t.fond);
+        };
+        const uniques = (l) => [...new Set(l)];
+        return {
+            parDefaut: uniques(bandes({})),
+            choisie: uniques(bandes({ couleurBande: '#e8f1fb' })),
+            // Une valeur qui n'est pas une couleur ne doit pas peindre du
+            // « undefined » : on retombe sur le gris.
+            absurde: uniques(bandes({ couleurBande: 'bleu ciel' })),
+            vide: uniques(bandes({ couleurBande: '' })),
+            // La synthèse a ses propres bandes, sous les décisions : elles
+            // suivent la même couleur, sinon la feuille serait bicolore.
+            synthese: uniques(planDeLaFeuille('synthese',
+                window.OPTIONS({ couleurBande: '#fdf3dc' })).pages[0].traces
+                .filter(t => t.t === 'cadre' && t.bande).map(t => t.fond)),
+            // Et la couleur traverse jusqu'au SVG peint.
+            dansLeSVG: (() => {
+                const d = document.createElement('div');
+                d.innerHTML = feuilleEnSVG(planDeLaFeuille('notes',
+                    window.OPTIONS({ couleurBande: '#e9f5ea' })), 0);
+                return [...d.querySelectorAll('rect')]
+                    .some(r2 => (r2.getAttribute('fill') || '').toLowerCase() === '#e9f5ea');
+            })()
+        };
+    });
+    r.egal('sans rien demander, l\'alternance est grise',
+        couleurs.parDefaut, ['#f0f0f0']);
+    r.egal('la couleur demandée est celle qui est peinte',
+        couleurs.choisie, ['#e8f1fb']);
+    r.egal('et toutes les bandes ont la même', couleurs.choisie.length, 1);
+    r.egal('une valeur qui n\'est pas une couleur retombe sur le gris',
+        couleurs.absurde, ['#f0f0f0']);
+    r.egal('une couleur vide aussi', couleurs.vide, ['#f0f0f0']);
+    r.egal('la synthèse suit la même couleur', couleurs.synthese, ['#fdf3dc']);
+    r.verifie('et la couleur arrive jusqu\'au SVG peint', couleurs.dansLeSVG);
+
+    // =========================================================================
+    // LE TITRE PORTE LA CLASSE
+    // =========================================================================
+    //
+    //   « Écris Relevé de note des 4B. »
+    //   « Pour les documents à rendre tu rajoutes la classe. »
+    //
+    // Une feuille qu'on retrouve trois semaines plus tard dans une pile doit
+    // dire de quelle classe elle est D'UN COUP D'ŒIL : le petit coin en haut à
+    // droite ne se lit pas quand la feuille dépasse d'un classeur.
+    const titres = await page.evaluate(() => {
+        const titre = (q, o) => {
+            const plan = planDeLaFeuille(q, window.OPTIONS(o));
+            const gros = plan.pages[0].traces.filter(t => t.t === 'texte'
+                && t.police >= 4).map(t => t.texte);
+            return gros[0];
+        };
+        const tousLesMots = (q, o) => planDeLaFeuille(q, window.OPTIONS(o))
+            .pages[0].traces.filter(t => t.t === 'texte').map(t => t.texte);
+        return {
+            notes: titre('notes'),
+            cocher: titre('cocher'),
+            conseil: titre('conseil'),
+            // Le mot de liaison change avec le titre : « la synthèse de la
+            // classe 4e B », et non « de la classe DES 4e B ».
+            synthese: titre('synthese'),
+            matieres: titre('matieres'),
+            billets: titre('billets'),
+            sansClasse: titre('notes', { classe: '' }),
+            // Et la classe n'est pas écrite deux fois sur la même feuille.
+            combienDeFois: tousLesMots('notes').filter(t => /4e B/.test(t)).length,
+            // La matière, elle, reste dans le petit coin : elle n'est pas
+            // l'identité de la feuille, elle est un détail de celle-ci.
+            matiereAuCoin: tousLesMots('notes', { matiere: 'Mathématiques' })
+                .includes('Mathématiques')
+        };
+    });
+    r.egal('le relevé de notes porte la classe', titres.notes,
+        'Relevé de notes des 4e B');
+    r.egal('les documents à rendre aussi', titres.cocher,
+        'Documents à rendre des 4e B');
+    r.egal('le conseil de classe aussi', titres.conseil,
+        'Conseil de classe des 4e B');
+    r.egal('la synthèse la pose en apposition', titres.synthese,
+        'Synthèse de la classe 4e B');
+    r.egal('les appréciations par matière la posent après un tiret',
+        titres.matieres, 'Appréciations par matière — 4e B');
+    r.egal('les billets la portent aussi', titres.billets,
+        'Billets de circulation des 4e B');
+    r.egal('sans classe, le titre reste le titre', titres.sansClasse,
+        'Relevé de notes');
+    r.egal('et la classe n\'est écrite qu\'une fois', titres.combienDeFois, 1);
+    r.verifie('la matière, elle, reste dans le petit coin', titres.matiereAuCoin);
+
+    // =========================================================================
+    // RIEN SOUS LA FEUILLE QUI NE SERVE À CELUI QUI LA REMPLIT
+    // =========================================================================
+    //
+    //   « Ne mets pas le petit texte en dessous. »
+    //
+    // Il y avait là une phrase qui expliquait l'outil — « on y écrit le devoir
+    // debout, le jour où on le donne » — et le professeur, lui, l'avait
+    // compris en voyant la bande vide. Une feuille distribuée en classe n'est
+    // pas une notice. Ce qui reste en bas dit quelque chose d'UTILE : à qui
+    // remettre la feuille, où découper, ce que veulent dire les abréviations.
+    const dessous = await page.evaluate(() => {
+        // On retire la période : c'est une information, elle a le droit de
+        // rester en bas. Ce qu'on mesure ici, c'est l'absence de ce qui ne
+        // sert à rien.
+        const bas = (q, o) => {
+            const plan = planDeLaFeuille(q, window.OPTIONS(
+                Object.assign({ periode: '' }, o || {})));
+            const p0 = plan.pages[0];
+            return {
+                mots: p0.traces.filter(t => t.t === 'texte'
+                    && t.y > plan.hauteur - 22).map(t => t.texte),
+                traits: p0.traces.filter(t => t.t === 'ligne'
+                    && t.y1 > plan.hauteur - 22).length
+            };
+        };
+        const gros = [];
+        for (let i = 0; i < 44; i++) gros.push('NOM' + i + ' Prénom' + i);
+        return {
+            notes: bas('notes'),
+            notesAvecPeriode: bas('notes', { periode: 'Trimestre 2' }),
+            cocher: bas('cocher'),
+            synthese: bas('synthese'),
+            conseil: bas('conseil'),
+            matieres: bas('matieres'),
+            billets: bas('billets'),
+            surDeuxFeuilles: bas('notes', { eleves: gros })
+        };
+    });
+    r.egal('le relevé de notes ne porte plus rien en bas',
+        dessous.notes.mots, []);
+    r.egal('et pas davantage un trait qui ne souligne rien',
+        dessous.notes.traits, 0);
+    r.egal('les documents à rendre non plus', dessous.cocher.mots, []);
+    r.egal('ni la synthèse', dessous.synthese.mots, []);
+    // MAIS LA PLACE RESTE RÉSERVÉE : c'est elle qui tient la géométrie, et une
+    // feuille qui gagne une mention de page ne doit pas être remesurée.
+    r.verifie('la mention des pages revient quand il le faut',
+        dessous.surDeuxFeuilles.mots.some(t => /Page 1 sur 2/.test(t)),
+        JSON.stringify(dessous.surDeuxFeuilles));
+    r.verifie('et elle est alors soulignée',
+        dessous.surDeuxFeuilles.traits === 1,
+        JSON.stringify(dessous.surDeuxFeuilles));
+    // Ce qui dit quelque chose d'utile reste.
+    r.verifie('le conseil garde la légende de ses abréviations',
+        dessous.conseil.mots.some(t => /Fra français/.test(t)),
+        JSON.stringify(dessous.conseil.mots));
+    r.verifie('la feuille par matière dit à qui la remettre',
+        dessous.matieres.mots.includes('À remettre au professeur principal'),
+        JSON.stringify(dessous.matieres.mots));
+    r.verifie('et les billets disent où découper',
+        dessous.billets.mots.includes('Découper suivant les pointillés'),
+        JSON.stringify(dessous.billets.mots));
+    // Et plus de réclame : la feuille est au professeur, pas à l'outil.
+    r.verifie('aucune feuille ne porte plus le nom de l\'application',
+        !['notes', 'cocher', 'synthese', 'conseil', 'matieres', 'billets']
+            .some(q => dessous[q].mots.some(t => /Au Tableau/.test(t))),
+        JSON.stringify(Object.keys(dessous).map(k => dessous[k].mots)));
+    // La période, elle, est une information : elle reste à droite.
+    r.verifie('la période demandée reste écrite en bas à droite',
+        dessous.notesAvecPeriode.mots.includes('Trimestre 2'),
+        JSON.stringify(dessous.notesAvecPeriode.mots));
+    r.egal('et elle fait revenir le trait', dessous.notesAvecPeriode.traits, 1);
+
+    // =========================================================================
+    // LE NOMBRE DE COLONNES À COCHER
+    // =========================================================================
+    //
+    //   « Et on peut choisir le nombre de colonnes. »
+    const aCocher = await page.evaluate(() => {
+        const col = (o) => {
+            const plan = planDeLaFeuille('cocher', window.OPTIONS(o));
+            const c = plan.pages[0].colonnes
+                .filter(x => x.titre !== 'N°' && x.titre !== 'Nom et prénom');
+            return { combien: c.length, titres: c.map(x => x.titre) };
+        };
+        const coches = (o) => planDeLaFeuille('cocher', window.OPTIONS(o))
+            .pages[0].traces.filter(t => t.t === 'coche').length;
+        return {
+            parDefaut: col({}),
+            trois: col({ colonnesACocher: 3 }),
+            dix: col({ colonnesACocher: 10 }),
+            // Les intitulés remplissent les PREMIÈRES ; les autres restent
+            // vides, à écrire debout le jour où l'on ramasse.
+            avecIntitules: col({ colonnesACocher: 4, aCocher: 'Carnet\nMot signé' }),
+            // Plus d'intitulés que de colonnes : on n'invente pas de colonne.
+            tropDIntitules: col({ colonnesACocher: 2,
+                aCocher: 'Un\nDeux\nTrois\nQuatre' }),
+            zero: col({ colonnesACocher: 0 }),
+            cochesTrois: coches({ colonnesACocher: 3 }),
+            devoirsZero: planDeLaFeuille('notes', window.OPTIONS({ devoirs: 0 }))
+                .pages[0].colonnes.filter(c => c.titre !== 'N°'
+                    && c.titre !== 'Nom et prénom' && c.titre !== 'Moy.').length
+        };
+    });
+    r.egal('cinq colonnes par défaut', aCocher.parDefaut.combien, 5);
+    r.egal('on peut n\'en demander que trois', aCocher.trois.combien, 3);
+    r.egal('ou dix', aCocher.dix.combien, 10);
+    r.egal('les intitulés remplissent les premières',
+        aCocher.avecIntitules.titres, ['Carnet', 'Mot signé', '', '']);
+    r.egal('et un intitulé de trop n\'ajoute pas de colonne',
+        aCocher.tropDIntitules.combien, 2);
+    r.egal('en demander zéro en rend une, pas cinq', aCocher.zero.combien, 1);
+    r.egal('et la même règle vaut pour les devoirs',
+        aCocher.devoirsZero, 1);
+    r.egal('chaque élève a une case par colonne',
+        aCocher.cochesTrois, 28 * 3);
 
     // =========================================================================
     // UNE LÉGENDE QUI NE TIENT PAS SE RÉTRÉCIT, PUIS SE COUPE
@@ -732,6 +956,89 @@ module.exports = async function (browser) {
     r.egal('une feuille unique n\'offre pas de flèches de page',
         navigation.pages, 0);
     r.verifie('la fenêtre se ferme', navigation.fermee);
+
+    // LES RÉGLAGES NEUFS ARRIVENT JUSQU'À LA FEUILLE. Un réglage qui se coche
+    // dans la fenêtre mais ne change rien au papier ne sert à rien : on clique
+    // pour de vrai, et l'on regarde l'aperçu.
+    const parLaFenetre = await page.evaluate(async () => {
+        const P = PluginManager.plugins.feuillesDeClasse;
+        await P.ouvrir();
+        await new Promise(k => setTimeout(k, 400));
+        const box = document.getElementById('fdc-modal');
+        // On se pose sur une feuille à bandes, et sur la grosse classe : les
+        // essais précédents ont laissé la fenêtre où ils l'ont laissée, et une
+        // planche de billets n'a pas de ligne sur deux à colorer.
+        box.querySelector('#fdc-classe').value = 'cA';
+        box.querySelector('#fdc-classe').dispatchEvent(new Event('change'));
+        await new Promise(k => setTimeout(k, 250));
+        box.querySelector('.fdc-onglet[data-feuille="notes"]').click();
+        await new Promise(k => setTimeout(k, 350));
+        const fonds = () => [...box.querySelectorAll('#fdc-apercu svg rect')]
+            .map(r2 => (r2.getAttribute('fill') || '').toLowerCase());
+        const pastilles = [...box.querySelectorAll('.fdc-teinte')];
+        const avant = fonds();
+        // La deuxième pastille : le bleu très pâle. Si elle n'est pas là, on
+        // ne clique pas — un contrôle doit TOMBER, pas planter : une mesure
+        // qui explose ne dit pas ce qui manque.
+        if (pastilles[1]) pastilles[1].click();
+        await new Promise(k => setTimeout(k, 400));
+        const apres = fonds();
+        const retenue = JSON.parse(localStorage.getItem(P.CLE) || '{}').couleurBande;
+        const marquee = box.querySelectorAll('.fdc-teinte.choisie').length;
+        // Décocher l'alternance éteint le choix de couleur : choisir la teinte
+        // de ce qu'on n'imprime pas n'a pas de sens.
+        const coche = [...box.querySelectorAll('#fdc-reglages input[type=checkbox]')]
+            .find(i => /une ligne sur deux/i.test(i.parentNode.textContent));
+        if (coche) coche.click();
+        await new Promise(k => setTimeout(k, 400));
+        const rangee = box.querySelector('.fdc-teintes');
+        const eteintes = !!rangee && rangee.classList.contains('eteint');
+        const sansBande = fonds().filter(f => f === '#e8f1fb').length;
+        if (coche) coche.click();
+        await new Promise(k => setTimeout(k, 300));
+
+        // Et le nombre de colonnes à cocher.
+        box.querySelector('.fdc-onglet[data-feuille="cocher"]').click();
+        await new Promise(k => setTimeout(k, 400));
+        const champ = [...box.querySelectorAll('#fdc-reglages input[type=number]')][0];
+        const avantColonnes = P.planAffiche.pages[0].colonnes.length;
+        if (champ) {
+            champ.value = '9';
+            champ.dispatchEvent(new Event('input'));
+        }
+        await new Promise(k => setTimeout(k, 500));
+        const apresColonnes = P.planAffiche.pages[0].colonnes.length;
+        const retenuesColonnes = JSON.parse(localStorage.getItem(P.CLE) || '{}')
+            .colonnesACocher;
+        P.fermer();
+        return {
+            pastilles: pastilles.length,
+            champDeColonnes: !!champ,
+            libre: !!box.querySelector('.fdc-teinte-libre'),
+            avantBleu: avant.filter(f => f === '#e8f1fb').length,
+            apresBleu: apres.filter(f => f === '#e8f1fb').length,
+            retenue, marquee, eteintes, sansBande,
+            avantColonnes, apresColonnes, retenuesColonnes
+        };
+    });
+    r.egal('six teintes sont proposées', parLaFenetre.pastilles, 6);
+    r.verifie('et le choisisseur libre est là pour une autre', parLaFenetre.libre);
+    r.egal('aucune bande bleue avant d\'avoir choisi le bleu',
+        parLaFenetre.avantBleu, 0);
+    r.verifie('cliquer la teinte peint la feuille en bleu',
+        parLaFenetre.apresBleu >= 13, String(parLaFenetre.apresBleu));
+    r.egal('et la teinte est retenue', parLaFenetre.retenue, '#e8f1fb');
+    r.egal('une seule pastille est marquée comme choisie', parLaFenetre.marquee, 1);
+    r.verifie('décocher l\'alternance éteint le choix de couleur',
+        parLaFenetre.eteintes);
+    r.egal('et la feuille n\'a plus de bande du tout', parLaFenetre.sansBande, 0);
+    r.egal('la feuille à cocher part à sept colonnes',
+        parLaFenetre.avantColonnes, 7);
+    r.egal('et en demander neuf en met neuf de plus le numéro et le nom',
+        parLaFenetre.apresColonnes, 11);
+    r.egal('le nombre demandé est retenu', parLaFenetre.retenuesColonnes, 9);
+    r.verifie('et le réglage du nombre est bien dans la fenêtre',
+        parLaFenetre.champDeColonnes);
 
     // LES RÉGLAGES SE RETIENNENT D'UNE FOIS SUR L'AUTRE. « Pour l'en-tête on
     // peut rajouter ou non une idée d'établissement et cela se retient une

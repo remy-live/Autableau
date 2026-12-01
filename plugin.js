@@ -41417,11 +41417,11 @@ registerPlugin('feuillesDeClasse', 'Outils Profs', {
     REGLAGES_PAR_DEFAUT: {
         etablissement: '', avecEtablissement: false,
         periode: '', matiere: '',
-        ordre: 'nom', bande: true, moyennes: true,
+        ordre: 'nom', bande: true, couleurBande: '#f0f0f0', moyennes: true,
         decisions: true, intitulesDecisions: '',
         repartition: true,
         devoirs: 8, intitulesDevoirs: '',
-        matieres: '', aCocher: '',
+        matieres: '', aCocher: '', colonnesACocher: 5,
         pages: 'auto', billetsNominatifs: true, planches: 2
     },
 
@@ -41515,7 +41515,8 @@ registerPlugin('feuillesDeClasse', 'Outils Profs', {
             classe: c ? c.name : '',
             etablissement: r.avecEtablissement ? r.etablissement : '',
             periode: r.periode, matiere: r.matiere,
-            ordre: r.ordre, bande: r.bande, moyennes: r.moyennes,
+            ordre: r.ordre, bande: r.bande, couleurBande: r.couleurBande,
+            moyennes: r.moyennes,
             decisions: r.decisions,
             intitulesDecisions: r.intitulesDecisions.trim()
                 ? r.intitulesDecisions : undefined,
@@ -41524,6 +41525,7 @@ registerPlugin('feuillesDeClasse', 'Outils Profs', {
             intitulesDevoirs: r.intitulesDevoirs,
             matieres: r.matieres.trim() ? r.matieres : undefined,
             aCocher: r.aCocher.trim() ? r.aCocher : undefined,
+            colonnesACocher: r.colonnesACocher,
             pages: r.pages,
             billetsNominatifs: r.billetsNominatifs,
             planches: r.planches
@@ -41598,7 +41600,8 @@ registerPlugin('feuillesDeClasse', 'Outils Profs', {
     REGLAGES_PAR_FEUILLE: {
         notes: ['etablissement', 'periode', 'matiere', 'ordre', 'bande', 'devoirs',
                 'intitulesDevoirs', 'moyennes'],
-        cocher: ['etablissement', 'periode', 'ordre', 'bande', 'aCocher'],
+        cocher: ['etablissement', 'periode', 'ordre', 'bande', 'colonnesACocher',
+                 'aCocher'],
         conseil: ['etablissement', 'periode', 'ordre', 'bande', 'moyennes', 'matieres',
                   'decisions', 'intitulesDecisions', 'pages'],
         matieres: ['etablissement', 'periode', 'bande', 'matieres'],
@@ -41671,6 +41674,40 @@ registerPlugin('feuillesDeClasse', 'Outils Profs', {
             parent.appendChild(l);
             return i;
         };
+        // Six teintes très pâles, et le choisisseur libre. Très pâles parce
+        // qu'on écrit PAR-DESSUS au stylo : une bande soutenue avale le
+        // chiffre qu'on vient d'y poser.
+        const TEINTES = [['#f0f0f0', 'Gris'], ['#e8f1fb', 'Bleu'],
+            ['#e9f5ea', 'Vert'], ['#fdf3dc', 'Jaune'],
+            ['#fbeaf0', 'Rose'], ['#f1ebf8', 'Violet']];
+        const teintes = (parent, cle, eteint) => {
+            const rangee = document.createElement('div');
+            rangee.className = 'fdc-teintes';
+            if (eteint) rangee.classList.add('eteint');
+            TEINTES.forEach(([v2, nom]) => {
+                const b = document.createElement('button');
+                b.className = 'fdc-teinte' + (r[cle] === v2 ? ' choisie' : '');
+                b.style.background = v2;
+                b.title = nom;
+                b.onclick = () => { if (!eteint) maj(cle, v2); };
+                rangee.appendChild(b);
+            });
+            const libre = document.createElement('input');
+            libre.type = 'color';
+            libre.className = 'fdc-teinte-libre';
+            libre.value = r[cle];
+            libre.title = 'Une autre couleur';
+            libre.disabled = !!eteint;
+            libre.oninput = () => {
+                r[cle] = libre.value;
+                this.garderLesReglages();
+                clearTimeout(this._minuteur);
+                this._minuteur = setTimeout(() => this.rafraichirLApercu(), 120);
+            };
+            rangee.appendChild(libre);
+            parent.appendChild(rangee);
+        };
+
         const liste = (parent, cle, libelle, choix2) => {
             const l = document.createElement('label');
             l.className = 'fdc-ligne';
@@ -41700,8 +41737,13 @@ registerPlugin('feuillesDeClasse', 'Outils Profs', {
         if (voulus.includes('ordre')) liste(bListe, 'ordre', 'Ordre',
             [['nom', 'Nom (A → Z)'], ['prenom', 'Prénom (A → Z)'],
              ['fichier', 'Celui du fichier']]);
-        if (voulus.includes('bande')) caseACocher(bListe, 'bande',
-            'Une ligne sur deux grisée');
+        if (voulus.includes('bande')) {
+            caseACocher(bListe, 'bande', 'Une ligne sur deux colorée');
+            // LA COULEUR SE CHOISIT, et quelques teintes sont posées là toutes
+            // prêtes : on ne demande pas à un professeur de connaître le code
+            // d'un gris clair. Le choisisseur reste là pour qui veut le sien.
+            teintes(bListe, 'couleurBande', !r.bande);
+        }
         if (voulus.includes('pages')) liste(bListe, 'pages', 'Sur',
             [['auto', 'Au mieux'], ['1', 'Une feuille'], ['2', 'Deux feuilles']]);
 
@@ -41716,7 +41758,9 @@ registerPlugin('feuillesDeClasse', 'Outils Profs', {
 
         if (voulus.includes('aCocher')) {
             const b = bloc('Les colonnes à cocher');
-            champ(b, 'aCocher', 'Une par ligne', { lignes: 4,
+            champ(b, 'colonnesACocher', 'Combien de colonnes',
+                { type: 'number', min: 1, max: 16 });
+            champ(b, 'aCocher', 'Intitulés imprimés — un par ligne', { lignes: 4,
                 exemple: A_COCHER_PAR_DEFAUT.join('\n') });
         }
 

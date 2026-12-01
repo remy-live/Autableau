@@ -15668,3 +15668,21 @@ body.rail-en-place #exit-focus-cross { display: none; }
         border-bottom: 1px solid var(--border, #dfe6e9);
     }
 }
+
+/* Les teintes de l'alternance : six pastilles toutes prêtes, et le choisisseur
+   libre pour qui veut la sienne. */
+#fdc-modal .fdc-teintes { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+#fdc-modal .fdc-teintes.eteint { opacity: .4; pointer-events: none; }
+#fdc-modal .fdc-teinte {
+    width: 24px; height: 24px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--border, #dfe6e9); padding: 0;
+}
+#fdc-modal .fdc-teinte.choisie {
+    border: 2px solid #2c3e50;
+    box-shadow: 0 0 0 2px var(--surface-pleine, #fff) inset;
+}
+#fdc-modal .fdc-teinte-libre {
+    width: 28px; height: 24px; padding: 0; cursor: pointer;
+    border: 1px solid var(--border, #dfe6e9); border-radius: 6px;
+    background: var(--surface-pleine, #fff);
+}

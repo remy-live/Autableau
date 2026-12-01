@@ -37553,7 +37553,17 @@ const TRAIT_FORT_MM = 0.4;
 const ENCRE = '#1a1a1a';
 const TRAIT = '#8a8a8a';
 const TRAIT_PALE = '#c8c8c8';
+// LA COULEUR DE L'ALTERNANCE SE CHOISIT. « J'aimerais pouvoir choisir les
+// couleurs d'alternance. » Le gris convient à l'imprimante noir et blanc de
+// la salle des professeurs ; un bleu très pâle se lit mieux sur une feuille
+// qu'on garde, et un jaune distingue d'un coup d'œil la feuille d'une classe
+// de celle d'une autre quand on en tient six dans la main.
 const BANDE = '#f0f0f0';
+
+function couleurDeLaBande(o) {
+    const c = String((o && o.couleurBande) || '').trim();
+    return /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : BANDE;
+}
 const GRIS = '#6a6a6a';
 
 // L'en-tête des devoirs est HAUT ET VIDE, et c'est demandé :
@@ -37569,6 +37579,18 @@ const ENTETE_DEVOIRS_MM = 30;
 function orientationDe(cle) {
     const f = FEUILLES_DE_CLASSE.find(x => x.cle === cle);
     return !!(f && f.paysage);
+}
+
+// LE TITRE PORTE LA CLASSE. « Écris Relevé de notes des 4B. » Une feuille
+// qu'on retrouve trois semaines plus tard dans une pile doit dire de quelle
+// classe elle est D'UN COUP D'ŒIL, et le petit coin en haut à droite ne se
+// lit pas quand la feuille dépasse d'un classeur. Le mot de liaison change
+// avec le titre : on dit « le relevé de notes DES 4B », mais « la synthèse de
+// la classe 4B » — mettre « des » partout ferait une feuille qui parle mal.
+function titreAvecLaClasse(base, classe, liaison) {
+    const c = String(classe || '').trim();
+    if (!c) return base;
+    return base + (liaison === undefined ? ' des ' : liaison) + c;
 }
 
 function planVide(paysage) {
@@ -37672,9 +37694,14 @@ function piedDeFeuille(gauche, droite, largeur, hauteur) {
     const yMention = y - POLICE_PIED_MM - 3.5;
     const yTrait = yMention - POLICE_PIED_MM - 1.5;
     const utile = largeur - 2 * MARGE_MM;
-    const traces = [{ t: 'ligne', x1: MARGE_MM, y1: yTrait,
+    // LE TRAIT NE SOULIGNE QUE S'IL Y A QUELQUE CHOSE À SOULIGNER. Un trait
+    // seul au bas d'une feuille vide ne ferme rien : il donne à croire qu'une
+    // mention a été oubliée. La place, elle, reste réservée dans tous les cas
+    // — c'est elle qui tient la géométrie, pas le trait.
+    const trait = { t: 'ligne', x1: MARGE_MM, y1: yTrait,
         x2: largeur - MARGE_MM, y2: yTrait,
-        trait: TRAIT_PALE, epaisseur: TRAIT_MM }];
+        trait: TRAIT_PALE, epaisseur: TRAIT_MM };
+    const traces = (gauche || droite) ? [trait] : [];
     // Les deux légendes se partagent la largeur : chacune la moitié, et un
     // peu plus pour celle de gauche, qui est la plus bavarde.
     if (gauche) {
@@ -37687,7 +37714,8 @@ function piedDeFeuille(gauche, droite, largeur, hauteur) {
         traces.push({ t: 'texte', x: largeur - MARGE_MM, y, texte: q.texte,
             police: q.police, ancre: 'droite', couleur: GRIS });
     }
-    return { traces, haut: yTrait - 3, mention: yMention };
+    return { traces, haut: yTrait - 3, mention: yMention, trait,
+             souligne: !!(gauche || droite) };
 }
 
 // ------------------------------------------------------------------------------
@@ -37700,7 +37728,7 @@ function piedDeFeuille(gauche, droite, largeur, hauteur) {
 // gauche à droite, et s'arrêter avant le nom lui ôterait tout son office.
 function tracerLaGrille(reglage) {
     const { x, y, largeur, hauteur, colonnes, lignes, geo, bande,
-            enteteHauteur, police } = reglage;
+            couleurBande, enteteHauteur, police } = reglage;
     const traces = [];
     const cols = repartirLesColonnes(largeur, colonnes).map(c =>
         Object.assign({}, c, { x: c.x + x }));
@@ -37739,7 +37767,7 @@ function tracerLaGrille(reglage) {
         const hy = hautDesLignes + i * geo.ligneMm;
         if (bande && i % 2 === 1) {
             traces.push({ t: 'cadre', x, y: hy, w: largeur, h: geo.ligneMm,
-                fond: BANDE });
+                fond: couleurBande || BANDE, bande: true });
         }
         cols.forEach((c, k) => {
             const cellule = ligne[k];
@@ -37887,10 +37915,12 @@ function squeletteEnListe(o, spec) {
         const grille = tracerLaGrille({
             x: MARGE_MM, y: entete.bas, largeur: largeurUtile,
             colonnes, lignes, geo, bande: o.bande !== false,
+            couleurBande: couleurDeLaBande(o),
             enteteHauteur: spec.enteteHauteur || 0, police: geo.policeMm
         });
         const traces = entete.traces.concat(grille.traces, pied.traces);
         if (dit.length) {
+            if (!pied.souligne) traces.push(pied.trait);
             traces.push({ t: 'texte', x: plan.largeur / 2, y: pied.mention,
                 texte: dit.join(' — '), police: POLICE_PIED_MM, gras: true,
                 ancre: 'centre', couleur: '#b32d24' });
@@ -37907,17 +37937,20 @@ function squeletteEnListe(o, spec) {
 // ------------------------------------------------------------------------------
 function planDesNotes(o) {
     const eleves = elevesDeLaFeuille(o);
-    const devoirs = Math.max(1, Math.round(Number(o.devoirs) || 8));
+    const devoirs = combienDeColonnes(o.devoirs, DEVOIRS_PAR_DEFAUT);
     const intitules = Array.isArray(o.intitulesDevoirs) ? o.intitulesDevoirs
         : String(o.intitulesDevoirs || '').split('\n').map(x => x.trim()).filter(Boolean);
     return squeletteEnListe(o, {
         paysage: orientationDe('notes'),
-        titre: o.titre || 'Relevé de notes',
-        lignesDuHaut: [((o.classe || '') + (o.matiere ? ' — ' + o.matiere : '')).trim(),
+        titre: o.titre || titreAvecLaClasse('Relevé de notes', o.classe),
+        lignesDuHaut: [o.matiere || '',
             eleves.length + ' élève' + (eleves.length > 1 ? 's' : '')].filter(Boolean),
-        piedGauche: intitules.length
-            ? 'Intitulés imprimés'
-            : 'L’en-tête est réglé : on y écrit le devoir debout, le jour où on le donne.',
+        // RIEN SOUS LA FEUILLE QUI NE SERVE À CELUI QUI LA REMPLIT. Il y avait
+        // là une phrase qui expliquait l'outil — « on y écrit le devoir debout,
+        // le jour où on le donne » — et le professeur, lui, l'avait compris en
+        // voyant la bande vide. Une feuille distribuée en classe n'est pas une
+        // notice.
+        piedGauche: '',
         piedDroite: o.periode || '',
         enteteHauteur: ENTETE_DEVOIRS_MM,
         combien: eleves.length,
@@ -37955,17 +37988,36 @@ function planDesNotes(o) {
 const A_COCHER_PAR_DEFAUT = ['Carnet signé', 'Autorisation de sortie',
     'Photo d’identité', 'Manuel rendu'];
 
+// Cinq colonnes par défaut, et l'on en met ce qu'on veut : « on peut choisir
+// le nombre de colonnes ». Les intitulés remplissent les premières ; les
+// autres restent vides, à écrire debout le jour où l'on ramasse — exactement
+// comme les colonnes de devoirs.
+const COLONNES_A_COCHER_PAR_DEFAUT = 5;
+const DEVOIRS_PAR_DEFAUT = 8;
+
+// RIEN DE DEMANDÉ : LE NOMBRE PAR DÉFAUT. QUELQUE CHOSE DE DEMANDÉ : AU MOINS
+// UNE. Zéro colonne de devoirs n'est pas une demande, c'est une faute de
+// frappe — et rendre huit colonnes à qui vient d'en demander zéro surprend
+// bien plus que de lui en rendre une.
+function combienDeColonnes(demande, parDefaut) {
+    if (demande === undefined || demande === null || demande === '') return parDefaut;
+    return Math.max(1, Math.round(Number(demande)) || 1);
+}
+
 function planACocher(o) {
     const eleves = elevesDeLaFeuille(o);
     const brut = o.aCocher === undefined ? A_COCHER_PAR_DEFAUT : o.aCocher;
-    const colonnes = (Array.isArray(brut) ? brut : String(brut).split('\n'))
+    const intitules = (Array.isArray(brut) ? brut : String(brut).split('\n'))
         .map(x => String(x).trim()).filter(Boolean);
+    const combien = combienDeColonnes(o.colonnesACocher,
+        COLONNES_A_COCHER_PAR_DEFAUT);
+    const colonnes = [];
+    for (let i = 0; i < combien; i++) colonnes.push(intitules[i] || '');
     return squeletteEnListe(o, {
         paysage: orientationDe('cocher'),
-        titre: o.titre || 'Documents à rendre',
-        lignesDuHaut: [o.classe || '',
-            eleves.length + ' élève' + (eleves.length > 1 ? 's' : '')].filter(Boolean),
-        piedGauche: 'Au Tableau ! — feuille de suivi',
+        titre: o.titre || titreAvecLaClasse('Documents à rendre', o.classe),
+        lignesDuHaut: [eleves.length + ' élève' + (eleves.length > 1 ? 's' : '')],
+        piedGauche: '',
         piedDroite: o.periode || '',
         enteteHauteur: ENTETE_DEVOIRS_MM,
         combien: eleves.length,
@@ -38003,8 +38055,8 @@ function planDuConseil(o) {
     const avecMoyennes = o.moyennes !== false;
     return squeletteEnListe(o, {
         paysage: orientationDe('conseil'),
-        titre: o.titre || 'Conseil de classe',
-        lignesDuHaut: [o.classe || '', o.periode || '',
+        titre: o.titre || titreAvecLaClasse('Conseil de classe', o.classe),
+        lignesDuHaut: [o.periode || '',
             eleves.length + ' élève' + (eleves.length > 1 ? 's' : '')].filter(Boolean),
         piedGauche: avecMoyennes
             ? mats.map(m => m.abr + ' ' + m.nom.toLowerCase()).join(' · ')
@@ -38060,9 +38112,9 @@ function planParMatiere(o) {
     const mats = matieresDeLaFeuille(o);
     const plan = squeletteEnListe(o, {
         paysage: orientationDe('matieres'),
-        titre: o.titre || 'Appréciations par matière',
-        lignesDuHaut: [o.classe || '', o.periode || ''].filter(Boolean),
-        piedGauche: 'Au Tableau ! — à remettre au professeur principal',
+        titre: o.titre || titreAvecLaClasse('Appréciations par matière', o.classe, ' — '),
+        lignesDuHaut: [o.periode || ''].filter(Boolean),
+        piedGauche: 'À remettre au professeur principal',
         piedDroite: '',
         enteteHauteur: 7,
         retrait: RESERVE_VIE_DE_CLASSE_MM,
@@ -38118,11 +38170,10 @@ function planDeLaSynthese(o) {
     const eleves = elevesDeLaFeuille(o);
     const decisions = decisionsDeLaFeuille(o);
     const largeurUtile = plan.largeur - 2 * MARGE_MM;
-    const entete = enTeteDeFeuille(o, o.titre || 'Synthèse de la classe',
-        [o.classe || '', o.periode || ''].filter(Boolean), plan.largeur);
-    const pied = piedDeFeuille(
-        'Les cases sont à remplir : l’application ne tient pas les notes.',
-        '', plan.largeur, plan.hauteur);
+    const entete = enTeteDeFeuille(o,
+        o.titre || titreAvecLaClasse('Synthèse de la classe', o.classe, ' '),
+        [o.periode || ''].filter(Boolean), plan.largeur);
+    const pied = piedDeFeuille('', '', plan.largeur, plan.hauteur);
     const traces = entete.traces.slice();
     let y = entete.bas;
 
@@ -38179,7 +38230,8 @@ function planDeLaSynthese(o) {
         decisions.forEach((d, i) => {
             const h = 6.5;
             if (o.bande !== false && i % 2 === 1) {
-                traces.push({ t: 'cadre', x: MARGE_MM, y, w: largeurUtile, h, fond: BANDE });
+                traces.push({ t: 'cadre', x: MARGE_MM, y, w: largeurUtile, h,
+                    fond: couleurDeLaBande(o), bande: true });
             }
             traces.push({ t: 'texte', x: MARGE_MM + 1.6,
                 y: baseDansLaLigne(y, h, POLICE_SOUS_MM), texte: d,
@@ -38231,12 +38283,12 @@ function planDesBillets(o) {
     const largeurUtile = plan.largeur - 2 * MARGE_MM;
 
     for (let p = 0; p < planches; p++) {
-        const entete = enTeteDeFeuille(o, 'Billets de circulation',
+        const entete = enTeteDeFeuille(o,
+            titreAvecLaClasse('Billets de circulation', o.classe),
             [nominatif ? 'Planche nominative' : 'Planche à remplir',
-             o.classe || '',
              'Planche ' + (p + 1) + ' sur ' + planches].filter(Boolean), plan.largeur);
-        const pied = piedDeFeuille('Découper suivant les pointillés',
-            'Au Tableau !', plan.largeur, plan.hauteur);
+        const pied = piedDeFeuille('Découper suivant les pointillés', '',
+            plan.largeur, plan.hauteur);
         const traces = entete.traces.slice();
         const hautTotal = pied.haut - entete.bas;
         const colonnes = 2, rangs = BILLETS_PAR_PLANCHE / colonnes;
@@ -38410,6 +38462,9 @@ window.FEUILLES_DE_CLASSE = FEUILLES_DE_CLASSE;
 window.DECISIONS_PAR_DEFAUT = DECISIONS_PAR_DEFAUT;
 window.MATIERES_PAR_DEFAUT = MATIERES_PAR_DEFAUT;
 window.A_COCHER_PAR_DEFAUT = A_COCHER_PAR_DEFAUT;
+window.COLONNES_A_COCHER_PAR_DEFAUT = COLONNES_A_COCHER_PAR_DEFAUT;
+window.DEVOIRS_PAR_DEFAUT = DEVOIRS_PAR_DEFAUT;
+window.combienDeColonnes = combienDeColonnes;
 window.TRANCHES_DE_MOYENNE = TRANCHES_DE_MOYENNE;
 window.repartirLesColonnes = repartirLesColonnes;
 window.baseDansLaLigne = baseDansLaLigne;
@@ -38418,6 +38473,8 @@ window.matieresDeLaFeuille = matieresDeLaFeuille;
 window.decisionsDeLaFeuille = decisionsDeLaFeuille;
 window.initialesDesDecisions = initialesDesDecisions;
 window.orientationDe = orientationDe;
+window.titreAvecLaClasse = titreAvecLaClasse;
+window.couleurDeLaBande = couleurDeLaBande;
 window.planDeLaFeuille = planDeLaFeuille;
 window.feuilleEnSVG = feuilleEnSVG;
 
@@ -38552,7 +38609,7 @@ function feuilleEnTableur(quoi, options) {
         eleves.forEach((e, i) => pousser([i + 1, e.nom, e.prenom,
             '', '', '', '', '', '', '']));
     } else {
-        const combien = Math.max(1, Math.round(Number(o.devoirs) || 8));
+        const combien = combienDeColonnes(o.devoirs, DEVOIRS_PAR_DEFAUT);
         const intitules = Array.isArray(o.intitulesDevoirs) ? o.intitulesDevoirs
             : String(o.intitulesDevoirs || '').split('\n').map(x => x.trim()).filter(Boolean);
         const colonnes = [];
