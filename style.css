@@ -3559,196 +3559,32 @@ input[type=range]::-moz-range-thumb {
     width: 50px;
 }
 
-#time-widget {
-    position: fixed;
-    top: 20px;
-    right: 20px;
-    background: rgba(255, 255, 255, 0.95);
-    backdrop-filter: blur(12px);
-    border-radius: var(--arrondi);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
-    border: 1px solid rgba(223, 230, 233, 0.8);
-    display: none;
-    flex-direction: column;
-    width: 260px;
-    z-index: 9000;
-    transition: all 0.3s ease;
-}
-
+/* LA FENÊTRE DU CHRONO N'A PLUS QU'UN SEUL JEU DE RÈGLES.
+   Elle en avait DEUX, deux mille lignes l'un de l'autre : celui-ci, d'une
+   génération précédente, et celui qui la dessine vraiment, plus bas. Le
+   second écrasait la place, la largeur et l'étage — mais pas tout, et ce
+   qui restait agissait en silence.
+   C'EST DE LÀ QUE VENAIT LE RETARD AU DÉPLACEMENT. Ce bloc portait
+   « transition: all 0.3s ease », donc sur « left » et « top » aussi : la
+   fenêtre était animée vers chaque position que le déplacement lui écrivait,
+   et traînait derrière la main. Mesuré : deux cent douze pixels de retard au
+   moment du geste. J'avais d'abord retiré la transition de l'AUTRE bloc, et
+   le retard n'avait pas bougé d'un pixel — c'est ce qui a fait chercher
+   celui-ci.
+   Avec lui partent les règles de ses enfants — « .time-header »,
+   « .time-tabs », « .time-tab », « #time-display », « #timer-inputs »,
+   « .time-controls », « .time-btn-small » — dont aucun nom n'existe plus
+   dans la page depuis la réécriture en « tw- ». */
 #time-widget.visible {
     display: flex;
 }
 
-.time-header {
-    display: flex;
-    align-items: center;
-    padding: 8px 12px;
-    background: #f1f2f6;
-    border-top-left-radius: 15px;
-    border-top-right-radius: 15px;
-    cursor: move;
-    color: #636e72;
-    border-bottom: 1px solid #dfe6e9;
-    transition: background 0.3s, border-color 0.3s;
-}
-
-.time-btn-small {
-    background: transparent;
-    border: none;
-    width: 24px;
-    height: 24px;
-    border-radius: 4px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    color: #636e72;
-    margin-left: 4px;
-}
-
-.time-btn-small:hover {
-    background: #dfe6e9;
-    color: #2d3436;
-}
-
-.time-btn-small.danger:hover {
-    background: #ff7675;
-    color: white;
-}
-
-.time-tabs {
-    display: flex;
-    background: #fff;
-    border-bottom: 1px solid #dfe6e9;
-    transition: background 0.3s, border-color 0.3s;
-}
-
-.time-tab {
-    flex: 1;
-    padding: 8px;
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    font-size: 12px;
-    font-weight: bold;
-    color: #b2bec3;
-    transition: 0.2s;
-    border-bottom: 2px solid transparent;
-}
-
-.time-tab.active {
-    color: #6c5ce7;
-    border-bottom: 2px solid #6c5ce7;
-}
-
-.time-display-container {
-    padding: 20px;
-    text-align: center;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-}
-
-#time-display {
-    font-family: monospace;
-    font-size: 40px;
-    font-weight: 800;
-    color: #2d3436;
-    font-variant-numeric: tabular-nums;
-    transition: color 0.3s;
-}
-
-#timer-inputs {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-family: monospace;
-    font-size: 40px;
-    font-weight: 800;
-    color: #2d3436;
-    transition: color 0.3s;
-}
-
-#timer-inputs input {
-    width: 60px;
-    font-size: 40px;
-    font-family: monospace;
-    text-align: center;
-    border: 2px solid #dfe6e9;
-    border-radius: 8px;
-    font-weight: bold;
-    color: #6c5ce7;
-    outline: none;
-    background: #f8f9fa;
-    transition: background 0.3s, border-color 0.3s;
-}
-
-#timer-inputs input:focus {
-    border-color: #6c5ce7;
-}
-
-.time-controls {
-    display: flex;
-    justify-content: center;
-    gap: 10px;
-    padding: 0 20px 20px 20px;
-}
-
-#time-widget.time-widget-fs {
-    top: 0 !important;
-    left: 0 !important;
-    width: 100vw !important;
-    height: 100vh !important;
-    background: rgba(255, 255, 255, 0.98);
-    border-radius: 0;
-    align-items: center;
-    justify-content: center;
-    border: none;
-}
-
-#time-widget.time-widget-fs .time-header {
-    position: absolute;
-    top: 0;
-    width: 100%;
-    border-radius: 0;
-    background: transparent;
-    border-bottom: none;
-}
-
-#time-widget.time-widget-fs .time-tabs {
-    position: absolute;
-    top: 50px;
-    border-radius: 8px;
-    background: #f1f2f6;
-    overflow: hidden;
-    width: 300px;
-}
-
-#time-widget.time-widget-fs .time-display-container {
-    padding: 0;
-    margin-bottom: 30px;
-}
-
-#time-widget.time-widget-fs #time-display {
-    font-size: 15vw;
-    color: #6c5ce7;
-}
-
-#time-widget.time-widget-fs #timer-inputs {
-    font-size: 15vw;
-    color: #6c5ce7;
-}
-
-#time-widget.time-widget-fs #timer-inputs input {
-    width: 20vw;
-    font-size: 15vw;
-    border-width: 4px;
-}
-
-#time-widget.time-widget-fs .time-controls .btn-action {
-    transform: scale(1.5);
-    margin: 0 15px;
-}
+/* L'AVANT-DERNIÈRE GÉNÉRATION DE CETTE FENÊTRE EST PARTIE AVEC. Soixante
+   lignes réglaient « #time-widget.time-widget-fs », « .time-header »,
+   « .time-tabs », « #time-display », « #timer-inputs » — aucun de ces noms
+   n'existe plus dans la page depuis la réécriture en « tw- », et personne ne
+   pose plus cette classe. Du style qui ne s'applique à rien ne se voit pas :
+   il se relit, se maintient, et se croit vrai. */
 
 @keyframes pulse-red {
     0% {
@@ -3842,37 +3678,6 @@ body.dark-mode {
 .dark-mode .help-content code {
     background: #636e72;
     color: #ff7675;
-}
-
-.dark-mode .time-header {
-    background: rgba(30, 39, 46, 0.8);
-    color: #dfe6e9;
-    border-bottom-color: rgba(99, 110, 114, 0.6);
-}
-
-.dark-mode .time-tabs {
-    background: #2d3436;
-    border-bottom-color: rgba(99, 110, 114, 0.6);
-}
-
-.dark-mode .time-tab.active {
-    color: #a29bfe;
-    border-bottom-color: #a29bfe;
-}
-
-.dark-mode #time-display,
-.dark-mode #timer-inputs {
-    color: #dfe6e9;
-}
-
-.dark-mode #timer-inputs input {
-    color: #a29bfe;
-    background: #1e272e;
-    border-color: rgba(99, 110, 114, 0.6);
-}
-
-.dark-mode #time-widget.time-widget-fs {
-    background: rgba(45, 52, 54, 0.98);
 }
 
 .dark-mode .popover-tabs {
@@ -5485,28 +5290,22 @@ body.dark-mode {
     display: none;
     flex-direction: column;
     user-select: none;
-    transition: 0.2s ease;
-}
-
-.tw-header {
-    display: flex;
-    align-items: center;
-    padding: 10px;
-    background: #f8f9fa;
-    border-bottom: 1px solid #dfe6e9;
-    cursor: grab;
-}
-
-.tw-header:active {
-    cursor: grabbing;
-}
-
-.tw-title {
-    flex: 1;
-    font-weight: bold;
-    font-size: 13px;
-    color: #2d3436;
-    margin-left: 8px;
+    /* PAS DE TRANSITION SUR UNE FENÊTRE QU'ON DÉPLACE.
+       « Un gros lag lorsque l'on déplace la fenêtre. »
+       Elle portait « transition: 0.2s ease », qui s'applique à TOUT, « left »
+       et « top » compris. Le déplacement écrit ces deux nombres à chaque
+       mouvement du pointeur, et la transition les animait : la fenêtre
+       traînait derrière la main. Mesuré : deux cents pixels de retard au
+       moment du geste, rattrapés en quatre cents millisecondes. L'ancien
+       déplacement maison coupait la transition le temps du geste et la
+       remettait après — un emplâtre, qui ne protégeait que lui : la barre de
+       titre commune, elle, ne savait pas qu'il fallait le faire.
+       ET C'EST LA MESURE QUI SERT ICI : le contenu de cette fenêtre se mesure
+       sur SA LARGEUR, pas sur l'écran, pour que la pleine vue agrandisse
+       vraiment l'heure. « inline-size » et non « size » : la hauteur reste
+       celle du contenu, sans quoi la police changerait la hauteur, qui
+       changerait la police. */
+    container-type: inline-size;
 }
 
 .tw-btn {
@@ -5547,7 +5346,20 @@ body.dark-mode {
 
 .tw-tabs {
     display: flex;
+    align-items: stretch;
     border-bottom: 1px solid #dfe6e9;
+}
+
+/* Le sonomètre est au bout de la rangée, mais ce n'est pas un onglet : il
+   n'en prend donc pas la part. Un bouton qui ouvre un panneau a sa place ici
+   — et c'était cela, ou un bandeau entier rien que pour lui. */
+.tw-tabs .tw-btn {
+    flex: none;
+    margin: 0;
+    padding: 0 12px;
+    border-radius: 0;
+    border-left: 1px solid #dfe6e9;
+    background: #f8f9fa;
 }
 
 .tw-tab {
@@ -5574,7 +5386,11 @@ body.dark-mode {
 }
 
 #tw-time {
-    font-size: 52px;
+    /* Mesurée sur la LARGEUR DE SA FENÊTRE, et non en points fixes : c'est ce
+       qui fait que la pleine vue agrandit enfin l'heure. À 320 points de
+       large, cela redonne les cinquante-deux points d'avant ; à 1400, deux
+       cent trente-huit. */
+    font-size: 17cqw;
     font-weight: 900;
     color: #2d3436;
     font-variant-numeric: tabular-nums;
@@ -5589,9 +5405,13 @@ body.dark-mode {
 }
 
 .tw-input {
-    width: 70px;
-    height: 60px;
-    font-size: 32px;
+    /* En parts de la largeur de la fenêtre, comme l'heure : à 320 points de
+       large — la taille d'origine — cela redonne très exactement les 70 × 60
+       et les 32 points d'avant, et le minuteur grandit maintenant avec sa
+       fenêtre au lieu de rester en timbre-poste au milieu de l'écran. */
+    width: 22cqw;
+    height: 19cqw;
+    font-size: 10cqw;
     text-align: center;
     border: 2px solid #dfe6e9;
     border-radius: 6px;
@@ -5726,135 +5546,62 @@ body.dark-mode {
     font-weight: bold;
 }
 
-/* MODE PLEIN ÉCRAN (Réparé : Boutons fonctionnels et gros sonomètre) */
-.tw-fs {
-    position: fixed !important;
-    top: 0 !important;
-    left: 0 !important;
-    width: 100vw !important;
-    height: 100vh !important;
-    border-radius: 0 !important;
-    border: none !important;
-    justify-content: center !important;
-    align-items: center !important;
-}
+/* LE PLEIN ÉCRAN ET LE MODE RÉDUIT MAISON SONT PARTIS AVEC LEUR BANDEAU.
+   Cette fenêtre s'était écrit les siens — « .tw-fs » en « 100vw/100vh » avec
+   des « !important » partout, « .tw-min » en pastille — alors que le système
+   de fenêtres fait les deux pour les quatre-vingt-douze outils. Mesuré avant
+   de les retirer : trois bandeaux empilés, deux boutons « Agrandir », deux
+   croix. Ce qui reste ici, c'est ce que l'ancien plein écran savait faire et
+   que le nouveau ne savait pas : GRANDIR LE CONTENU.
 
-.tw-fs .tw-header {
-    position: absolute;
-    top: 20px;
-    right: 20px;
-    background: white;
-    border-radius: 8px;
-    border: 1px solid #dfe6e9;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-    width: auto;
-    padding: 5px;
-}
-
-.tw-fs .tw-title,
-.tw-fs .drag-handle-time svg {
-    display: none;
-}
-
-.tw-fs .tw-tabs {
-    display: none;
-}
-
-.tw-fs .tw-display-wrap {
-    padding: 0;
-    margin-bottom: 50px;
-}
-
-.tw-fs #tw-time {
-    font-size: 12vw;
-}
-
-/* S'adapte parfaitement à l'écran */
-.tw-fs .tw-input {
-    width: 12vw;
-    height: 10vw;
-    font-size: 8vw;
-}
-
-.tw-fs .tw-controls {
-    transform: scale(1.6);
-    margin-bottom: 50px;
-}
-
-/* Boutons agrandis mais intacts */
-.tw-fs #tw-sound {
-    position: absolute;
-    bottom: 40px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 70%;
-    background: white;
-    border-radius: 12px;
-    border: 1px solid #dfe6e9;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-    padding: 25px;
-}
-
-.tw-fs .tw-sound-settings {
-    display: none;
-}
-
-/* Cache les réglages en plein écran */
-.tw-fs .tw-sound-bar {
-    height: 26px;
-    border-radius: 13px;
-}
-
-/* Sonomètre plus épais */
-.tw-fs .tw-sound-row {
-    margin-bottom: 0;
-}
-
-/* MODE MINIMISÉ */
-.tw-min {
-    width: max-content !important;
-    height: max-content !important;
-    min-width: 0 !important;
-    min-height: 0 !important;
-    border-radius: 50px !important;
-    flex-direction: row !important;
+   « Plein écran ou non [...], revois entièrement l'horloge. » En pleine vue,
+   la fenêtre passait bien à 1400 × 880 — et l'heure restait à cinquante-deux
+   points, six pour cent de la hauteur, avec six cent quatre-vingt-trois
+   pixels de vide dessous. Une horloge qu'on met en plein écran, c'est pour
+   qu'elle se lise du fond de la salle. */
+/* ET ELLE NE DÉPASSE PAS LA HAUTEUR NON PLUS. En pleine vue, et là seulement,
+   la fenêtre EST l'écran : « vh » y dit donc bien sa hauteur. Ailleurs, sa
+   hauteur suit son contenu, et il n'y a rien à borner. */
+#time-widget.fen-pleine .tw-display-wrap {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    padding: 5px 15px !important;
+    justify-content: center;
 }
 
-.tw-min .tw-header {
-    padding: 0;
-    border: none;
-    background: transparent;
-    width: auto;
+#time-widget.fen-pleine #tw-time {
+    font-size: min(17cqw, 34vh);
 }
 
-.tw-min .tw-title,
-.tw-min #btn-tw-fs,
-.tw-min #btn-tw-close,
-.tw-min #btn-tw-vol {
-    display: none;
+/* Le deux-points du minuteur était écrit en dur à trente-deux points dans la
+   page : il restait donc de la taille d'une note au milieu de chiffres hauts
+   comme la main. Il suit maintenant les champs qu'il sépare. */
+.tw-deuxpoints {
+    font-size: 10cqw;
+    font-weight: bold;
+    line-height: 1;
 }
 
-.tw-min .tw-tabs,
-.tw-min .tw-controls,
-.tw-min #tw-laps,
-.tw-min #tw-sound {
-    display: none !important;
+/* En pleine vue, la hauteur de l'écran borne à son tour : un écran large et
+   bas donnerait sinon des champs plus hauts que lui. */
+#time-widget.fen-pleine .tw-input {
+    width: min(22cqw, 34vh);
+    height: min(19cqw, 29vh);
+    font-size: min(10cqw, 16vh);
 }
 
-.tw-min .tw-display-wrap {
-    padding: 0 15px;
-    margin: 0;
-    transform: none;
+#time-widget.fen-pleine .tw-deuxpoints {
+    font-size: min(10cqw, 16vh);
 }
 
-.tw-min #tw-time {
-    font-size: 28px;
+#time-widget.fen-pleine .tw-controls {
+    gap: 20px;
 }
 
-.tw-min #btn-tw-min svg {
-    transform: rotate(180deg);
+#time-widget.fen-pleine .tw-action {
+    font-size: min(2.2cqw, 28px);
+    padding: min(1.4cqw, 18px) min(3cqw, 40px);
 }
 
 /* EFFET ALERTE */

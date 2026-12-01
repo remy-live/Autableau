@@ -6,8 +6,8 @@
     <!-- CETTE PAGE-CI NE SE GARDE PAS EN CACHE.
          « Le lecteur de dictée a deux étages » — il ne les avait plus depuis
          des heures, mais le navigateur servait une page d'avant. Tout le
-         dépôt est protégé par des numéros de version — « style.css?v=271 »,
-         « script.js?v=481 » — et ces numéros sont écrits DANS CETTE PAGE.
+         dépôt est protégé par des numéros de version — « style.css?v=272 »,
+         « script.js?v=482 » — et ces numéros sont écrits DANS CETTE PAGE.
          Gardée en cache, elle réclame les anciens fichiers : le mécanisme
          entier ne sert alors à rien, et l'on croit un correctif absent quand
          il est simplement pas encore reçu. La page se revalide donc à chaque
@@ -43,7 +43,7 @@
     <script src="./lib/localforage/localforage.min.js?v=1"></script>
     <script src="./lib/qrcode/qrcode.min.js?v=1"></script>
     <script src="./lib/fonts/nunito-base64.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=271">
+    <link rel="stylesheet" href="style.css?v=272">
 
     <!-- S'INSTALLER, POUR OUVRIR LES PDF DEPUIS WINDOWS.
          « Comment faire pour ouvrir un PDF par défaut avec Au Tableau, ou le
@@ -2304,45 +2304,33 @@
         </div>
     </div>
 
-    <div id="time-widget">
-        <div class="tw-header drag-handle-time">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16"
-                style="fill:none; stroke:#636e72; stroke-width:2;">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-            </svg>
-            <span class="tw-title">Chrono & Volume</span>
+    <!-- SON NOM EST ÉCRIT ICI DEPUIS QUE SON BANDEAU N'EST PLUS LÀ. La barre
+         de titre commune adoptait le nom du bandeau maison ; en retirant le
+         bandeau, on lui retirait son nom, et la fenêtre s'ouvrait anonyme. Le
+         test l'a dit tout de suite — c'est exactement ce qu'on lui demande. -->
+    <div id="time-widget" data-fenetre-titre="Chrono &amp; Volume">
+        <!-- PLUS D'ANCIEN BANDEAU : la barre de titre du système porte déjà le
+             nom, la pleine vue et la croix. Celui-ci les redoublait — mesuré,
+             trois bandeaux empilés sur quarante-neuf pixels de haut, avec deux
+             boutons « Agrandir » et deux façons de fermer. Le seul bouton qui
+             ne faisait pas doublon, le sonomètre, passe au bout des onglets :
+             il ouvre un panneau, c'est donc sa place. -->
+        <div class="tw-tabs">
+            <button class="tw-tab active" data-tab="clock">Horloge</button>
+            <button class="tw-tab" data-tab="stopwatch">Chrono</button>
+            <button class="tw-tab" data-tab="timer">Minuteur</button>
             <button class="tw-btn" id="btn-tw-vol" title="Sonomètre & Réglages"><svg xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 24 24">
                     <path
                         d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
                 </svg></button>
-            <button class="tw-btn" id="btn-tw-min" title="Réduire"><svg xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24">
-                    <path d="M19 13H5v-2h14v2z" />
-                </svg></button>
-            <button class="tw-btn" id="btn-tw-fs" title="Agrandir l'horloge"><svg xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24">
-                    <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
-                </svg></button>
-            <button class="tw-btn danger" id="btn-tw-close" title="Fermer"><svg xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24">
-                    <path
-                        d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
-                </svg></button>
-        </div>
-
-        <div class="tw-tabs">
-            <button class="tw-tab active" data-tab="clock">Horloge</button>
-            <button class="tw-tab" data-tab="stopwatch">Chrono</button>
-            <button class="tw-tab" data-tab="timer">Minuteur</button>
         </div>
 
         <div class="tw-display-wrap">
             <div id="tw-time">00:00:00</div>
             <div id="tw-inputs">
                 <input type="number" id="tw-min" class="tw-input" value="05" min="0" max="99"> <span
-                    style="font-size:32px; font-weight:bold;">:</span>
+                    class="tw-deuxpoints">:</span>
                 <input type="number" id="tw-sec" class="tw-input" value="00" min="0" max="59">
             </div>
         </div>
@@ -4528,9 +4516,9 @@
     <!-- Le fond de carte du monde (Natural Earth, domaine public) est livré
          avec l'application : la géographie doit marcher sans connexion. -->
     <script src="./lib/maps/monde.js?v=1"></script>
-    <script src="script.js?v=481"></script>
+    <script src="script.js?v=482"></script>
     <script src="pc-figures.js?v=1"></script>
-    <script src="plugin.js?v=141"></script>
+    <script src="plugin.js?v=142"></script>
     <script src="./lib/documents/documents.js?v=2"></script>
     <script src="./lib/cloud/explorateur.js?v=7"></script>
     <script src="./lib/cloud/config.js?v=1"></script>

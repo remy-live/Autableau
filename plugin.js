@@ -13183,7 +13183,14 @@ registerPlugin('globalExerciseGenerator', 'Exercices', {
         if (m <= 0) return;
         let tw = document.getElementById('time-widget');
         if (tw) {
+            // ET ON L'OUVRE COMME LE BOUTON L'OUVRE. La classe « visible »
+            // pose « display: flex » dans la feuille de style ; or la fenêtre
+            // se ferme, elle, en écrivant « display: none » EN LIGNE, et le
+            // style en ligne bat la feuille. Lancer un minuteur sur une
+            // fenêtre déjà fermée une fois ne montrait donc rien — le minuteur
+            // tournait, invisible, et sonnait sans qu'on sache d'où.
             tw.classList.add('visible');
+            tw.style.display = 'flex';
             let tt = document.querySelector('.tw-tab[data-tab="timer"]');
             if (tt) {
                 tt.click();

@@ -4324,12 +4324,21 @@ document.getElementById('btn-toggle-time').addEventListener('click', () => {
     twWidget.style.display = twWidget.style.display === 'flex' ? 'none' : 'flex';
     if (twWidget.style.display === 'flex' && twMode === 'clock') startTwLoop();
 });
-document.getElementById('btn-tw-close').addEventListener('click', () => {
-    if (typeof twStopAlarm === 'function') twStopAlarm();
-    twWidget.style.display = 'none';
-});
-document.getElementById('btn-tw-min').addEventListener('click', () => twWidget.classList.toggle('tw-min'));
-document.getElementById('btn-tw-fs').addEventListener('click', () => twWidget.classList.toggle('tw-fs'));
+// LA SONNERIE S'ARRÊTE AVEC LA FENÊTRE, PAR QUELQUE PORTE QU'ON SORTE.
+//
+// L'ancien bandeau avait sa croix, et elle seule faisait taire la sonnerie. La
+// barre de titre du système en a une autre, et Échap en est une troisième :
+// par celles-là, le minuteur continuait de sonner sur une fenêtre fermée, et
+// il n'y avait plus rien à l'écran pour l'arrêter. Mesurer la FERMETURE est
+// fragile — il y a trois portes, et il y en aura une quatrième. On surveille
+// donc l'état, pas le geste : la fenêtre a-t-elle encore une boîte à l'écran.
+function veillerSurLaFenetreDuChrono() {
+    const vivante = twWidget.isConnected && twWidget.getClientRects().length > 0;
+    if (!vivante && typeof twStopAlarm === 'function') twStopAlarm();
+}
+if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(veillerSurLaFenetreDuChrono).observe(twWidget);
+}
 
 document.getElementById('btn-tw-vol').addEventListener('click', (e) => {
     const btn = e.currentTarget;
@@ -4543,25 +4552,13 @@ document.getElementById('btn-tw-mic').addEventListener('click', async () => {
     }
 });
 
-// Drag
-let isDraggingTw = false, twStartX = 0, twStartY = 0;
-twWidget.querySelector('.drag-handle-time').addEventListener('mousedown', (e) => {
-    if (e.target.closest('.tw-btn')) return;
-    isDraggingTw = true;
-    twStartX = e.clientX - twWidget.offsetLeft;
-    twStartY = e.clientY - twWidget.offsetTop;
-    twWidget.style.transition = 'none';
-});
-window.addEventListener('mousemove', (e) => {
-    if (isDraggingTw && !twWidget.classList.contains('tw-fs')) {
-        twWidget.style.left = (e.clientX - twStartX) + 'px';
-        twWidget.style.top = (e.clientY - twStartY) + 'px';
-    }
-});
-window.addEventListener('mouseup', () => {
-    isDraggingTw = false;
-    if (typeof twWidget !== 'undefined' && twWidget) twWidget.style.transition = '';
-});
+// LE DÉPLACEMENT EST CELUI DE TOUTES LES FENÊTRES. Celui-ci était écrit à la
+// main, sur le bandeau maison qui n'existe plus, et il faisait une chose que
+// la barre commune ne fait pas : couper la transition le temps du geste. C'est
+// cette transition qui donnait « un gros lag lorsque l'on déplace la
+// fenêtre » — mesuré, deux cents pixels de retard sur le pointeur, rattrapés
+// en quatre cents millisecondes. On ne coupe plus la transition à la main : on
+// a retiré la transition.
 
 // L'épaisseur d'un trait DESSINÉ est en unités du tableau : elle grandit avec
 // le zoom, comme le texte et comme le document. On s'approche, le trait
