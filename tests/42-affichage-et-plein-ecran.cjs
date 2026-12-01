@@ -1233,7 +1233,14 @@ module.exports = async function (browser) {
     await page.waitForTimeout(450);
     const ecrit = await page.evaluate(() => localStorage.getItem('board_affichage'));
     await rechargerApp(page);
-    await page.waitForTimeout(400);
+    // ON ATTEND QUE LE RÉTABLISSEMENT AIT EU LIEU, au lieu de parier sur un
+    // délai. En suite complète, la machine est chargée et le pari se perd :
+    // l'écran retenu revenait après coup et remettait son état par-dessus
+    // celui qu'on venait d'écrire. Attendre le drapeau ne rend pas le
+    // contrôle creux — le drapeau dit « c'est fait », il ne dit pas « c'est
+    // juste », et c'est la mesure d'après qui le dit.
+    await page.waitForFunction(() => window.affichageRetabli === true,
+        { timeout: 10000 });
     const retrouve = await page.evaluate(() => ({
         etat: etatDeLAffichage(),
         tiroirHaut: !!document.getElementById('bar-plugins')
@@ -1248,7 +1255,8 @@ module.exports = async function (browser) {
     await page.evaluate(() => poserLAffichage(0));
     await page.waitForTimeout(450);
     await rechargerApp(page);
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => window.affichageRetabli === true,
+        { timeout: 10000 });
     r.egal('et « tout est là » se retient de même',
         await page.evaluate(() => [etatDeLAffichage(),
             localStorage.getItem('board_affichage')]), [0, '0']);
@@ -1265,7 +1273,8 @@ module.exports = async function (browser) {
     for (const valeur of ['au hasard', '7', '-3']) {
         await page.evaluate((v) => localStorage.setItem('board_affichage', v), valeur);
         await rechargerApp(page);
-        await page.waitForTimeout(400);
+        await page.waitForFunction(() => window.affichageRetabli === true,
+            { timeout: 10000 });
         abimee.push([valeur, await page.evaluate(() => etatDeLAffichage())]);
     }
     r.egal('une valeur abîmée rend l\'écran entier, mot ou nombre hors bornes',

@@ -1618,10 +1618,19 @@ window.affichageRetenu = affichageRetenu;
 // APRÈS TOUT LE RESTE DU CHARGEMENT. « poserLAffichage » touche les tiroirs, la
 // barre du document et la présentation : ils doivent exister. Le délai zéro
 // suffit — il passe après tous les écouteurs de l'ouverture.
+// ET L'ON DIT QUAND C'EST FAIT. Non pour l'application, qui n'en a que faire,
+// mais pour qui la mesure : sans ce drapeau, un contrôle ne peut qu'attendre
+// un délai fixe et parier que le démarrage a tenu dedans. Mesuré en suite
+// complète, où la machine est chargée, le pari se perd — l'écran retenu
+// revenait APRÈS que le contrôle soit passé à la suite, et il remettait
+// l'état précédent par-dessus celui qu'on venait d'écrire. Deux contrôles
+// tombaient donc ensemble, et seulement là.
+window.affichageRetabli = false;
 document.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => {
         const voulu = affichageRetenu();
         if (voulu) poserLAffichage(voulu);
+        window.affichageRetabli = true;
     }, 0);
 });
 
