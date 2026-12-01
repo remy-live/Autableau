@@ -15730,13 +15730,44 @@ body.rail-en-place #exit-focus-cross { display: none; }
    L'HORLOGE EN PLEINE VUE
    ==========================================================================
    « L'horloge pourrait même être écrite plus grande. » Le cadran du coin se
-   tire jusqu'à trois cent vingt points ; ici il prend ce que l'écran donne.
-   Tout est en unités de vue : la même feuille sert au vidéoprojecteur de la
-   salle 214 et au téléphone qu'on pose sur le bureau. */
+   tire jusqu'à trois cent vingt points ; ici il prend ce que la fenêtre donne.
+
+   ET C'EST « LA FENÊTRE », PAS « L'ÉCRAN », ET LA DIFFÉRENCE A COÛTÉ TROIS
+   DÉFAUTS D'UN COUP :
+
+     « Quand l'horloge est réduite, les boutons se mettent n'importe comment,
+       on ne peut plus la déplacer, il y a un ascenseur vertical. »
+
+   Tout était écrit en unités de VUE — « min(46vh, 34vw) » pour les chiffres,
+   « 2vh » pour les écarts. En pleine vue cela tombe juste, parce que la
+   fenêtre EST l'écran. Réduite, elle ne l'est plus, et le contenu continuait
+   de se tailler sur l'écran entier. Mesuré en 1400 × 880, horloge réduite
+   puis rapetissée à 436 × 446 : des chiffres de 405 points dans une fenêtre
+   de 446, larges de 1115 pour 436 de place.
+
+     — ILS DÉBORDAIENT DE CÔTÉ, et la fenêtre se donnait alors un ascenseur :
+       « overflow: auto », écrit en dur et pour de bon, dans les deux sens ;
+     — DÈS QU'ON FAISAIT DÉFILER, la barre de titre et le coin de
+       redimensionnement, qui ne vivent pas dans le flux, se décalaient avec
+       le contenu — « les boutons se mettent n'importe comment » ;
+     — ET ILS RECOUVRAIENT LA BARRE DE TITRE. Mesuré : au milieu de la barre,
+       « elementFromPoint » rend « hg-chiffres ». Le clic n'atteignait donc
+       jamais la barre, et la fenêtre ne bougeait pas d'un pixel — « on ne
+       peut plus la déplacer ». Ce n'était pas le déplacement qui était
+       cassé : c'était la prise qui était enterrée.
+
+   Le contenu se mesure donc maintenant sur SA PROPRE BOÎTE. Une fenêtre de
+   quatre cents points porte une horloge de quatre cents points, et la même
+   feuille sert au vidéoprojecteur de la salle 214 et au téléphone qu'on pose
+   sur le bureau — ce qui était l'intention, et que les unités de vue ne
+   tenaient que par accident, tant que la fenêtre occupait tout. */
 #horloge-en-grand {
     position: fixed;
-    top: 10vh; left: 50%;
-    transform: translateX(-50%);
+    /* PAS DE « transform: translateX(-50%) » POUR LA CENTRER : les commandes
+       de fenêtre raisonnent en « left » et « top », et le décalage du
+       transform se bat avec elles. Sa place est posée en pixels à sa
+       naissance — voir « ouvrirLHorlogeEnGrand ». */
+    top: 10vh; left: 0;
     width: min(80vw, 70vh);
     height: 78vh;
     background: var(--surface-pleine, #ffffff);
@@ -15745,54 +15776,65 @@ body.rail-en-place #exit-focus-cross { display: none; }
     box-shadow: 0 20px 60px rgba(0, 0, 0, .4);
     display: flex;
     flex-direction: column;
-    align-items: center;
     justify-content: center;
-    gap: 2vh;
+    gap: 8px;
     overflow: hidden;
-    padding: 2vh;
+    padding: 10px;
     box-sizing: border-box;
 }
 /* Le contenu vit dans sa propre boîte : la barre de titre que le système
    pose est un enfant de la fenêtre, et refaire le contenu ne doit pas
-   l'emporter. */
+   l'emporter.
+
+   ET C'EST ELLE QUI SERT DE MESURE À TOUT CE QU'ELLE PORTE. « container-type:
+   size » fait deux choses à la fois, et les deux sont nécessaires : elle
+   ouvre les unités « cqh » et « cqw » à ses enfants, et elle empêche ses
+   enfants de la faire grandir. Des chiffres trop grands rapetissent donc au
+   lieu de pousser les murs. */
 #horloge-en-grand .hg-contenu {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-height: 0;
     width: 100%;
+    container-type: size;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2vh;
+    gap: 2cqh;
 }
 #horloge-en-grand .hg-place-cadran {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-height: 0;
+    width: 100%;
+    container-type: size;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 100%;
 }
+/* Le cadran est carré et tient dans sa place par construction : on prend le
+   plus petit des deux côtés, et il n'y a plus de sens où déborder. */
 #horloge-en-grand .hg-cadran {
-    height: 100%;
-    max-width: 100%;
+    width: min(100cqw, 100cqh);
+    height: auto;
     aspect-ratio: 1 / 1;
 }
 /* Les chiffres : c'est eux qu'on lit du fond de la salle. Ils tiennent
-   toujours dans la largeur, cadran ou pas. */
+   toujours dans la largeur, cadran ou pas — « 12:59 » en gras mesure environ
+   2,76 fois sa hauteur de police, mesuré, donc 34 % de la largeur en est la
+   borne haute et il reste de quoi respirer. */
 #horloge-en-grand .hg-chiffres {
     flex: none;
-    font-size: min(18vh, 22vw);
+    font-size: min(22cqh, 26cqw);
     line-height: 1;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: var(--texte, #2c3e50);
     letter-spacing: -.02em;
 }
-#horloge-en-grand.hg-sans-cadran .hg-chiffres { font-size: min(46vh, 34vw); }
+#horloge-en-grand.hg-sans-cadran .hg-chiffres { font-size: min(66cqh, 34cqw); }
 #horloge-en-grand .hg-date {
     flex: none;
-    font-size: min(5vh, 6vw);
+    font-size: min(7cqh, 9cqw);
     color: var(--texte-doux, #7f8c8d);
 }
 /* Le cadran reprend le dessin du petit : mêmes traits, même axe. */

@@ -53857,6 +53857,22 @@ function ouvrirLHorlogeEnGrand() {
     if (typeof equiperFenetre === 'function') {
         equiperFenetre(boite, 'horloge-en-grand', { toujours: true, titre: 'Horloge' });
     }
+    // ET SA PLACE EST ÉCRITE EN PIXELS, PAS EN « transform ». Elle était
+    // centrée par « left: 50% » et « translateX(-50%) » ; or les commandes de
+    // fenêtre — déplacement, rattrapage, pleine vue — raisonnent toutes en
+    // « left » et « top », et le décalage du transform se bat avec elles. On
+    // lit donc sa largeur une fois, et l'on n'a plus affaire qu'à deux
+    // nombres. Lire plutôt que recopier : la largeur n'est écrite qu'à un
+    // seul endroit, dans sa feuille de style.
+    //
+    // ET APRÈS L'ÉQUIPEMENT, PAS AVANT. Le système rend à la fenêtre la taille
+    // qu'elle avait la dernière fois ; la centrer avant, c'est la centrer sur
+    // une largeur qui n'est déjà plus la sienne. Mesuré : une horloge qu'on
+    // avait retaillée à 380 rouvrait centrée sur 560, soit quatre-vingt-dix
+    // points à gauche du milieu — et pour toujours, puisque la taille
+    // retenue, elle, ne s'oublie pas.
+    const neuve = boite.getBoundingClientRect();
+    boite.style.left = Math.max(8, Math.round((window.innerWidth - neuve.width) / 2)) + 'px';
     // ET ELLE S'OUVRE DÉJÀ EN PLEINE VUE : c'est tout ce qu'on lui demande.
     // L'ouvrir en petite fenêtre pour demander ensuite de l'agrandir serait
     // deux gestes là où l'on en voulait un.

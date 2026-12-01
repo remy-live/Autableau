@@ -1200,6 +1200,195 @@ module.exports = async function (browser) {
     r.verifie('et il se referme derrière le bouton', parLesReglages.popupFermee,
         JSON.stringify(parLesReglages));
 
+    // =========================================================================
+    // ET RÉDUITE, ELLE RESTE UNE FENÊTRE
+    // =========================================================================
+    //
+    //   « Quand l'horloge est réduite, les boutons se mettent n'importe
+    //     comment, on ne peut plus la déplacer, il y a un ascenseur vertical. »
+    //
+    // Trois symptômes, UNE SEULE CAUSE : le contenu se taillait sur l'ÉCRAN et
+    // non sur sa propre fenêtre. En pleine vue cela tombait juste, puisque la
+    // fenêtre EST l'écran ; réduite, elle ne l'est plus, et les chiffres
+    // gardaient la taille qu'ils auraient eue sur tout l'écran. Mesuré en
+    // 1400 × 880, horloge réduite puis rapetissée à 436 × 446 : des chiffres de
+    // 405 points de haut, larges de 1115 pour 436 de place.
+    //
+    // Ils débordaient donc de côté, et la fenêtre se donnait alors un
+    // ascenseur — « overflow: auto », écrit en dur et dans les DEUX sens, une
+    // fois pour toutes. De là viennent les trois symptômes : les ascenseurs
+    // mangent le bord droit et le bas de la fenêtre, c'est-à-dire la croix, le
+    // bouton de pleine vue et le coin de redimensionnement ; et une horloge
+    // qui défile n'affiche plus l'heure mais un morceau de chiffre — à l'image,
+    // « 3:2 » en travers de la fenêtre.
+    //
+    // C'EST DONC L'ASCENSEUR QU'ON MESURE, parce qu'il est la cause des trois
+    // et qu'il se mesure partout. Le reste ne se mesure pas ici, et il faut
+    // dire pourquoi : Chromium sans fenêtre dessine ses ascenseurs EN
+    // SURIMPRESSION — ils ne prennent aucune place, et ne peuvent donc pas
+    // recouvrir un bouton. Quant à la barre de titre, son étage la garde
+    // au-dessus des chiffres, et le système la rattrape pendant le défilement.
+    //
+    // On l'ouvre en CHIFFRES, qui est le pire cas : sans cadran, il n'y a rien
+    // qui puisse se rétrécir pour absorber le débordement.
+    await page.evaluate(async () => {
+        reglagesDate.horloge = 'chiffres';
+        ouvrirLHorlogeEnGrand();
+        await new Promise(k => setTimeout(k, 400));
+        const b = document.getElementById('horloge-en-grand');
+        b.querySelector('.fen-plein').click();     // on la réduit, comme le bouton
+        await new Promise(k => setTimeout(k, 300));
+    });
+    const policeEnGrand = await page.evaluate(() => Math.round(parseFloat(
+        getComputedStyle(document.querySelector('#horloge-en-grand .hg-chiffres')).fontSize)));
+    // Puis on la rapetisse par sa poignée : c'est un geste ordinaire — garder
+    // l'heure dans un coin pendant qu'on écrit à côté.
+    const coin = await page.evaluate(() => {
+        const q = document.querySelector('#horloge-en-grand .fen-poignee').getBoundingClientRect();
+        return { x: q.x + q.width / 2, y: q.y + q.height / 2 };
+    });
+    await page.mouse.move(coin.x, coin.y);
+    await page.mouse.down();
+    await page.mouse.move(coin.x - 180, coin.y - 240, { steps: 12 });
+    await page.mouse.up();
+    await page.waitForTimeout(350);
+
+    const reduite = await page.evaluate(() => {
+        const b = document.getElementById('horloge-en-grand');
+        const s = getComputedStyle(b);
+        const f = b.getBoundingClientRect();
+        const ch = b.querySelector('.hg-chiffres');
+        return {
+            taille: [Math.round(f.width), Math.round(f.height)],
+            ovX: s.overflowX, ovY: s.overflowY,
+            debX: b.scrollWidth - b.clientWidth,
+            debY: b.scrollHeight - b.clientHeight,
+            transform: s.transform,
+            police: Math.round(parseFloat(getComputedStyle(ch).fontSize)),
+            chiffresLarges: Math.round(ch.getBoundingClientRect().width),
+            dedans: b.clientWidth
+        };
+    });
+    r.verifie('rapetissée, l\'horloge n\'a pas d\'ascenseur vertical',
+        reduite.debY === 0 && reduite.ovY !== 'auto' && reduite.ovY !== 'scroll',
+        JSON.stringify(reduite));
+    r.verifie('ni d\'ascenseur horizontal',
+        reduite.debX === 0 && reduite.ovX !== 'auto' && reduite.ovX !== 'scroll',
+        JSON.stringify(reduite));
+    r.verifie('les chiffres tiennent dans sa largeur',
+        reduite.chiffresLarges <= reduite.dedans,
+        reduite.chiffresLarges + ' pour ' + reduite.dedans);
+    r.verifie('ils se taillent sur la fenêtre, pas sur l\'écran',
+        reduite.police < policeEnGrand,
+        'en grand ' + policeEnGrand + ' → rapetissée ' + reduite.police);
+    // ET L'ON TIRE DESSUS POUR DE BON. « Elle n'a pas d'ascenseur » se dit de
+    // deux façons : en lisant son style, et en essayant de la faire défiler.
+    // La seconde est la bonne : c'est le geste du professeur.
+    const apresDefilement = await page.evaluate(async () => {
+        const b = document.getElementById('horloge-en-grand');
+        b.scrollTop = 200; b.scrollLeft = 200;
+        await new Promise(k => setTimeout(k, 250));
+        return { aDefile: b.scrollTop + b.scrollLeft,
+                 reste: [b.scrollWidth - b.clientWidth, b.scrollHeight - b.clientHeight] };
+    });
+    r.verifie('on a beau tirer dessus, elle ne défile pas',
+        apresDefilement.aDefile === 0, JSON.stringify(apresDefilement));
+
+    // PAS DE « transform » POUR LA CENTRER : toutes les commandes de fenêtre
+    // raisonnent en « left » et « top », et le décalage se bat avec elles.
+    r.verifie('elle n\'est pas centrée par un transform',
+        reduite.transform === 'none', reduite.transform);
+
+    // ET LE CADRAN SUIT LA MÊME RÈGLE : rapetissée, l'horloge à aiguilles doit
+    // se rapetisser avec elle, pas garder la taille d'un cadran plein écran.
+    const cadranSuit = await page.evaluate(async () => {
+        const b = document.getElementById('horloge-en-grand');
+        if (b) b.remove();
+        reglagesDate.horloge = 'aiguilles';
+        ouvrirLHorlogeEnGrand();
+        await new Promise(k => setTimeout(k, 400));
+        const c = document.getElementById('horloge-en-grand');
+        const enPlein = Math.round(c.querySelector('.hg-cadran').getBoundingClientRect().width);
+        c.querySelector('.fen-plein').click();
+        await new Promise(k => setTimeout(k, 350));
+        const f = c.getBoundingClientRect();
+        const q = c.querySelector('.hg-cadran').getBoundingClientRect();
+        // SA PLACE, et pas seulement la fenêtre : le cadran a sa propre case
+        // entre la barre de titre et les chiffres. Débordant de sa case, il
+        // passe par-dessus l'heure écrite sans pour autant faire grandir la
+        // fenêtre — on ne le verrait donc pas en ne regardant qu'elle.
+        const pl = c.querySelector('.hg-place-cadran').getBoundingClientRect();
+        const out = {
+            enPlein, reduit: Math.round(q.width),
+            fenetre: [Math.round(f.width), Math.round(f.height)],
+            deborde: q.width > c.clientWidth + 1 || q.height > c.clientHeight + 1,
+            place: [Math.round(pl.width), Math.round(pl.height)],
+            dansSaPlace: q.width <= pl.width + 1 && q.height <= pl.height + 1,
+            debY: c.scrollHeight - c.clientHeight,
+            // ET ELLE NAÎT AU MILIEU. Sa place est écrite en pixels depuis
+            // qu'elle n'est plus centrée par un transform : si personne ne la
+            // pose, « left: 0 » la colle contre le bord gauche.
+            ecart: Math.round(Math.abs((f.x + f.width / 2) - window.innerWidth / 2)),
+            police: Math.round(parseFloat(
+                getComputedStyle(c.querySelector('.hg-chiffres')).fontSize))
+        };
+        return out;
+    });
+    r.verifie('réduite, le cadran se rapetisse avec la fenêtre',
+        cadranSuit.reduit < cadranSuit.enPlein,
+        cadranSuit.enPlein + ' → ' + cadranSuit.reduit);
+    r.verifie('et il tient dedans', !cadranSuit.deborde && cadranSuit.debY === 0,
+        JSON.stringify(cadranSuit));
+    r.verifie('et dans sa propre case, sans passer sur l\'heure écrite',
+        cadranSuit.dansSaPlace, JSON.stringify(cadranSuit));
+    r.verifie('réduite, elle se retrouve au milieu de l\'écran',
+        cadranSuit.ecart <= 2, 'écart de ' + cadranSuit.ecart + ' points');
+
+    // ET EN COLONNE ÉTROITE. Une horloge poussée contre le bord pendant qu'on
+    // écrit à côté devient plus haute que large, et sa case à cadran avec
+    // elle. C'est le cas où « prendre toute la hauteur » et « prendre toute la
+    // largeur » cessent de dire la même chose : le cadran doit prendre LE PLUS
+    // PETIT des deux, sans quoi il sort de sa case par le côté ou se rend
+    // rectangulaire — et une horloge ovale n'apprend l'heure à personne.
+    const coinEtroit = await page.evaluate(() => {
+        const q = document.querySelector('#horloge-en-grand .fen-poignee').getBoundingClientRect();
+        return { x: q.x + q.width / 2, y: q.y + q.height / 2 };
+    });
+    await page.mouse.move(coinEtroit.x, coinEtroit.y);
+    await page.mouse.down();
+    await page.mouse.move(coinEtroit.x - 360, coinEtroit.y + 260, { steps: 14 });
+    await page.mouse.up();
+    await page.waitForTimeout(350);
+    const enColonne = await page.evaluate(() => {
+        const c = document.getElementById('horloge-en-grand');
+        const f = c.getBoundingClientRect();
+        const q = c.querySelector('.hg-cadran').getBoundingClientRect();
+        const pl = c.querySelector('.hg-place-cadran').getBoundingClientRect();
+        const out = {
+            fenetre: [Math.round(f.width), Math.round(f.height)],
+            cadran: [Math.round(q.width), Math.round(q.height)],
+            place: [Math.round(pl.width), Math.round(pl.height)],
+            caseHaute: pl.height > pl.width,
+            carre: Math.abs(q.width - q.height) <= 1,
+            dansSaPlace: q.width <= pl.width + 1 && q.height <= pl.height + 1,
+            police: Math.round(parseFloat(
+                getComputedStyle(c.querySelector('.hg-chiffres')).fontSize)),
+            debX: c.scrollWidth - c.clientWidth,
+            debY: c.scrollHeight - c.clientHeight
+        };
+        c.remove();
+        return out;
+    });
+    r.verifie('en colonne étroite, la case du cadran est plus haute que large',
+        enColonne.caseHaute, JSON.stringify(enColonne));
+    r.verifie('et le cadran y reste carré', enColonne.carre, JSON.stringify(enColonne));
+    r.verifie('et il tient encore dans sa case',
+        enColonne.dansSaPlace && enColonne.debX === 0 && enColonne.debY === 0,
+        JSON.stringify(enColonne));
+    r.verifie('et les chiffres rétrécissent avec la largeur',
+        enColonne.police < cadranSuit.police,
+        cadranSuit.police + ' → ' + enColonne.police);
+
     r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
     await context.close();
     return r.bilan();
