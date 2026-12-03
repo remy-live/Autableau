@@ -22523,6 +22523,13 @@ function majLesPagesDeLEcran() {
     const suiv = document.getElementById('btn-ecran-page-suiv');
     if (prec) prec.disabled = currentPageIndex <= 0;
     if (suiv) suiv.disabled = currentPageIndex >= pages.length - 1;
+    // PAS DE REPASSE ICI, ET C'EST UN ESSAI MUET QUI L'A MONTRÉ.
+    // J'avais craint que cette fonction ne rallume les flèches du coin et
+    // j'avais rappelé la passation derrière elle. Elle ne touche qu'à
+    // « #ecran-pages », le conteneur, et jamais aux trois boutons : leur
+    // « display » posé bouton par bouton survit. La ligne ne servait à
+    // rien — et une ligne qui ne sert à rien se retire, sinon on croit
+    // qu'elle protège quelque chose.
 }
 window.majLesPagesDeLEcran = majLesPagesDeLEcran;
 
@@ -58712,6 +58719,7 @@ window.addEventListener('load', () => {
             + '</div>'
             + '<div class="bh-droite">'
             + '<span class="bh-etat"></span>'
+            + '<span class="bh-date"></span>'
             + '<span class="bh-chrono"></span>'
             + '<span class="bh-heure"></span>'
             + '</div>';
@@ -58729,9 +58737,26 @@ window.addEventListener('load', () => {
         const bande = document.getElementById(ID);
         if (!bande) return;
 
+        // LA DATE N'EST PAS UN TITRE, ET C'EST UNE CAPTURE QUI L'A DIT.
+        //
+        //   « En haut il y avait plein de boutons qui ne devront plus être là. »
+        //
+        // On voyait l'heure DEUX FOIS : à gauche et à droite. J'avais pris
+        // « #project-name-input » pour un titre sans regarder ce qu'il
+        // contient quand il est vide — or l'application y met la DATE tant
+        // que le tableau n'a pas de nom. La bande affichait donc une date en
+        // guise de séance, à côté d'une heure.
+        //
+        // Un tableau sans nom le DIT, il ne se déguise pas en date. Et la
+        // date remonte à droite, collée à l'heure, où elle sert et où elle
+        // ne fait plus double emploi.
         const champ = document.getElementById('project-name-input');
         const nom = champ ? (champ.value || '').trim() : '';
-        bande.querySelector('.bh-seance').textContent = nom || 'Tableau sans nom';
+        const dateSeule = /^\s*\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?\s*$/.test(nom)
+            || /^\s*\d{1,2}:\d{2}(:\d{2})?\s*$/.test(nom);
+        bande.querySelector('.bh-seance').textContent =
+            (nom && !dateSeule) ? nom : 'Tableau sans nom';
+        bande.querySelector('.bh-date').textContent = laDate();
 
         // La classe vient de la séance ouverte, quand il y en a une.
         let classe = '';
@@ -58760,6 +58785,19 @@ window.addEventListener('load', () => {
         poserLeDebutDesClasses();
     }
     window.rafraichirLeBandeauDuHaut = rafraichir;
+
+    // LE JOUR, EN TOUTES LETTRES COURTES. « mar. 2 déc. » se lit du fond de
+    // la salle et ne se confond avec aucune heure, là où « 02/12/26 » se
+    // prend pour un titre — c'est exactement l'erreur qu'on vient de
+    // corriger.
+    function laDate() {
+        try {
+            return new Date().toLocaleDateString('fr-FR',
+                { weekday: 'short', day: 'numeric', month: 'short' });
+        } catch (e) {
+            return '';
+        }
+    }
 
     function majLHeure() {
         const bande = document.getElementById(ID);
@@ -58804,6 +58842,50 @@ window.addEventListener('load', () => {
         bande.style.setProperty('--bh-fin', fin + 'px');
     }
 
+    // LES FLÈCHES DU COIN S'EFFACENT TANT QUE LES BANDES SONT LÀ —
+    // ET ELLES REVIENNENT QUAND ELLES SE RENTRENT.
+    //
+    //   « En haut il y avait plein de boutons qui ne devront plus être là,
+    //     et pour le PDF anticipe. »
+    //
+    // Les deux demandes n'en font qu'une. Les trois flèches « ◀ ▸ ＋ » sont
+    // déjà dans la bande du bas, à hauteur de main : les laisser aussi dans
+    // le coin, c'est le doublon qu'on passe cinq commits à défaire.
+    //
+    // Mais on ne les supprime pas, et c'est l'anticipation demandée. En
+    // plein écran sur un PDF les bandes se rentrent ; si les flèches avaient
+    // disparu du coin, on ne pourrait plus tourner ni jeter une page sans
+    // sortir de la projection — c'est précisément la demande que garde le
+    // chapitre 15, et c'est pour elle que j'avais refusé de les déménager
+    // il y a cinq commits.
+    //
+    // UN SEUL CHEMIN VISIBLE À LA FOIS, ET JAMAIS ZÉRO. Le rang, lui, ne
+    // bouge pas : il se lit, il ne se touche pas, et c'est par lui qu'on
+    // jette une page.
+    function majLesFlechesDuCoin() {
+        if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
+        // ON LIT L'ÉTAT, PAS LA GÉOMÉTRIE — ET LA MESURE A DÛ ME LE DIRE.
+        //
+        // Premier jet : « la bande est-elle encore dans l'écran ? ». Résultat
+        // inversé d'un temps à chaque fois. La bande GLISSE en deux cent
+        // cinquante millisecondes ; cette fonction, elle, est appelée dans le
+        // même souffle que la bascule. Elle lisait donc toujours la position
+        // d'AVANT : bandes rentrées, le coin restait muet, et bandes rendues
+        // il doublait la bande.
+        //
+        // La classe, elle, est juste à l'instant même. Mesurer un mouvement
+        // pendant qu'il commence, c'est mesurer son point de départ.
+        const bande = document.getElementById('bande-bas');
+        const rendues = !!bande && getComputedStyle(bande).display !== 'none'
+            && !document.body.classList.contains('bandes-rentrees');
+        ['btn-ecran-page-prec', 'btn-ecran-page-suiv', 'btn-ecran-page-plus']
+            .forEach(id => {
+                const b = document.getElementById(id);
+                if (b) b.style.display = rendues ? 'none' : '';
+            });
+    }
+    window.majLesFlechesDuCoin = majLesFlechesDuCoin;
+
     function lever() {
         if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
         if (!document.getElementById(ID)) construire();
@@ -58829,6 +58911,7 @@ window.addEventListener('load', () => {
         // L'heure change une fois par minute : on la relit toutes les vingt
         // secondes, pas dix fois par seconde.
         setInterval(majLHeure, 20000);
+        majLesFlechesDuCoin();
         window.addEventListener('resize', poserLaFin);
         window.addEventListener('resize', poserLeDebutDesClasses);
         // Le nom du tableau change aussi quand on OUVRE une séance, sans que
@@ -59251,5 +59334,75 @@ window.addEventListener('load', () => {
         document.addEventListener('DOMContentLoaded', raccorder);
     } else {
         raccorder();
+    }
+})();
+
+// =========================================================================
+// LES BANDES SE RENTRENT EN PLEIN ÉCRAN, ET LE COIN REPREND LA MAIN
+//
+// « Et pour le PDF, anticipe. »
+//
+// En plein écran sur un PDF, on veut l'écran nu : les deux bandes se
+// rentrent. Mais rentrer une bande, c'est retirer ce qu'elle porte — et
+// elle porte les trois flèches de page. Or la demande d'origine, que garde
+// le chapitre 15, est précisément de pouvoir TOURNER et JETER une page
+// « en mode plein écran », sans sortir de la projection.
+//
+// D'où la règle, et elle vaut dans les deux sens :
+// UN SEUL CHEMIN VISIBLE À LA FOIS, ET JAMAIS ZÉRO.
+// Bandes rendues → les flèches sont en bas, à hauteur de main, et le coin
+// n'en montre pas. Bandes rentrées → le coin les reprend, au pixel où il
+// les a toujours eues. Le rang, lui, ne bouge jamais : il se lit, et c'est
+// par lui qu'on jette une page.
+//
+// ET ON PEUT TOUJOURS LES RAPPELER. Un écran dont on ne peut pas faire
+// revenir les commandes n'est pas un plein écran, c'est un piège : le
+// pointeur au bord les rend, Échap aussi.
+// =========================================================================
+(function () {
+    const CLASSE = 'bandes-rentrees';
+
+    function rentrer(oui) {
+        if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
+        document.body.classList.toggle(CLASSE, !!oui);
+        // LE COIN REPREND LA MAIN DANS LE MÊME GESTE. Les deux ne doivent
+        // jamais être vrais ensemble, ni faux ensemble.
+        if (typeof window.majLesFlechesDuCoin === 'function') window.majLesFlechesDuCoin();
+    }
+    window.rentrerLesBandes = rentrer;
+    window.lesBandesSontRentrees = () => document.body.classList.contains(CLASSE);
+
+    function lever() {
+        if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
+
+        // LE PLEIN ÉCRAN DU NAVIGATEUR LES RENTRE, ET SA SORTIE LES REND.
+        document.addEventListener('fullscreenchange', () => {
+            rentrer(!!document.fullscreenElement);
+        });
+
+        // LE BORD LES RAPPELLE. Seize pixels en haut ou en bas : on approche
+        // la main du bord de l'écran, elles reviennent. Au doigt comme au
+        // pointeur — un tableau de classe se touche.
+        const auBord = (y) => y <= 16 || y >= window.innerHeight - 16;
+        document.addEventListener('pointermove', (e) => {
+            if (!document.body.classList.contains(CLASSE)) return;
+            if (auBord(e.clientY)) rentrer(false);
+        }, { passive: true });
+        document.addEventListener('pointerdown', (e) => {
+            if (!document.body.classList.contains(CLASSE)) return;
+            if (auBord(e.clientY)) rentrer(false);
+        }, { passive: true });
+
+        // ET ÉCHAP REND L'ÉCRAN. Il rend déjà tout le reste ; une touche qui
+        // rend tout sauf une chose est une touche qu'on n'ose plus presser.
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && document.body.classList.contains(CLASSE)) rentrer(false);
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', lever);
+    } else {
+        lever();
     }
 })();

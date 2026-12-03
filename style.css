@@ -16070,20 +16070,41 @@ body.disposition-nouvelle #board {
     height: calc(100vh - var(--bb-haut, 52px));
 }
 
-/* LE VIEUX TIROIR DU BAS MONTE D'UNE BANDE, IL NE DISPARAÎT PAS.
-   Il porte encore des outils que rien d'autre n'offre ; le faire disparaître
-   maintenant retirerait des fonctions au nom d'une mise en page. Il se posera
-   ailleurs quand le bandeau saura les porter — d'ici là il travaille, un
-   étage plus haut, et rien ne se chevauche. */
+/* LE TIROIR DU BAS S'EN VA — SES TRENTE-NEUF BOUTONS SONT RELOGÉS.
+   « Supprime les tiroirs. »
+
+   Il a d'abord monté d'une bande, le temps que ses fonctions trouvent une
+   porte : vingt derrière « Séance », six dans la colonne, neuf au
+   catalogue, deux dans le menu de la page. Il ne porte plus rien que lui
+   seul tienne, donc il part.
+
+   IL EST CACHÉ, PAS RETIRÉ DU DOCUMENT, et c'est volontaire : les panneaux
+   CLIQUENT ses boutons d'origine. Les effacer vraiment demanderait de
+   réécrire vingt fonctions — c'est-à-dire de créer le second chemin qu'on
+   passe six commits à éviter. Un bouton caché que l'on commande reste une
+   seule vérité ; un bouton réécrit en fait deux. */
 body.disposition-nouvelle #bottom-drawer {
-    bottom: var(--bb-haut, 52px);
+    display: none !important;
 }
 
-/* Et la poignée qui l'ouvre monte avec lui : une poignée qui reste sous la
-   bande est une poignée qu'on ne peut plus prendre. */
-body.disposition-nouvelle #bottom-drawer-handle {
-    bottom: var(--bb-haut, 52px);
+/* ET LE TIROIR DE DROITE PERD SA POIGNÉE, PAS SON PANNEAU.
+   Ce qui est un MEUBLE, c'est l'onglet collé au bord de l'écran, là en
+   permanence, qui mange la place et offre un second chemin vers ce que
+   « Séance » ouvre déjà. Le panneau, lui, tient la liste des tableaux et
+   celle des interfaces : on l'appelle depuis « Mes tableaux », et ses deux
+   onglets sont alors sous la main.
+
+   SA POIGNÉE REVIENT QUAND IL EST OUVERT : c'est par elle qu'on le referme.
+   La cacher tout le temps l'aurait laissé ouvert sans sortie — on aurait
+   remplacé un meuble permanent par un panneau qu'on ne peut plus fermer. */
+body.disposition-nouvelle #right-drawer:not(.open) .drawer-toggle-v {
+    display: none !important;
 }
+
+/* Sa poignée, elle, est « .drawer-toggle-h », cachée avec le tiroir des
+   plugins juste au-dessus. J'avais écrit ici une règle pour un
+   « #bottom-drawer-handle » qui n'existe nulle part : du style mort, qui
+   avait l'air de protéger quelque chose. Un essai muet l'a dit. */
 
 /* =========================================================================
    LE BANDEAU DU HAUT — ON LIT
@@ -16374,4 +16395,61 @@ body.disposition-nouvelle .ci-trait {
     background: var(--border);
     margin: 6px 4px;
     grid-column: 1 / -1;
+}
+
+/* LA DATE, À CÔTÉ DE L'HEURE ET NON EN GUISE DE TITRE.
+   On voyait l'heure deux fois : la bande affichait la valeur du champ du
+   titre, qui vaut la DATE tant que le tableau n'a pas de nom. La date a sa
+   place ici, discrète, près de l'heure qu'elle complète. */
+body.disposition-nouvelle .bh-date {
+    font-size: 12.5px;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+/* LE TIROIR DES PLUGINS S'EN VA : LE CATALOGUE LE REMPLACE.
+   C'est le troisième tiroir, et je ne l'avais pas compté. Il montrait les
+   quatre-vingt-onze outils dans une barre horizontale de six cent cinquante
+   pixels posée sur le tableau — c'est lui dont la croissance avait fait
+   tomber cent neuf contrôles quand j'avais voulu y nommer les rubriques.
+   Le catalogue fait son travail en mieux : il les nomme, les compte, les
+   range en douze familles, les cherche et les épingle. Garder les deux
+   serait exactement le « multiplier les chemins » qu'on refuse.
+   SA POIGNÉE PART AVEC LUI : une poignée qui ouvre un meuble invisible est
+   un bouton qui ne fait rien. */
+body.disposition-nouvelle #bar-plugins,
+body.disposition-nouvelle #bar-plugins-handle,
+body.disposition-nouvelle .drawer-toggle-h {
+    display: none !important;
+}
+
+/* ET LA BARRE DE STYLE DESCEND SOUS LE BANDEAU.
+   Elle chevauchait la ligne qu'on lit du fond de la salle. C'est un
+   instrument — couleurs, épaisseurs —, elle n'a rien à faire au-dessus de
+   l'état de l'écran. */
+body.disposition-nouvelle #bar-style {
+    top: 46px;
+}
+
+/* LES BANDES RENTRÉES : l'écran nu pour un PDF projeté.
+   Elles glissent hors de l'écran plutôt que de disparaître — le mouvement
+   dit où elles sont parties, donc où aller les rechercher. */
+body.disposition-nouvelle.bandes-rentrees #bande-haut {
+    transform: translateY(-100%);
+}
+
+body.disposition-nouvelle.bandes-rentrees #bande-bas {
+    transform: translateY(100%);
+}
+
+body.disposition-nouvelle #bande-haut,
+body.disposition-nouvelle #bande-bas {
+    transition: transform .25s ease;
+}
+
+/* ET LE TABLEAU REPREND LA PLACE RENDUE. Sans cette ligne, la bande du bas
+   s'en irait en laissant son trou : cinquante-deux pixels de blanc sous un
+   PDF projeté, c'est-à-dire la bande sans ses commandes. */
+body.disposition-nouvelle.bandes-rentrees #board {
+    height: 100vh;
 }

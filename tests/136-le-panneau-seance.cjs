@@ -290,22 +290,36 @@ module.exports = async function (browser) {
     r.egal('et il est la dernière entrée du panneau',
         dangereux.rang, dangereux.total - 1);
 
-    // LE TIROIR DU BAS N'A PAS ENCORE DISPARU, ET C'EST VOULU.
+    // LE TIROIR DU BAS A DISPARU — ET CE CONTRÔLE EST LE SIGNAL CONVENU.
     //
-    // Il porte encore dix-neuf boutons sans autre porte : les six
-    // instruments — aimant, zoom, tout voir, loupe —, les outils à reloger
-    // au catalogue, et les deux propriétés de page. Le cacher aujourd'hui
-    // retirerait ces dix-neuf. Ce contrôle dit où en est le déménagement, et
-    // il devra être réécrit quand le tiroir s'en ira pour de bon.
-    const reste = await page.evaluate(() => ({
-        tiroir: !!document.getElementById('bottom-drawer'),
-        visible: (() => {
-            const t = document.getElementById('bottom-drawer');
-            return !!t && getComputedStyle(t).display !== 'none';
-        })()
-    }));
-    r.verifie('le tiroir du bas travaille encore : son déménagement n\'est pas fini',
-        reste.tiroir && reste.visible);
+    // Il disait d'abord l'inverse : « le tiroir du bas travaille encore,
+    // son déménagement n'est pas fini ». C'était écrit comme une étape, pas
+    // comme une vérité : il portait alors dix-neuf boutons sans autre
+    // porte, et le cacher les aurait retirés.
+    //
+    // Six commits plus tard, les trente-neuf sont relogés — vingt ici, six
+    // dans la colonne, neuf au catalogue, deux dans le menu de la page — et
+    // la suite complète a fait tomber ce contrôle au moment exact où le
+    // meuble est parti. C'était le signal qu'on s'était donné : il est
+    // réécrit, et il garde maintenant l'autre moitié de la promesse.
+    //
+    // CACHÉ, PAS VIDÉ. Les entrées de ce panneau CLIQUENT ses boutons
+    // d'origine ; ils doivent donc rester dans la page. Un bouton caché que
+    // l'on commande reste une seule vérité ; un bouton réécrit en ferait
+    // deux.
+    const reste = await page.evaluate(() => {
+        const t = document.getElementById('bottom-drawer');
+        return {
+            dansLaPage: !!t,
+            boutons: document.querySelectorAll('#bottom-drawer button').length,
+            visible: !!t && t.getBoundingClientRect().width > 0
+                && getComputedStyle(t).display !== 'none'
+        };
+    });
+    r.verifie('le tiroir du bas ne se montre plus : son déménagement est fini',
+        !reste.visible);
+    r.verifie('mais il est toujours dans la page, avec ses trente-neuf boutons',
+        reste.dansLaPage && reste.boutons >= 39, String(reste.boutons));
 
     r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
     await context.close();

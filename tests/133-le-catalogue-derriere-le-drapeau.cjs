@@ -223,7 +223,27 @@ module.exports = async function (browser) {
     r.egal('chacune dit combien elle contient', ouvert.sansCompte, []);
     r.egal('et elle le dit juste', ouvert.comptesFaux, []);
     r.egal('à l\'ouverture, on voit TOUS les outils', ouvert.cartes, ouvert.total);
-    r.egal('la barre des plugins n\'a pas bougé d\'un pixel', ouvert.barre, barreAvant);
+    // LA LEÇON DES CENT NEUF A CHANGÉ DE FORME, PAS DE SENS.
+    //
+    // Ce contrôle gardait un fait : « la barre des plugins n'a pas bougé
+    // d'un pixel ». Nommer et compter les rubriques là où elles étaient
+    // l'avait fait passer de 650 × 103 à 1226 × 405, et cent neuf contrôles
+    // étaient tombés d'un coup — on cliquait le tableau et l'on touchait la
+    // barre.
+    //
+    // Cette barre n'existe plus derrière le drapeau : le catalogue l'a
+    // remplacée tout entière. Le fait gardé devient donc le suivant, et il
+    // dit la même chose en mieux : ELLE NE REVIENT PAS. Ni à l'ouverture du
+    // catalogue, ni après. Si quelqu'un la rallume un jour pour « garder un
+    // accès rapide », les cent neuf reviennent avec elle.
+    // LES DEUX MESURES NE DISENT PAS LA MÊME CHOSE, et c'est tout l'intérêt.
+    // « barreAvant » est prise DRAPEAU BAISSÉ : la barre y est intacte,
+    // 650 × 103, comme pour tous ceux qui ne demandent rien. « ouvert.barre »
+    // est prise drapeau levé, catalogue ouvert : elle n'y est plus.
+    r.egal('drapeau baissé, la barre des plugins est intacte',
+        barreAvant, [650, 103]);
+    r.egal('drapeau levé, elle ne revient pas : le catalogue l\'a remplacée',
+        ouvert.barre, [0, 0]);
     r.egal('et le catalogue ne déborde pas de lui-même', ouvert.deborde, 0);
 
     // --- UNE FAMILLE NE MONTRE QU'ELLE ---
