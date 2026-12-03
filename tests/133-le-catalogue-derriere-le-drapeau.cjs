@@ -156,7 +156,25 @@ module.exports = async function (browser) {
         if (!c) return { absent: true, familles: [], tete: [], sansNom: [],
             sansCompte: [], comptesFaux: [], cartes: 0, total: -1, deborde: 0,
             barre: [0, 0], visible: false, barreDeTitre: 0, croix: false };
-        const outils = [...document.querySelectorAll('#plugins-grid .btn')];
+        // LE CATALOGUE A DEUX SOURCES DEPUIS QUE LE TIROIR SE VIDE.
+        //
+        // Ce chapitre comparait les comptes à la seule grille des plugins —
+        // c'était vrai quand le catalogue n'avait qu'elle. Les neuf derniers
+        // outils du tiroir du bas (rideau, projecteur, chrono, calculatrice,
+        // clavier, raccourcis, rejouer, coller, ranger) y sont maintenant
+        // lus là où ils sont, marqués par « data-outil-du-tiroir », sans
+        // avoir été versés dans la grille — le chapitre 07 clique chacun de
+        // ses boutons, et ces neuf-là n'ont rien à faire dans une épreuve
+        // écrite pour des plugins.
+        //
+        // La suite complète a dit l'écart avant moi : « Tout » annonçait
+        // cent et ce contrôle en attendait quatre-vingt-onze. Ce n'était pas
+        // le catalogue qui se trompait, c'était ce contrôle qui disait
+        // l'ancienne vérité. On compte donc les deux sources, comme lui.
+        const outils = [
+            ...document.querySelectorAll('#plugins-grid .btn'),
+            ...document.querySelectorAll('[data-outil-du-tiroir]')
+        ];
         const comptesReels = {};
         outils.forEach(b => {
             const k = b.dataset.category || '';
@@ -273,7 +291,12 @@ module.exports = async function (browser) {
             trouves, rubriques, dansLaFamille, apresEffacement,
             surTout: c.querySelectorAll('.cat-carte').length,
             familleEncoreMarquee,
+            // LES DEUX SOURCES ICI AUSSI : « Tout » rend le catalogue
+            // entier, pas la seule grille. Second endroit où l'ancienne
+            // vérité était écrite — la suite complète les a trouvés tous
+            // les deux.
             total: document.querySelectorAll('#plugins-grid .btn').length
+                 + document.querySelectorAll('[data-outil-du-tiroir]').length
         };
     });
     r.verifie('« geometrie » sans accent trouve la géométrie',

@@ -1991,6 +1991,30 @@ document.addEventListener('DOMContentLoaded', () => {
             entrees.push({ nom: '⊞ Trier les pages…', action: () => window.ouvrirLeTrieur() });
         }
         entrees.push({ separateur: 'Cette page' });
+
+        // LE PAPIER ET LES AXES SONT DES PROPRIÉTÉS DE LA PAGE, PAS DES
+        // OUTILS. « Supprime les tiroirs. »
+        //
+        // Ce sont les deux derniers boutons du tiroir du bas à reloger, et
+        // ils ne vont ni au catalogue ni dans la colonne : on ne CONVOQUE pas
+        // un quadrillage et on ne TRACE pas avec, on dit de quoi cette page
+        // est faite. Leur place est donc là où vit la page — dans le menu que
+        // son rang ouvre déjà, sous « Cette page », à côté de ce qui la jette.
+        //
+        // Et ils appellent les boutons d'origine : « btn-cycle » sait déjà
+        // faire tourner les six papiers, « btn-axes » poser les axes. Les
+        // réécrire ici donnerait deux chemins pour le même geste.
+        if (window.dispositionNouvelle && window.dispositionNouvelle()) {
+            const papier = document.getElementById('btn-cycle');
+            if (papier) {
+                entrees.push({ nom: '▦ Choisir le papier…', action: () => papier.click() });
+            }
+            const axes = document.getElementById('btn-axes');
+            if (axes) {
+                entrees.push({ nom: '✛ Axes', action: () => axes.click() });
+            }
+        }
+
         entrees.push({ nom: '🗑 Supprimer cette page',
                        action: () => supprimerLaPage(currentPageIndex) });
         const r = (typeof rangDeLaPage === 'function')
@@ -57939,7 +57963,25 @@ window.addEventListener('load', () => {
     const sansAccent = (s) => String(s || '').normalize('NFD')
         .replace(/[̀-ͯ]/g, '').toLowerCase();
 
-    const lesOutils = () => [...document.querySelectorAll('#plugins-grid .btn')];
+    // LE CATALOGUE A DEUX SOURCES, ET C'EST ASSUMÉ.
+    //
+    // La grille des plugins en porte quatre-vingt-onze ; neuf autres outils
+    // vivaient dans le tiroir du bas sans y avoir jamais été inscrits —
+    // rideau, projecteur, chrono, calculatrice, clavier, raccourcis,
+    // rejouer, coller, ranger. Les verser dans la grille aurait changé ce
+    // que mesure le chapitre 07, qui clique chacun de ses boutons. On les
+    // lit donc là où ils sont, marqués par « data-outil-du-tiroir ».
+    //
+    // Deux sources, UNE SEULE VÉRITÉ : ce sont les mêmes boutons, pas des
+    // copies. Le catalogue les montre, leur étoile appelle la liste de
+    // l'application, et « getPluginSourceButton » les retrouve par
+    // « data-plugin-key » — il cherchait déjà cet attribut dans toute la
+    // page, c'est pourquoi il n'y a rien eu à réécrire pour que l'épinglage
+    // et les barres marchent avec eux.
+    const lesOutils = () => [
+        ...document.querySelectorAll('#plugins-grid .btn'),
+        ...document.querySelectorAll('[data-outil-du-tiroir]')
+    ];
 
     // LE NOM QU'ON LIT, celui que le professeur a sous les yeux sous l'icône,
     // et à défaut le nom complet de l'infobulle.
@@ -58117,6 +58159,19 @@ window.addEventListener('load', () => {
                 // Le compte des favoris vient de changer : on refait la colonne
                 // et la grille plutôt que de corriger trois endroits à la main.
                 remplir(document.getElementById(ID));
+                // ET LA BANDE DU BAS AVEC, EXPLICITEMENT.
+                //
+                // Elle se rafraîchissait en regardant les étoiles de
+                // « #plugins-grid » changer de classe — ce qui marche pour
+                // les quatre-vingt-onze de la grille, et pour eux seuls. Les
+                // neuf outils venus du tiroir n'y sont pas : on les épinglait,
+                // la mémoire enregistrait, et la bande restait vide. Un
+                // déclencheur qui ne couvre qu'une partie de ses sources est
+                // pire qu'un déclencheur absent : il marche assez pour qu'on
+                // ne le soupçonne pas.
+                if (typeof window.rafraichirLeBandeauDuBas === 'function') {
+                    window.rafraichirLeBandeauDuBas();
+                }
             });
             case_.appendChild(etoile);
 
@@ -59123,5 +59178,78 @@ window.addEventListener('load', () => {
         document.addEventListener('DOMContentLoaded', lever);
     } else {
         lever();
+    }
+})();
+
+// =========================================================================
+// LES NEUF DERNIERS OUTILS ENTRENT AU CATALOGUE
+//
+// « Supprime les tiroirs. »
+//
+// RIDEAU, PROJECTEUR, HORLOGE & CHRONO, CALCULATRICE, CLAVIER À L'ÉCRAN,
+// RACCOURCIS, REJOUER, COLLER, RANGER L'ESPACE. Ce sont des outils qu'on
+// CONVOQUE : on va les chercher quand on en a besoin, ils ne règlent pas le
+// geste en cours comme l'aimant, et ils ne sont pas la vie du fichier comme
+// l'import. Leur place est donc au catalogue, avec les quatre-vingt-onze
+// autres, et nulle part ailleurs.
+//
+// ON NE LES VERSE PAS DANS LA GRILLE DES PLUGINS, ET C'EST MESURÉ.
+//
+// Le chapitre 07 clique TOUS les boutons de « #plugins-grid », un par un,
+// pour vérifier qu'aucun ne lève d'erreur. Y ajouter ces neuf-là changerait
+// ce que ce chapitre mesure, et ferait entrer « Rejouer la séance » ou
+// « Coller » dans une épreuve écrite pour des plugins. On ne déplace donc
+// rien : on leur donne une IDENTITÉ là où ils sont.
+//
+// Trois attributs suffisent — « data-plugin-key », « data-category »,
+// « data-libelle » — parce que tout le reste les lit déjà :
+// « getPluginSourceButton » cherche « .btn[data-plugin-key] » PARTOUT dans
+// la page, l'épinglage normalise la clé, les barres personnalisées clonent
+// par la même voie. Rien de neuf n'est écrit : on raccorde.
+//
+// ET SEULEMENT DRAPEAU LEVÉ. Marqués en permanence, ils apparaîtraient dans
+// les favoris de l'ancienne disposition, qui ne les a jamais demandés.
+// =========================================================================
+(function () {
+    const MARQUE = 'data-outil-du-tiroir';
+    const NEUF = [
+        { id: 'btn-rideau', nom: 'Rideau', court: 'Rideau', rubrique: 'Outils Profs' },
+        { id: 'btn-spot', nom: 'Projecteur', court: 'Projecteur', rubrique: 'Outils Profs' },
+        { id: 'btn-toggle-time', nom: 'Horloge & Chrono', court: 'Chrono', rubrique: 'Outils Profs' },
+        { id: 'btn-toggle-calc', nom: 'Calculatrice', court: 'Calcul', rubrique: 'Maths - Numérique' },
+        { id: 'btn-clavier-ecran', nom: 'Clavier à l’écran', court: 'Clavier', rubrique: 'Outils Profs' },
+        { id: 'btn-help', nom: 'Raccourcis clavier', court: 'Raccourcis', rubrique: 'Outils Profs' },
+        { id: 'btn-lecture', nom: 'Rejouer la séance', court: 'Rejouer', rubrique: 'Outils Profs' },
+        { id: 'btn-coller-tableau', nom: 'Coller', court: 'Coller', rubrique: 'Outils Profs' },
+        { id: 'btn-ranger', nom: 'Ranger l’espace', court: 'Ranger', rubrique: 'Outils Profs' }
+    ];
+
+    function raccorder() {
+        if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return 0;
+        let faits = 0;
+        NEUF.forEach(o => {
+            const b = document.getElementById(o.id);
+            if (!b) return;                       // un outil absent ne s'invente pas
+            if (b.hasAttribute(MARQUE)) { faits++; return; }
+            b.setAttribute(MARQUE, '1');
+            // ON N'ÉCRASE PAS CE QUI EXISTE. « data-tooltip » dit déjà ce que
+            // fait le bouton, souvent mieux que notre nom court ; on ne pose
+            // que ce qui manque.
+            if (!b.dataset.pluginKey) b.dataset.pluginKey = o.nom;
+            if (!b.dataset.category) b.dataset.category = o.rubrique;
+            if (!b.dataset.libelle) b.dataset.libelle = o.court;
+            if (!b.getAttribute('data-tooltip') && !b.title) {
+                b.setAttribute('data-tooltip', o.nom);
+            }
+            faits++;
+        });
+        return faits;
+    }
+    window.raccorderLesOutilsDuTiroir = raccorder;
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', raccorder);
+    } else {
+        raccorder();
     }
 })();
