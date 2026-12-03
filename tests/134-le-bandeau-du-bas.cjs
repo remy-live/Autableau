@@ -142,16 +142,21 @@ module.exports = async function (browser) {
     r.verifie('et la bande, elle, n\'est pas le tableau',
         tableau.surLaBande !== 'board', tableau.surLaBande);
 
-    // CINQUANTE-SIX PIXELS. « --btn-size » vaut 36 px : c'est une cible de
+    // QUARANTE-HUIT PIXELS. « --btn-size » vaut 36 px : c'est une cible de
     // souris. Ici on vise au doigt, debout, parfois un stylo dans l'autre
     // main — et un élève de sixième vise moins bien qu'un adulte assis.
+    //
+    // J'étais parti de cinquante-six. « Je le trouve haut » : quarante-huit
+    // reste au-dessus du minimum admis pour le doigt et rend huit pixels de
+    // tableau par bouton. En dessous on ne gagnerait plus de la place, on
+    // perdrait des appuis — et c'est ce plancher-là que ce contrôle garde.
     const cibles = await page.evaluate(() => {
         const b = document.getElementById('bande-bas');
         if (!b) return { petites: [-1], combien: 0 };
         const tous = [...b.querySelectorAll('.bb-btn')];
         return {
             combien: tous.length,
-            petites: tous.map(x => Math.round(x.getBoundingClientRect().height)).filter(h => h < 56)
+            petites: tous.map(x => Math.round(x.getBoundingClientRect().height)).filter(h => h < 48)
         };
     });
     r.verifie('la bande porte des boutons', cibles.combien >= 6, String(cibles.combien));
@@ -311,14 +316,27 @@ module.exports = async function (browser) {
             plage.selectNodeContents(n);
             return plage.getClientRects().length;
         };
+        // ET ELLES RESSORTENT. « Il faut qu'elle ressorte aussi. » Trois mots
+        // gris alignés au bas d'un tableau ne se distinguent pas d'une
+        // légende : on ne sait pas qu'on peut appuyer dessus. Une porte doit
+        // se voir comme une porte — un contour et un fond, pas du texte nu.
+        const ressort = (el) => {
+            const st = getComputedStyle(el);
+            const contour = Math.round(parseFloat(st.borderTopWidth) || 0) >= 1
+                && !/rgba\(0, 0, 0, 0\)|transparent/.test(st.borderTopColor);
+            const fond = !/rgba\(0, 0, 0, 0\)|transparent/.test(st.backgroundColor);
+            return contour || fond;
+        };
         return {
             noms: p.map(x => x.textContent.trim()),
-            coupees: p.filter(x => lignes(x) > 1).length
+            coupees: p.filter(x => lignes(x) > 1).length,
+            effacees: p.filter(x => !ressort(x)).length
         };
     });
     r.egal('la bande porte trois destinations, nommées en toutes lettres',
         portes.noms, ['Tous les outils', 'Séance', 'Réglages']);
     r.egal('et aucun de ces noms ne se coupe sur deux lignes', portes.coupees, 0);
+    r.egal('et toutes les trois se voient comme des portes', portes.effacees, 0);
 
     const ouvertures = await page.evaluate(async () => {
         const visible = (id) => {

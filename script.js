@@ -58618,3 +58618,171 @@ window.addEventListener('load', () => {
         lever();
     }
 })();
+
+// =========================================================================
+// LE BANDEAU DU HAUT — ON LIT
+//
+// « Fais des bandeaux hauts et bas discrets. »
+//
+// IL NE FABRIQUE RIEN : IL RASSEMBLE. Le haut de l'écran portait déjà le
+// titre du tableau, l'état de l'enregistrement et le coin de l'écran, tous
+// les trois flottant à des endroits différents. Ce bandeau ne crée pas une
+// quatrième vérité : il lit « #project-name-input » et « #etat-mot », et il
+// laisse « #barre-ecran » travailler à sa place, au bout de la bande.
+//
+// IL SE POSE PAR-DESSUS LE TABLEAU, ET C'EST MESURÉ, PAS NÉGLIGÉ.
+//
+// Le bandeau du bas rend sa place au tableau : on réduit la hauteur du
+// canvas, l'origine ne bouge pas. En haut, rendre la place demanderait
+// d'ABAISSER l'origine — et une vingtaine de conversions écran→tableau
+// lisent « e.clientY » brut, « getRawLogicalPos » en tête. Les déplacer
+// toutes pour trente-huit pixels serait payer très cher un gain que
+// personne ne réclame : le reproche d'origine, « on ne peut pas écrire en
+// bas de l'écran », portait sur le BAS, et un coin flottant occupe déjà le
+// haut depuis toujours sans que personne s'en plaigne.
+//
+// Il est donc translucide et mince. L'épaisseur est elle-même le signal :
+// mince veut dire « on ne me touche pas ». Rien ici n'agit sur le tableau.
+// =========================================================================
+(function () {
+    const ID = 'bande-haut';
+
+    function construire() {
+        const bande = document.createElement('div');
+        bande.id = ID;
+        bande.innerHTML =
+            '<div class="bh-gauche">'
+            + '<b class="bh-seance"></b><span class="bh-classe"></span>'
+            + '</div>'
+            + '<div class="bh-droite">'
+            + '<span class="bh-etat"></span>'
+            + '<span class="bh-chrono"></span>'
+            + '<span class="bh-heure"></span>'
+            + '</div>';
+        document.body.appendChild(bande);
+        return bande;
+    }
+
+    // DEUX HEURES AFFICHÉES NE SERAIENT PAS DEUX FOIS PLUS SÛRES.
+    // L'horloge à aiguilles reste : une sixième y apprend à lire l'heure, et
+    // ce n'est pas une redite mais un autre office. Le bandeau donne le
+    // chiffre qu'on vérifie d'un coup d'œil du fond de la salle ; le cadran
+    // enseigne. En revanche le titre et l'état, eux, ne sont montrés qu'ICI
+    // une fois le drapeau levé : la feuille de style cache les originaux.
+    function rafraichir() {
+        const bande = document.getElementById(ID);
+        if (!bande) return;
+
+        const champ = document.getElementById('project-name-input');
+        const nom = champ ? (champ.value || '').trim() : '';
+        bande.querySelector('.bh-seance').textContent = nom || 'Tableau sans nom';
+
+        // La classe vient de la séance ouverte, quand il y en a une.
+        let classe = '';
+        try {
+            const t = (typeof seanceCourante === 'function') ? seanceCourante() : null;
+            if (t && t.classeId && typeof classes !== 'undefined' && Array.isArray(classes)) {
+                const c = classes.find(x => x.id === t.classeId);
+                if (c) classe = c.nom || c.name || '';
+            }
+        } catch (e) { /* pas de classe : la bande n'en parle pas */ }
+        bande.querySelector('.bh-classe').textContent = classe;
+
+        const mot = document.getElementById('etat-mot');
+        bande.querySelector('.bh-etat').textContent = mot ? (mot.textContent || '').trim() : '';
+
+        // LE CHRONO NE PARAÎT QUE QUAND IL TOURNE. Un « 00:00:00 » permanent
+        // serait du bruit dans une bande dont tout l'office est de se faire
+        // oublier jusqu'à ce qu'on la regarde.
+        const t = document.getElementById('tw-time');
+        const texte = t ? (t.textContent || '').trim() : '';
+        const tourne = texte && !/^0?0:00:00$/.test(texte);
+        bande.querySelector('.bh-chrono').textContent = tourne ? texte : '';
+
+        majLHeure();
+        poserLaFin();
+        poserLeDebutDesClasses();
+    }
+    window.rafraichirLeBandeauDuHaut = rafraichir;
+
+    function majLHeure() {
+        const bande = document.getElementById(ID);
+        if (!bande) return;
+        const d = new Date();
+        bande.querySelector('.bh-heure').textContent =
+            String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    // LE CONTENU S'ARRÊTE OÙ LE COIN COMMENCE, ET C'EST MESURÉ.
+    // « #barre-ecran » occupe le bout de la bande avec le rang des pages et
+    // les deux bascules de mode. Sa largeur change — la vignette de retour
+    // paraît et disparaît, les pages aussi. Un retrait écrit en dur aurait
+    // été juste un jour et faux le lendemain.
+    // LA CLASSE SE POSE APRÈS LE NOM DE LA SÉANCE, ET CE NOM CHANGE.
+    // « Théorème de Pythagore » et « Fractions » n'ont pas la même largeur :
+    // un retrait écrit en dur aurait collé l'un et laissé un trou à l'autre.
+    function poserLeDebutDesClasses() {
+        const bande = document.getElementById(ID);
+        if (!bande) return;
+        const gauche = bande.querySelector('.bh-gauche');
+        if (!gauche) return;
+        const r = gauche.getBoundingClientRect();
+        // SUR LE CORPS, PAS SUR LA BANDE. « #classe-boite » n'est pas DANS
+        // la bande : c'est une sœur, posée par la feuille de style. Une
+        // variable CSS n'hérite que vers le bas, donc posée sur la bande
+        // elle ne l'atteignait jamais — la boîte retombait sur ses douze
+        // pixels de secours et se posait SUR le nom de la séance. La capture
+        // l'a montré avant que je ne le comprenne.
+        document.body.style.setProperty('--bh-classes', (Math.round(r.right) + 14) + 'px');
+    }
+
+    function poserLaFin() {
+        const bande = document.getElementById(ID);
+        if (!bande) return;
+        const coin = document.getElementById('barre-ecran');
+        let fin = 14;
+        if (coin) {
+            const r = coin.getBoundingClientRect();
+            if (r.width > 0) fin = Math.round(window.innerWidth - r.left) + 14;
+        }
+        bande.style.setProperty('--bh-fin', fin + 'px');
+    }
+
+    function lever() {
+        if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
+        if (!document.getElementById(ID)) construire();
+        rafraichir();
+
+        // ON REGARDE LES SOURCES BOUGER, ON NE LES INTERROGE PAS EN BOUCLE.
+        const champ = document.getElementById('project-name-input');
+        if (champ) champ.addEventListener('input', rafraichir);
+
+        ['etat-mot', 'tw-time'].forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            new MutationObserver(rafraichir).observe(el, { childList: true, characterData: true, subtree: true });
+        });
+
+        const coin = document.getElementById('barre-ecran');
+        if (coin) {
+            new MutationObserver(poserLaFin).observe(coin, {
+                childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class']
+            });
+        }
+
+        // L'heure change une fois par minute : on la relit toutes les vingt
+        // secondes, pas dix fois par seconde.
+        setInterval(majLHeure, 20000);
+        window.addEventListener('resize', poserLaFin);
+        window.addEventListener('resize', poserLeDebutDesClasses);
+        // Le nom du tableau change aussi quand on OUVRE une séance, sans que
+        // personne ne tape dans le champ.
+        setInterval(rafraichir, 4000);
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', lever);
+    } else {
+        lever();
+    }
+})();

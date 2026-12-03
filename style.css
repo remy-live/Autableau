@@ -15930,16 +15930,30 @@ body.disposition-nouvelle #bande-bas {
     left: 0;
     right: 0;
     bottom: 0;
-    height: var(--bb-haut, 72px);
+    height: var(--bb-haut, 52px);
     box-sizing: border-box;
-    padding: 0 16px;
+    padding: 0 14px;
     /* Sous les fenêtres (FEN_Z_HAUT vaut 100045) : une fenêtre qu'on tire
        vers le bas doit passer devant la bande, pas se faire couper par
        elle. Au-dessus du canvas, qui n'a pas de z-index. */
     z-index: 100030;
+    /* UNE BARRE, MAIS BASSE — ET IL A FALLU TROIS ESSAIS POUR L'ENTENDRE.
+       « Je le trouve haut. » J'ai baissé la hauteur.
+       « Fais vraiment un bandeau discret. » J'ai tout effacé : plus de
+       trait, plus de fond, plus d'ombre.
+       « Non, j'aime bien aussi le fait de VOIR une barre, c'était la
+       HAUTEUR qui me gênait, il faut qu'elle ressorte aussi. »
+
+       J'avais confondu deux choses que rien n'oblige à aller ensemble :
+       être BASSE et être EFFACÉE. Une barre qu'on ne voit plus ne dit plus
+       où finit le tableau ni où commencent les commandes, et la main doit
+       la chercher. Ce qui gênait n'a jamais été sa présence, c'était ses
+       soixante-douze pixels.
+       Elle est donc une vraie barre — un fond franc, un filet net — et elle
+       fait cinquante-deux pixels. Discret ne veut pas dire invisible : ça
+       veut dire mince. */
     background: var(--surface-pleine);
     border-top: 1px solid var(--border);
-    box-shadow: 0 -2px 10px rgba(0, 0, 0, .05);
 }
 
 body.disposition-nouvelle .bb-groupe {
@@ -15951,8 +15965,8 @@ body.disposition-nouvelle .bb-groupe {
        TRENTE PIXELS NE SUFFISAIENT PAS — la capture l'a dit : à côté de
        boutons de cinquante-six pixels portant de petits dessins, l'intervalle
        disparaissait et les trois zones n'en faisaient plus qu'une. */
-    gap: 48px;
-    margin-left: var(--bb-depart, 16px);
+    gap: 40px;
+    margin-left: var(--bb-depart, 14px);
     /* ET PAS DE LARGEUR MAXIMALE DU TOUT — DEUX ESSAIS POUR LE COMPRENDRE.
        J'avais écrit « 820 px, une envergure de bras » : faux, et faux d'une
        façon qui se retourne contre le but. Sur un tableau de deux mètres
@@ -15977,16 +15991,21 @@ body.disposition-nouvelle .bb-zone {
     flex: none;
 }
 
-/* CINQUANTE-SIX PIXELS, PAS TRENTE-SIX. « --btn-size » vaut 36 px : c'est
+/* QUARANTE-HUIT PIXELS, PAS TRENTE-SIX. « --btn-size » vaut 36 px : c'est
    une cible de souris. Ici on vise au doigt, debout, parfois avec un stylo
-   dans l'autre main. */
+   dans l'autre main, et un élève de sixième vise moins bien qu'un adulte
+   assis. J'étais parti de cinquante-six ; quarante-huit reste au-dessus du
+   minimum admis pour le doigt et rend huit pixels de tableau par bouton —
+   c'est la part de la hauteur qu'on pouvait rendre sans rien coûter au
+   geste. En dessous, on ne gagnerait plus de la place, on perdrait des
+   appuis. */
 body.disposition-nouvelle .bb-btn {
-    min-width: 56px;
-    height: 56px;
+    min-width: 48px;
+    height: 48px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 20px;
+    font-size: 18px;
     font-family: inherit;
     color: var(--ink);
     background: transparent;
@@ -15998,6 +16017,7 @@ body.disposition-nouvelle .bb-btn {
 
 body.disposition-nouvelle .bb-btn:hover:not(:disabled) {
     background: var(--accent-soft);
+    color: var(--accent);
 }
 
 body.disposition-nouvelle .bb-btn:disabled {
@@ -16008,24 +16028,33 @@ body.disposition-nouvelle .bb-btn:disabled {
 /* LES DEUX PORTES SONT ÉCRITES EN MOTS. Deux destinations côte à côte, ça
    s'apprend une fois ; deux icônes muettes, ça se devine à chaque fois. */
 body.disposition-nouvelle .bb-porte {
-    padding: 0 20px;
+    padding: 0 16px;
     /* LE NOM D'UNE PORTE NE SE COUPE JAMAIS. « Tous les / outils » sur deux
        lignes, ce n'est plus un nom, c'est un accident de mise en page. */
     white-space: nowrap;
-    font-size: 16px;
+    font-size: 14px;
     font-weight: 600;
+    /* ET ELLES RESSORTENT. Trois mots gris alignés au bas d'un tableau ne
+       se distinguent pas d'une légende : on ne sait pas qu'on peut appuyer
+       dessus. Une porte doit se voir comme une porte. */
+    color: var(--ink);
     border-color: var(--border);
     background: var(--surface);
 }
 
+body.disposition-nouvelle .bb-porte:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
 body.disposition-nouvelle .bb-outil {
-    width: 56px;
-    height: 56px;
+    width: 48px;
+    height: 48px;
     border-radius: var(--arrondi);
 }
 
 body.disposition-nouvelle .bb-epingles {
-    min-height: 56px;
+    min-height: 48px;
 }
 
 /* ET LE VIDE SE DIT. Une zone muette laisse croire que la bande est
@@ -16038,7 +16067,7 @@ body.disposition-nouvelle .bb-vide {
 }
 
 body.disposition-nouvelle #board {
-    height: calc(100vh - var(--bb-haut, 72px));
+    height: calc(100vh - var(--bb-haut, 52px));
 }
 
 /* LE VIEUX TIROIR DU BAS MONTE D'UNE BANDE, IL NE DISPARAÎT PAS.
@@ -16047,11 +16076,178 @@ body.disposition-nouvelle #board {
    ailleurs quand le bandeau saura les porter — d'ici là il travaille, un
    étage plus haut, et rien ne se chevauche. */
 body.disposition-nouvelle #bottom-drawer {
-    bottom: var(--bb-haut, 72px);
+    bottom: var(--bb-haut, 52px);
 }
 
 /* Et la poignée qui l'ouvre monte avec lui : une poignée qui reste sous la
    bande est une poignée qu'on ne peut plus prendre. */
 body.disposition-nouvelle #bottom-drawer-handle {
-    bottom: var(--bb-haut, 72px);
+    bottom: var(--bb-haut, 52px);
+}
+
+/* =========================================================================
+   LE BANDEAU DU HAUT — ON LIT
+   « Fais des bandeaux hauts et bas discrets. »
+
+   MINCE, ET L'ÉPAISSEUR EST LE SIGNAL. Trente-huit pixels contre
+   cinquante-six en bas : ce qui se touche est épais, ce qui se lit est
+   mince. On n'a pas besoin d'apprendre la règle, on la voit.
+
+   IL SE POSE PAR-DESSUS LE TABLEAU — contrairement à celui du bas, qui lui
+   rend sa place. Ce n'est pas un oubli : rendre la place en haut voudrait
+   dire abaisser l'ORIGINE du canvas, et une vingtaine de conversions
+   écran→tableau lisent « e.clientY » brut. Le reproche d'origine portait
+   sur le bas, et un coin flottant occupe le haut depuis toujours.
+   ========================================================================= */
+#bande-haut {
+    display: none;
+}
+
+body.disposition-nouvelle #bande-haut {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 38px;
+    box-sizing: border-box;
+    padding-left: 14px;
+    /* Le coin de l'écran occupe le bout de la bande : on s'arrête avant lui,
+       et « poserLaFin » mesure sa largeur, qui change avec son contenu. */
+    padding-right: var(--bh-fin, 14px);
+    /* Sous « #barre-ecran » (z-index 1000), qui doit rester saisissable
+       par-dessus, et au-dessus du canvas, qui n'en a pas. */
+    z-index: 999;
+    /* UNE BARRE AUSSI, ET PLUS MINCE QUE CELLE DU BAS. L'épaisseur reste
+       le signal — ce qui se touche est épais, ce qui se lit est mince — et
+       trente-huit contre cinquante-deux le dit sans qu'on ait rien à
+       apprendre. Mais elle se voit : un fond franc, un filet net, comme en
+       bas. Elle se pose SUR le tableau, donc le fond n'est pas seulement
+       un décor, il garde le nom de la séance lisible quand on écrit
+       dessous. */
+    background: var(--surface-pleine);
+    border-bottom: 1px solid var(--border);
+    /* RIEN ICI NE SE TOUCHE. La bande laisse passer le pointeur jusqu'au
+       tableau : c'est la garantie « on lit » écrite en une ligne, et non
+       promise en commentaire. Le coin de l'écran, lui, a son propre
+       z-index et reste cliquable. */
+    pointer-events: none;
+    user-select: none;
+}
+
+body.disposition-nouvelle .bh-gauche,
+body.disposition-nouvelle .bh-droite {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+}
+
+body.disposition-nouvelle .bh-droite {
+    margin-left: auto;
+    /* Les chiffres ne doivent pas danser quand l'heure ou le chrono change
+       de forme : une bande qui frémit attire l'œil qu'elle devrait laisser
+       au tableau. */
+    font-variant-numeric: tabular-nums;
+}
+
+/* LU DU FOND DE LA SALLE. Trente personnes à huit mètres lisent cette
+   ligne : le nom de la séance et l'heure ne peuvent pas être à treize
+   pixels comme dans un panneau de réglages. */
+body.disposition-nouvelle .bh-seance {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+body.disposition-nouvelle .bh-classe {
+    font-size: 12.5px;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+body.disposition-nouvelle .bh-etat {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+body.disposition-nouvelle .bh-chrono {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--red);
+    white-space: nowrap;
+}
+
+body.disposition-nouvelle .bh-heure {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+}
+
+/* ET LES ORIGINAUX SE TAISENT, SINON ILS SERAIENT DITS DEUX FOIS.
+   Le titre et l'état d'enregistrement vivent maintenant dans la bande. Les
+   laisser flotter en plus serait la « seconde source de vérité » que ce
+   dépôt refuse partout ailleurs — et deux titres finissent toujours par ne
+   plus dire la même chose.
+   L'HORLOGE À AIGUILLES RESTE, ELLE. Ce n'est pas une redite : le bandeau
+   donne le chiffre qu'on vérifie d'un coup d'œil, le cadran APPREND à lire
+   l'heure à une classe de sixième. Deux offices, pas deux vérités. Elle
+   descend seulement sous la bande. */
+body.disposition-nouvelle #project-name-input,
+body.disposition-nouvelle #etat-enregistrement {
+    display: none;
+}
+
+body.disposition-nouvelle #project-name-wrapper {
+    top: 46px;
+}
+
+/* Le coin de l'écran se pose DANS la bande : sans ce calage il flotterait
+   deux pixels plus haut qu'elle, et le bord se lirait en escalier. */
+body.disposition-nouvelle #barre-ecran {
+    height: 38px;
+    align-items: center;
+}
+
+/* LA CLASSE ET L'EMPLOI DU TEMPS ENTRENT DANS LA BANDE, ILS N'Y SONT PAS
+   COUVERTS.
+
+   « Je pense qu'il faut penser aussi aux classes, à l'emploi du temps. »
+
+   Un contrôle l'a dit avant moi : la bande se posait sur « #classe-boite »,
+   et « elementFromPoint » rendait « classe-edt » là où j'attendais le
+   tableau. L'application avait déjà tranché la question — « dans le coin,
+   avant tout le reste : c'est la première chose à savoir en arrivant devant
+   une classe », et l'emploi du temps « à côté de la classe, sinon on se
+   perd encore ». Les deux étaient au bon endroit depuis le début ; c'est ma
+   bande qui arrivait par-dessus.
+
+   Ils se rangent donc DANS la bande, à la suite du nom de la séance, et la
+   ligne du haut dit enfin la chose entière : QUOI · QUI · QUAND. Rien n'est
+   déplacé dans le document, seulement reposé — leurs gestionnaires, leur
+   menu et leur agenda continuent de travailler comme avant. */
+body.disposition-nouvelle #classe-boite {
+    top: 0;
+    /* Après le nom de la séance : « poserLeDebutDesClasses » mesure ce nom,
+       qui change à chaque tableau ouvert. */
+    left: var(--bh-classes, 12px);
+    height: 38px;
+    z-index: 1000;
+}
+
+/* ET ILS SE TOUCHENT, EUX. La bande laisse passer le doigt — c'est la règle
+   « en haut on lit » — mais ses quelques commandes font exception, comme le
+   coin de l'écran au bout. Elles la méritent au même titre : on change de
+   classe ou l'on consulte son emploi du temps une ou deux fois par heure,
+   pas trente. C'est le critère, et il est le même pour tout le monde. */
+body.disposition-nouvelle #classe-boite,
+body.disposition-nouvelle #classe-boite * {
+    pointer-events: auto;
 }
