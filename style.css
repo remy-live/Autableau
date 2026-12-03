@@ -16251,3 +16251,117 @@ body.disposition-nouvelle #classe-boite,
 body.disposition-nouvelle #classe-boite * {
     pointer-events: auto;
 }
+
+/* =========================================================================
+   LE PANNEAU « SÉANCE »
+   « Supprime les tiroirs. » — supprimer veut dire déménager, pas perdre.
+   ========================================================================= */
+#panneau-seance {
+    display: none;
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--bb-haut, 52px) + 14px);
+    transform: translateX(-50%);
+    /* ASSEZ LARGE POUR QUE LES QUATRE CLOISONS TIENNENT SUR UNE RANGÉE.
+       À huit cent vingt pixels, seules trois entraient et « La classe »
+       retombait sous « La séance » : on ne lisait plus quatre domaines mais
+       une liste repliée, c'est-à-dire exactement ce que la cloison devait
+       éviter. */
+    width: min(1000px, calc(100vw - 32px));
+    max-height: calc(100vh - var(--bb-haut, 52px) - 90px);
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--surface-pleine);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-hover);
+    z-index: 100040;
+}
+
+#panneau-seance .ps-corps {
+    overflow: auto;
+    padding: 16px 4px 10px;
+    display: grid;
+    /* QUATRE CLOISONS QUAND LA PLACE LE PERMET, UNE QUAND ELLE MANQUE.
+       « Oulà, tout mettre dans une fenêtre unique, tu vas perdre des gens ! »
+       Ce qui perd les gens, ce n'est pas le nombre de commandes : c'est
+       qu'elles ne soient rangées nulle part. On ne cherche jamais « une
+       commande » — on cherche « quelque chose qui a rapport à la classe »,
+       ou « quelque chose qui sort du tableau ». La cloison répond à cette
+       question avant qu'on l'ait posée. */
+    grid-template-columns: repeat(auto-fit, minmax(206px, 1fr));
+    gap: 0;
+    align-content: start;
+}
+
+/* ET LA CLOISON EST UN VRAI TRAIT. Entre les colonnes, le vide seul
+   laisserait croire à une liste repliée en plusieurs morceaux ; le filet dit
+   que ce sont quatre domaines, et que l'on peut en ignorer trois. */
+#panneau-seance .ps-bloc {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0 14px;
+    border-left: 1px solid var(--border);
+}
+
+#panneau-seance .ps-bloc:first-child {
+    border-left: none;
+}
+
+/* Le trait qui met le danger à part : il ne se range pas à la suite des
+   autres comme s'il était du même ordre. */
+#panneau-seance .ps-trait {
+    height: 1px;
+    background: var(--border);
+    margin: 10px 10px 8px;
+}
+
+/* LA LIGNE QUI RASSURE, sous les quatre colonnes. Ce qui inquiète en
+   changeant de meuble, c'est de croire qu'on a perdu quelque chose. */
+#panneau-seance .ps-pied {
+    grid-column: 1 / -1;
+    margin: 12px 14px 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+}
+
+#panneau-seance .ps-bloc h3 {
+    margin: 0 0 6px;
+    font-size: 11.5px;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+}
+
+#panneau-seance .ps-entree {
+    display: block;
+    width: 100%;
+    text-align: left;
+    font: inherit;
+    font-size: 13.5px;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+}
+
+#panneau-seance .ps-entree:hover {
+    background: var(--accent-soft);
+}
+
+/* LE PLUS DANGEREUX SE VOIT COMME TEL, et il est au bout. « Tout effacer »
+   était à un doigt du tableau dans le tiroir du bas : derrière une porte et
+   en fin de panneau, il garde la distance qu'il mérite. */
+#panneau-seance .ps-rouge {
+    color: var(--red);
+}
+
+#panneau-seance .ps-rouge:hover {
+    background: color-mix(in srgb, var(--red) 14%, transparent);
+}

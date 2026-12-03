@@ -58493,14 +58493,15 @@ window.addEventListener('load', () => {
         seance.id = 'bb-porte-seance';
         seance.textContent = 'Séance';
         seance.setAttribute('data-tooltip', 'La séance en cours, et mes tableaux');
-        // ELLE OUVRE CE QUI EXISTE DÉJÀ. Le tiroir de droite tient la liste
-        // des tableaux depuis toujours ; cette porte est le chemin bas vers
-        // lui, pas un second panneau qui dirait la même chose. Le tiroir
-        // disparaîtra quand le bandeau du haut portera la séance — d'ici là,
-        // le meuble d'origine travaille, et rien n'est en double.
+        // ELLE OUVRE LE PANNEAU QUI A VIDÉ LE TIROIR DU BAS. Vingt de ses
+        // trente-neuf boutons — ouvrir, importer, exporter, enregistrer,
+        // réutiliser, jeter — y sont relogés, avec les classes et l'emploi
+        // du temps. Et le panneau n'implémente rien : il CLIQUE les boutons
+        // d'origine, par leur identifiant. C'est ce qui permet de déménager
+        // sans rien casser, et c'est ce qui empêche le second chemin de se
+        // mettre un jour à faire autre chose que le premier.
         seance.addEventListener('click', () => {
-            if (typeof switchDrawerTab === 'function') switchDrawerTab('tableaux');
-            if (typeof toggleRightDrawer === 'function') toggleRightDrawer();
+            if (typeof window.ouvrirLaSeance === 'function') window.ouvrirLaSeance();
         });
         z.appendChild(seance);
 
@@ -58785,4 +58786,213 @@ window.addEventListener('load', () => {
     } else {
         lever();
     }
+})();
+
+// =========================================================================
+// LE PANNEAU « SÉANCE » — QUI, QUAND, QUOI
+//
+// « Supprime les tiroirs. »
+//
+// SUPPRIMER VEUT DIRE DÉMÉNAGER, PAS PERDRE. Le tiroir du bas porte
+// trente-neuf boutons ; vingt d'entre eux sont la vie du fichier — ouvrir,
+// importer, exporter, enregistrer, réutiliser, jeter. Les faire disparaître
+// avec le meuble retirerait vingt fonctions au nom d'une mise en page.
+//
+// IL N'IMPLÉMENTE RIEN : IL APPELLE. Chaque entrée de ce panneau clique le
+// bouton d'origine, par son identifiant. « btn-import-pdf » sait déjà ouvrir
+// un sélecteur de fichiers, comprendre un PDF, poser ses pages ; réécrire
+// cela ici donnerait deux chemins pour le même geste, et le second finirait
+// par ne plus faire la même chose que le premier. C'est la leçon des
+// favoris, payée deux fois cette semaine.
+//
+// Et c'est ce qui permet de déménager SANS RIEN CASSER : tant que les
+// originaux sont dans le document, le tiroir et le panneau commandent les
+// mêmes boutons. Le tiroir ne se cachera qu'une fois ses trente-neuf
+// fonctions toutes relogées.
+//
+// POURQUOI LES CLASSES ET L'EMPLOI DU TEMPS SONT ICI.
+//
+// « Je pense qu'il faut penser aussi aux classes, à l'emploi du temps. »
+//
+// Une liste de classe ne se consulte jamais pour elle-même : on l'ouvre
+// pour faire l'appel, tirer un élève, placer la salle — toujours en rapport
+// avec une heure de cours. Et l'emploi du temps est ce qui répond à « qui
+// j'ai en face de moi ». Ce sont donc le contexte de la séance, pas des
+// objets séparés : cette porte répond à QUI, QUAND, QUOI.
+//
+// Les outils qui s'en servent — plan de classe, tirage d'élèves — restent
+// au catalogue. Les DONNÉES derrière la porte, les OUTILS au catalogue :
+// c'est la même frontière que partout ailleurs.
+// =========================================================================
+(function () {
+    const ID = 'panneau-seance';
+
+    // Chaque entrée nomme le bouton d'origine. « quoi » est un identifiant,
+    // ou une fonction qui retrouve le bouton quand il n'en a pas — deux des
+    // trente-neuf n'en portent pas, et leur action vit dans un « onclick ».
+    // QUATRE CLOISONS NOMMÉES, PAS UNE LISTE DE VINGT.
+    //
+    //   « Oulà, tout mettre dans une fenêtre unique, tu vas perdre des gens ! »
+    //   « Ça c'est bien, mets peut-être cloisonner dès le tiroir. »
+    //
+    // L'inquiétude est juste, et la réponse n'est pas de faire moins mais de
+    // RANGER. Vingt entrées en file sont illisibles ; vingt entrées dans
+    // quatre colonnes qui portent un nom se lisent d'un coup d'œil, parce
+    // qu'on ne cherche jamais « une commande » — on cherche « quelque chose
+    // qui a rapport à la classe », ou « quelque chose qui sort du tableau ».
+    // La cloison répond à cette question avant qu'on l'ait posée.
+    //
+    // ET CE PANNEAU EN MONTRE MOINS QUE CE QU'IL REMPLACE, PAS PLUS. Le
+    // tiroir du bas alignait ces mêmes vingt commandes en icônes muettes,
+    // sans un mot, et il fallait survoler chacune pour savoir ce qu'elle
+    // faisait. Ici elles ont toutes un nom et une colonne. On ne perd pas
+    // des gens en nommant les choses.
+    const GROUPES = [
+        {
+            titre: 'La séance', entrees: [
+                { id: 'btn-tableaux', nom: 'Mes tableaux' },
+                { id: 'btn-export-current-board', nom: 'Enregistrer ce tableau (.prof)' },
+                { id: 'btn-preparation', nom: 'Garder comme préparation' },
+                { id: 'btn-refaire', nom: 'Refaire avec une autre classe' },
+                { id: 'btn-dossier-securite', nom: 'Sauvegarde automatique…' }
+            ]
+        },
+        {
+            titre: 'Importer', entrees: [
+                { id: 'btn-import-pdf', nom: 'PDF, image, son, vidéo…' },
+                { id: 'btn-import-doc', nom: 'Un document Word ou texte' },
+                { id: 'btn-drive', nom: 'Depuis l\u2019ordinateur ou le nuage' },
+                { id: 'btn-load', nom: 'Un tableau .prof' },
+                { trouve: () => document.querySelector('#bottom-drawer [onclick*="workspace-loader-global"]'),
+                  nom: 'Tous les tableaux (.autableau)' },
+                { id: 'btn-retrouver-images', nom: 'Retrouver les images manquantes' },
+                { id: 'btn-reglages-media', nom: 'Qualité, mode PDF et marge…' }
+            ]
+        },
+        {
+            titre: 'Exporter', entrees: [
+                { id: 'btn-export-page', nom: 'En image ou en PDF…' },
+                { id: 'btn-capture', nom: 'Une partie seulement' },
+                { id: 'btn-imprimer', nom: 'Imprimer : feuille blanche, encre lisible' },
+                { id: 'btn-record-canvas', nom: 'Filmer l\u2019écran' },
+                { trouve: () => document.querySelector('#bottom-drawer [onclick*="promptExportWorkspace"]'),
+                  nom: 'Tous les tableaux (.autableau)' }
+            ]
+        },
+        {
+            // LA CLASSE EST UNE CLOISON À ELLE, ET ELLE LE MÉRITE.
+            //
+            // « Je pense qu'il faut penser aussi aux classes, à l'emploi du
+            // temps. » Une liste de classe ne se consulte jamais pour
+            // elle-même : on l'ouvre pour faire l'appel, tirer un élève,
+            // placer la salle — toujours en rapport avec une heure de cours.
+            // Et l'emploi du temps répond à « qui j'ai en face de moi ».
+            // C'est le contexte de la séance, donc cette porte répond à QUI,
+            // QUAND, QUOI.
+            //
+            // LE PLUS DANGEREUX EST LE PLUS LOIN. « Tout effacer » était à un
+            // doigt du tableau, dans le tiroir du bas. Au bout de la dernière
+            // colonne, derrière un trait et écrit d'une autre encre, il garde
+            // la distance qu'il mérite : on n'efface pas un tableau devant
+            // trente élèves en effleurant le bas de l'écran.
+            titre: 'La classe', entrees: [
+                { id: 'btn-classes-menu', nom: 'Mes classes' },
+                { id: 'classe-edt', nom: 'Mon emploi du temps' },
+                { id: 'btn-trash-now', nom: 'Tout effacer', danger: true, aPart: true }
+            ]
+        }
+    ];
+
+    function boutonDe(e) {
+        if (e.trouve) { try { return e.trouve(); } catch (x) { return null; } }
+        return document.getElementById(e.id);
+    }
+
+    function construire() {
+        const boite = document.createElement('div');
+        boite.id = ID;
+        boite.className = 'fenetre';
+        // LE MÊME MOT SUR LA PORTE ET SUR LA FENÊTRE. Sans cet attribut, le
+        // système a pris le titre du premier groupe : on appuyait sur
+        // « Séance » et il s'ouvrait « Cette séance ». Un écart d'un mot
+        // suffit à faire douter qu'on a ouvert la bonne chose.
+        boite.setAttribute('data-fenetre-titre', 'Séance');
+
+        const corps = document.createElement('div');
+        corps.className = 'ps-corps';
+        boite.appendChild(corps);
+        document.body.appendChild(boite);
+
+        if (typeof equiperFenetre === 'function') {
+            equiperFenetre(boite, ID, { toujours: true, titre: 'Séance' });
+        }
+        return boite;
+    }
+
+    function remplir(boite) {
+        const corps = boite.querySelector('.ps-corps');
+        corps.innerHTML = '';
+        GROUPES.forEach(g => {
+            const bloc = document.createElement('div');
+            bloc.className = 'ps-bloc' + (g.danger ? ' ps-danger' : '');
+            const h = document.createElement('h3');
+            h.textContent = g.titre;
+            bloc.appendChild(h);
+
+            g.entrees.forEach(e => {
+                const src = boutonDe(e);
+                // UNE ENTRÉE SANS BOUTON NE PARAÎT PAS. Un nom qui ne fait
+                // rien est pire qu'un nom absent : on appuie, et l'on croit
+                // l'application cassée.
+                if (!src) return;
+                // UNE ENTRÉE « À PART » PREND UN TRAIT AVANT ELLE : le
+                // danger ne se range pas à la suite des autres comme s'il
+                // était du même ordre.
+                if (e.aPart) {
+                    const trait = document.createElement('div');
+                    trait.className = 'ps-trait';
+                    bloc.appendChild(trait);
+                }
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'ps-entree' + (e.danger ? ' ps-rouge' : '');
+                b.dataset.pour = e.id || 'sans-id';
+                b.textContent = e.nom;
+                b.addEventListener('click', () => {
+                    fermer();
+                    src.click();
+                });
+                bloc.appendChild(b);
+            });
+
+            if (bloc.querySelectorAll('.ps-entree').length) corps.appendChild(bloc);
+        });
+
+        // ET LA LIGNE QUI RASSURE. « Tu vas perdre des gens. » Ce qui perd
+        // les gens, ce n'est pas le nombre de commandes — c'est de croire
+        // qu'on en a enlevé. Cette phrase dit ce qui s'est passé : les mêmes,
+        // nommées et rangées.
+        const pied = document.createElement('p');
+        pied.className = 'ps-pied';
+        pied.textContent = 'Les mêmes commandes que dans le tiroir du bas, '
+            + 'nommées et rangées. Aucune n\u2019a été retirée.';
+        corps.appendChild(pied);
+    }
+
+    function ouvrir() {
+        let boite = document.getElementById(ID);
+        if (!boite) boite = construire();
+        remplir(boite);
+        boite.style.display = 'flex';
+        if (typeof passerDevant === 'function') passerDevant(boite);
+        return boite;
+    }
+
+    function fermer() {
+        const boite = document.getElementById(ID);
+        if (boite) boite.style.display = 'none';
+    }
+
+    window.ouvrirLaSeance = ouvrir;
+    window.fermerLaSeance = fermer;
 })();

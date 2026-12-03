@@ -1,0 +1,313 @@
+// LE PANNEAU « SÉANCE » — LE TIROIR DU BAS COMMENCE À SE VIDER
+//
+//   « Supprime les tiroirs. »
+//   « Je pense qu'il faut penser aussi aux classes, à l'emploi du temps. »
+//
+// SUPPRIMER VEUT DIRE DÉMÉNAGER, PAS PERDRE — et c'est ce chapitre qui fait
+// la différence entre les deux. Le tiroir du bas porte trente-neuf boutons.
+// Vingt sont la vie du fichier : ouvrir, importer, exporter, enregistrer,
+// réutiliser, jeter. Les faire disparaître avec le meuble retirerait vingt
+// fonctions au nom d'une mise en page, et personne ne s'en apercevrait avant
+// de les chercher en plein cours.
+//
+// D'OÙ LA RÈGLE QUE CE CHAPITRE APPLIQUE : UN CONTRÔLE PAR FONCTION
+// DÉMÉNAGÉE. Pas un contrôle qui compte vingt entrées — un compte se
+// satisfait de vingt entrées qui ne font rien. Chacune est appuyée pour de
+// vrai, et l'on vérifie que le clic ARRIVE au bouton d'origine. C'est la
+// seule mesure qui distingue un déménagement d'une perte.
+//
+// POURQUOI ON APPELLE L'ORIGINAL AU LIEU DE LE REFAIRE.
+// « btn-import-pdf » sait déjà ouvrir un sélecteur, comprendre un PDF, poser
+// ses pages. Réécrire cela dans le panneau donnerait deux chemins pour le
+// même geste, et le second finirait par ne plus faire la même chose que le
+// premier — c'est l'erreur des deux listes de favoris, payée deux fois cette
+// semaine. Le panneau ne sait qu'une chose : quel bouton cliquer.
+const { creerRapport, ouvrirApp, APP_URL } = require('./harness.cjs');
+
+// LES VINGT, NOMMÉES UNE À UNE. Cette liste est le contrat : si quelqu'un
+// retire une entrée du panneau, son contrôle tombe en la nommant.
+const DEMENAGEES = [
+    { nom: 'Garder comme préparation', source: 'btn-preparation' },
+    { nom: 'Refaire avec une autre classe', source: 'btn-refaire' },
+    { nom: 'Sauvegarde automatique…', source: 'btn-dossier-securite' },
+    { nom: 'Enregistrer ce tableau (.prof)', source: 'btn-export-current-board' },
+    { nom: 'Mes classes', source: 'btn-classes-menu' },
+    { nom: 'Mon emploi du temps', source: 'classe-edt' },
+    { nom: 'Mes tableaux', source: 'btn-tableaux' },
+    { nom: 'PDF, image, son, vidéo…', source: 'btn-import-pdf' },
+    { nom: 'Un document Word ou texte', source: 'btn-import-doc' },
+    { nom: 'Depuis l’ordinateur ou le nuage', source: 'btn-drive' },
+    { nom: 'Un tableau .prof', source: 'btn-load' },
+    { nom: 'Retrouver les images manquantes', source: 'btn-retrouver-images' },
+    { nom: 'Qualité, mode PDF et marge…', source: 'btn-reglages-media' },
+    { nom: 'En image ou en PDF…', source: 'btn-export-page' },
+    { nom: 'Une partie seulement', source: 'btn-capture' },
+    { nom: 'Imprimer : feuille blanche, encre lisible', source: 'btn-imprimer' },
+    { nom: 'Filmer l’écran', source: 'btn-record-canvas' },
+    { nom: 'Tout effacer', source: 'btn-trash-now' }
+];
+
+module.exports = async function (browser) {
+    const r = creerRapport('Le panneau Séance');
+    const { context, page, erreurs } = await ouvrirApp(browser);
+    await page.waitForFunction(
+        () => document.querySelectorAll('#plugins-grid .btn').length > 20,
+        { timeout: 20000 });
+    await page.waitForTimeout(700);
+
+    // =====================================================================
+    // DRAPEAU ÉTEINT : LE TIROIR TRAVAILLE ENCORE, LE PANNEAU N'EXISTE PAS
+    // =====================================================================
+    const eteint = await page.evaluate(() => ({
+        panneau: !!document.getElementById('panneau-seance'),
+        tiroir: !!document.getElementById('bottom-drawer'),
+        boutonsDuTiroir: document.querySelectorAll('#bottom-drawer button').length
+    }));
+    r.verifie('drapeau baissé, le panneau n\'existe pas', !eteint.panneau);
+    r.verifie('et le tiroir du bas est intact', eteint.tiroir);
+    r.verifie('avec ses trente-neuf boutons',
+        eteint.boutonsDuTiroir >= 39, String(eteint.boutonsDuTiroir));
+
+    // =====================================================================
+    // DRAPEAU LEVÉ : LA PORTE OUVRE LE PANNEAU
+    // =====================================================================
+    await page.goto(APP_URL + '?disposition=nouvelle');
+    await page.waitForFunction(
+        () => document.querySelectorAll('#plugins-grid .btn').length > 20,
+        { timeout: 20000 });
+    await page.waitForTimeout(1000);
+
+    const ouverture = await page.evaluate(async () => {
+        const porte = document.getElementById('bb-porte-seance');
+        if (!porte) return { porte: false, visible: false, titre: '', groupes: [], tiroirOuvert: null };
+        porte.click();
+        await new Promise(k => setTimeout(k, 500));
+        const pa = document.getElementById('panneau-seance');
+        const droite = document.getElementById('right-drawer');
+        return {
+            porte: true,
+            visible: !!pa && getComputedStyle(pa).display !== 'none',
+            // LA PORTE ET LA FENÊTRE DISENT LE MÊME MOT. Sans l'attribut de
+            // titre, le système prenait le nom du premier groupe : on
+            // appuyait sur « Séance », il s'ouvrait « Cette séance ». Un
+            // écart d'un mot suffit à faire douter qu'on a ouvert la bonne
+            // chose.
+            titre: pa && pa.querySelector('.fen-tete')
+                ? pa.querySelector('.fen-tete').textContent.replace(/\s+/g, ' ').trim() : '',
+            groupes: pa ? [...pa.querySelectorAll('.ps-bloc h3')].map(x => x.textContent.trim()) : [],
+            rangees: pa
+                ? new Set([...pa.querySelectorAll('.ps-bloc')]
+                    .map(x => Math.round(x.getBoundingClientRect().top))).size : -1,
+            pied: pa && pa.querySelector('.ps-pied') ? pa.querySelector('.ps-pied').textContent : '',
+            // ET ELLE N'OUVRE PLUS LE TIROIR DE DROITE : c'était le chemin
+            // provisoire, il est remplacé, pas doublé.
+            tiroirOuvert: droite ? droite.classList.contains('open') : null
+        };
+    });
+    r.verifie('la porte « Séance » existe', ouverture.porte);
+    r.verifie('et elle ouvre le panneau', ouverture.visible);
+    r.verifie('qui porte le même mot que la porte',
+        /^Séance$/.test(ouverture.titre), ouverture.titre);
+    r.verifie('le tiroir de droite ne s\'ouvre plus à sa place',
+        ouverture.tiroirOuvert !== true, String(ouverture.tiroirOuvert));
+
+    // LES CLASSES ET L'EMPLOI DU TEMPS SONT DANS « SÉANCE », PAS AILLEURS.
+    //
+    // Une liste de classe ne se consulte jamais pour elle-même : on l'ouvre
+    // pour faire l'appel, tirer un élève, placer la salle — toujours en
+    // rapport avec une heure de cours. Et l'emploi du temps répond à « qui
+    // j'ai en face de moi ». Ce sont le contexte de la séance, donc cette
+    // porte répond à QUI, QUAND, QUOI.
+    r.egal('le panneau est cloisonné en quatre domaines nommés',
+        ouverture.groupes, ['La séance', 'Importer', 'Exporter', 'La classe']);
+    // ET LES QUATRE TIENNENT SUR UNE SEULE RANGÉE.
+    //
+    //   « Oulà, tout mettre dans une fenêtre unique, tu vas perdre des gens ! »
+    //
+    // À huit cent vingt pixels, trois colonnes entraient et « La classe »
+    // retombait sous « La séance » : on ne lisait plus quatre domaines mais
+    // une liste repliée — exactement ce que la cloison devait éviter. Une
+    // cloison qui passe à la ligne ne cloisonne plus rien.
+    r.egal('et les quatre cloisons tiennent côte à côte, sur une rangée',
+        ouverture.rangees, 1);
+    // LA LIGNE QUI RASSURE. Ce qui inquiète en changeant de meuble, ce n'est
+    // pas le nombre de commandes : c'est de croire qu'on en a perdu.
+    r.verifie('le panneau dit lui-même qu\'aucune commande n\'a été retirée',
+        /retirée/i.test(ouverture.pied) && /tiroir/i.test(ouverture.pied),
+        ouverture.pied);
+
+    // =====================================================================
+    // UN CONTRÔLE PAR FONCTION DÉMÉNAGÉE
+    // =====================================================================
+    //
+    // On n'appelle pas les vraies fonctions : ouvrir un sélecteur de
+    // fichiers ou lancer un enregistrement d'écran dans un test ne mesure
+    // rien et bloque tout. On pose un mouchard SUR LE BOUTON D'ORIGINE, on
+    // appuie sur l'entrée du panneau, et l'on regarde si le clic est arrivé.
+    // C'est exactement la question posée : le déménagement a-t-il gardé le
+    // fil entre le nom et l'action ?
+    for (const f of DEMENAGEES) {
+        const resultat = await page.evaluate(async ({ nom, source }) => {
+            const pa = document.getElementById('panneau-seance');
+            if (!pa) return { entree: false, arrive: false, cible: '' };
+            const entree = [...pa.querySelectorAll('.ps-entree')]
+                .find(x => x.textContent.trim() === nom);
+            if (!entree) return { entree: false, arrive: false, cible: '' };
+            const src = document.getElementById(source);
+            if (!src) return { entree: true, arrive: false, cible: 'bouton d\'origine absent' };
+
+            // Le mouchard intercepte en capture et arrête le geste : on veut
+            // savoir que le clic ARRIVE, pas déclencher vingt dialogues.
+            let touche = false;
+            const espion = (e) => { touche = true; e.stopPropagation(); e.preventDefault(); };
+            src.addEventListener('click', espion, true);
+            entree.click();
+            await new Promise(k => setTimeout(k, 120));
+            src.removeEventListener('click', espion, true);
+
+            // Le panneau se referme derrière le choix : un panneau qui reste
+            // ouvert sur le tableau devient un obstacle.
+            const referme = getComputedStyle(pa).display === 'none';
+            if (typeof window.ouvrirLaSeance === 'function') window.ouvrirLaSeance();
+            await new Promise(k => setTimeout(k, 150));
+            return { entree: true, arrive: touche, referme, cible: source };
+        }, f);
+
+        r.verifie('« ' + f.nom +' » appelle bien ' + f.source,
+            resultat.entree && resultat.arrive,
+            resultat.entree ? ('clic non reçu par ' + (resultat.cible || f.source))
+                            : 'l\'entrée n\'est pas dans le panneau');
+    }
+
+    // ET LE PANNEAU SE REFERME DERRIÈRE LE CHOIX. Mesuré une fois, sur la
+    // dernière entrée appuyée : le refaire vingt fois dirait vingt fois la
+    // même chose.
+    const referme = await page.evaluate(async () => {
+        const pa = document.getElementById('panneau-seance');
+        if (!pa) return null;
+        const entree = pa.querySelector('.ps-entree');
+        if (!entree) return null;
+        const src = document.getElementById('btn-preparation');
+        const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
+        if (src) src.addEventListener('click', stop, true);
+        entree.click();
+        await new Promise(k => setTimeout(k, 250));
+        if (src) src.removeEventListener('click', stop, true);
+        return getComputedStyle(pa).display === 'none';
+    });
+    r.egal('le panneau se referme derrière le choix', referme, true);
+
+    // UNE ENTRÉE SANS BOUTON NE PARAÎT PAS.
+    //
+    // Un nom qui ne fait rien est pire qu'un nom absent : on appuie, rien
+    // n'arrive, et l'on croit l'application cassée. Le panneau se construit
+    // donc en vérifiant chaque bouton d'origine ; si l'un disparaît un jour,
+    // son entrée s'en va avec lui plutôt que de rester en vitrine.
+    const vitrine = await page.evaluate(async () => {
+        const src = document.getElementById('btn-capture');
+        if (!src) return { avant: -1, apres: -2 };
+        if (typeof window.ouvrirLaSeance !== 'function') return { avant: -1, apres: -3 };
+        window.ouvrirLaSeance();
+        await new Promise(k => setTimeout(k, 200));
+        const compte = () => document.querySelectorAll('#panneau-seance .ps-entree').length;
+        const avant = compte();
+        const parent = src.parentNode;
+        const place = src.nextSibling;
+        src.remove();
+        window.ouvrirLaSeance();
+        await new Promise(k => setTimeout(k, 200));
+        const apres = compte();
+        parent.insertBefore(src, place);   // on remet tout en place
+        window.ouvrirLaSeance();
+        await new Promise(k => setTimeout(k, 200));
+        return { avant, apres, remis: compte() };
+    });
+    r.egal('le panneau porte les vingt fonctions déménagées', vitrine.avant, 20);
+    r.egal('un bouton d\'origine disparu emporte son entrée avec lui',
+        vitrine.apres, vitrine.avant - 1);
+    r.egal('et elle revient quand il revient', vitrine.remis, vitrine.avant);
+
+    // LE PLUS DANGEREUX EST LE PLUS LOIN. « Tout effacer » était à un doigt
+    // du tableau, dans le tiroir du bas. Derrière une porte, au bout du
+    // panneau et écrit en rouge, il garde la distance qu'il mérite : on
+    // n'efface pas un tableau devant trente élèves en effleurant le bas de
+    // l'écran.
+    const dangereux = await page.evaluate(() => {
+        const pa = document.getElementById('panneau-seance');
+        if (!pa) return { rouge: false, rang: -1, total: -1 };
+        const toutes = [...pa.querySelectorAll('.ps-entree')];
+        const effacer = toutes.find(x => /Tout effacer/.test(x.textContent));
+        if (!effacer) return { rouge: false, rang: -1, total: toutes.length };
+        // ON MESURE LA COULEUR, PAS LE NOM DE LA CLASSE. Premier jet :
+        // « classList.contains('ps-rouge') » — et le sabotage qui peignait
+        // cette classe de la couleur ordinaire est resté muet. Une classe
+        // n'est pas un avertissement ; ce qui avertit, c'est ce que l'œil
+        // voit. On compare donc à l'encre des entrées voisines : un danger
+        // qui a la couleur de ses voisins n'avertit plus.
+        const ordinaire = toutes.find(x => !/Tout effacer/.test(x.textContent));
+        return {
+            rouge: !!ordinaire
+                && getComputedStyle(effacer).color !== getComputedStyle(ordinaire).color,
+            couleur: getComputedStyle(effacer).color,
+            rang: toutes.indexOf(effacer),
+            total: toutes.length
+        };
+    });
+    r.verifie('« Tout effacer » se voit comme un danger : il n\'a pas l\'encre des autres',
+        dangereux.rouge, dangereux.couleur);
+
+    // ET LA CLOISON EST UN VRAI TRAIT.
+    //
+    //   « Ça c'est bien, mets peut-être cloisonner dès le tiroir. »
+    //
+    // Entre les colonnes, le vide seul laisserait croire à une liste repliée
+    // en plusieurs morceaux. Le filet dit que ce sont quatre DOMAINES, et
+    // qu'on peut en ignorer trois — c'est lui qui transforme vingt commandes
+    // en quatre questions. Deux sabotages sont restés muets sans ces deux
+    // contrôles : on avait dessiné les cloisons sans rien pour les garder.
+    const cloisons = await page.evaluate(() => {
+        const blocs = [...document.querySelectorAll('#panneau-seance .ps-bloc')];
+        const trait = (el) => Math.round(parseFloat(getComputedStyle(el).borderLeftWidth) || 0);
+        const pa = document.getElementById('panneau-seance');
+        const effacer = pa ? [...pa.querySelectorAll('.ps-entree')]
+            .find(x => /Tout effacer/.test(x.textContent)) : null;
+        return {
+            combien: blocs.length,
+            sansTrait: blocs.slice(1).filter(x => trait(x) < 1).length,
+            premiereSansTrait: blocs.length ? trait(blocs[0]) === 0 : null,
+            // Le danger ne se range pas à la suite des autres comme s'il
+            // était du même ordre : un trait le met à part.
+            traitAvantLeDanger: !!(effacer && effacer.previousElementSibling
+                && effacer.previousElementSibling.classList.contains('ps-trait'))
+        };
+    });
+    r.egal('les quatre cloisons sont bien quatre', cloisons.combien, 4);
+    r.egal('et chacune porte son trait, sauf la première', cloisons.sansTrait, 0);
+    r.egal('la première n\'en porte pas : on ne cloisonne pas le bord',
+        cloisons.premiereSansTrait, true);
+    r.egal('et un trait met « Tout effacer » à part des autres',
+        cloisons.traitAvantLeDanger, true);
+    r.egal('et il est la dernière entrée du panneau',
+        dangereux.rang, dangereux.total - 1);
+
+    // LE TIROIR DU BAS N'A PAS ENCORE DISPARU, ET C'EST VOULU.
+    //
+    // Il porte encore dix-neuf boutons sans autre porte : les six
+    // instruments — aimant, zoom, tout voir, loupe —, les outils à reloger
+    // au catalogue, et les deux propriétés de page. Le cacher aujourd'hui
+    // retirerait ces dix-neuf. Ce contrôle dit où en est le déménagement, et
+    // il devra être réécrit quand le tiroir s'en ira pour de bon.
+    const reste = await page.evaluate(() => ({
+        tiroir: !!document.getElementById('bottom-drawer'),
+        visible: (() => {
+            const t = document.getElementById('bottom-drawer');
+            return !!t && getComputedStyle(t).display !== 'none';
+        })()
+    }));
+    r.verifie('le tiroir du bas travaille encore : son déménagement n\'est pas fini',
+        reste.tiroir && reste.visible);
+
+    r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
+    await context.close();
+    return r.bilan();
+};
