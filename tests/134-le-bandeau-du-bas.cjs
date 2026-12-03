@@ -1,0 +1,398 @@
+// LE BANDEAU DU BAS — LE GESTE
+//
+//   « Mais tu peux pas me faire la bande du bas et du haut ? »
+//   « J'aimerais bien que la barre du bas fasse toute la largeur. »
+//   « Il ne faut pas multiplier les chemins. »
+//   « Tu n'as pas peur d'un mélange d'outil et de rubrique ? »
+//
+// LA RÈGLE EST PHYSIQUE, PAS ESTHÉTIQUE : EN HAUT ON LIT, EN BAS ON TOUCHE.
+// Un tableau fait deux mètres. Ce que la main cherche plusieurs fois par heure
+// descend ; ce qu'on consulte sans y toucher monte ; ce qu'on va CHERCHER va
+// au catalogue. Cette troisième issue est celle qui empêche le mélange : une
+// rubrique n'est pas un outil, c'est un moyen d'en trouver un. Le contrôle
+// « aucune rubrique n'est descendue dans la bande » est ici pour cela.
+//
+// DEUX FOIS LE CODE M'A CORRIGÉ PENDANT L'ÉCRITURE, ET LES DEUX SONT MESURÉES.
+//
+// La première : j'allais DÉMÉNAGER les flèches de page du coin de l'écran vers
+// la bande. Le commentaire de « majLesPagesDeLEcran » porte la demande
+// d'origine — « il faudrait aussi pouvoir supprimer facilement une page EN
+// MODE PLEIN ÉCRAN » — et un contrôle du chapitre 15 la tient. Or les bandeaux
+// se rentreront en plein écran : déménager les flèches aurait retiré en
+// projection le geste même qu'on avait demandé pour la projection. La bande
+// fait donc des COPIES, et le contrôle « le coin n'a rien perdu » garde la
+// porte fermée.
+//
+// La seconde : une bande posée PAR-DESSUS le tableau aurait rendu mot pour mot
+// le reproche qui avait fait naître le rail — « on ne peut pas écrire en bas
+// de l'écran ». Le bord bas du tableau est donc devenu le bord haut de la
+// bande, et l'on vérifie ici qu'on écrit jusqu'à ce bord.
+const { creerRapport, ouvrirApp, APP_URL } = require('./harness.cjs');
+
+module.exports = async function (browser) {
+    const r = creerRapport('Le bandeau du bas');
+    const { context, page, erreurs } = await ouvrirApp(browser);
+    await page.waitForFunction(
+        () => document.querySelectorAll('#plugins-grid .btn').length > 20,
+        { timeout: 20000 });
+    await page.waitForTimeout(700);
+
+    // =====================================================================
+    // DRAPEAU ÉTEINT : RIEN N'A BOUGÉ D'UN PIXEL
+    // =====================================================================
+    //
+    // C'est la garantie qui porte tout le reste : les cent trente-trois autres
+    // chapitres tournent drapeau baissé. Si la bande se construisait quand
+    // même, ou si le tableau rétrécissait, ils le diraient en masse — mais ils
+    // le diraient AILLEURS, et on chercherait longtemps. On le dit ici.
+    const eteint = await page.evaluate(() => {
+        const tiroir = document.getElementById('bottom-drawer');
+        return {
+            classe: document.body.classList.contains('disposition-nouvelle'),
+            bande: !!document.getElementById('bande-bas'),
+            hauteurDuTableau: Math.round(document.getElementById('board').getBoundingClientRect().height),
+            hauteurDeLEcran: window.innerHeight,
+            basDuTiroir: tiroir ? Math.round(tiroir.getBoundingClientRect().bottom) : -1
+        };
+    });
+    r.verifie('drapeau baissé, le corps ne porte pas la nouvelle disposition', !eteint.classe);
+    r.verifie('et la bande n\'est pas même construite', !eteint.bande);
+    r.egal('le tableau occupe toute la hauteur, comme avant',
+        eteint.hauteurDuTableau, eteint.hauteurDeLEcran);
+    r.egal('et le tiroir du bas est resté collé au bas',
+        eteint.basDuTiroir, eteint.hauteurDeLEcran);
+
+    // =====================================================================
+    // DRAPEAU LEVÉ : LA BANDE
+    // =====================================================================
+    await page.goto(APP_URL + '?disposition=nouvelle');
+    await page.waitForFunction(
+        () => document.querySelectorAll('#plugins-grid .btn').length > 20,
+        { timeout: 20000 });
+    await page.waitForTimeout(900);
+
+    const bande = await page.evaluate(() => {
+        const b = document.getElementById('bande-bas');
+        if (!b) return { absente: true, largeur: -1, ecran: -2, bas: -1, hauteur: -1, groupeGauche: -1 };
+        const r = b.getBoundingClientRect();
+        const g = b.querySelector('.bb-groupe');
+        return {
+            absente: false,
+            largeur: Math.round(r.width),
+            ecran: window.innerWidth,
+            bas: Math.round(r.bottom),
+            hauteurDeLEcran: window.innerHeight,
+            hauteur: Math.round(r.height),
+            groupeGauche: g ? Math.round(g.getBoundingClientRect().left) : -1,
+            groupeDroite: g ? Math.round(g.getBoundingClientRect().right) : -1
+        };
+    });
+    r.verifie('drapeau levé, la bande est là', !bande.absente);
+    // PLEINE LARGEUR — c'est ce qui la fait lire comme une surface et non
+    // comme une quatrième barre qui flotte au-dessus du tableau.
+    r.egal('elle traverse tout l\'écran', bande.largeur, bande.ecran);
+    r.egal('et elle est posée tout en bas', bande.bas, bande.hauteurDeLEcran);
+    // MAIS LE CONTENU EST GROUPÉ : pleine largeur ne doit pas vouloir dire
+    // deux mètres de marche entre deux clics. Il commence à gauche et ne
+    // court pas jusqu'au bord droit, qui reste libre — c'est là qu'un élève
+    // écrit, et là que la main se pose sans rien déclencher.
+    r.verifie('son contenu commence à gauche',
+        bande.groupeGauche >= 0 && bande.groupeGauche < bande.ecran / 4,
+        'gauche=' + bande.groupeGauche);
+    r.verifie('et il ne court pas jusqu\'au bord droit',
+        bande.groupeDroite > 0 && bande.groupeDroite < bande.ecran - 100,
+        'droite=' + bande.groupeDroite + ' sur ' + bande.ecran);
+
+    // ON ÉCRIT JUSQU'EN BAS DU TABLEAU, ET C'EST LE CŒUR DE L'AFFAIRE.
+    //
+    // « On ne peut pas écrire en bas de l'écran. » Une bande posée PAR-DESSUS
+    // le tableau rendrait ce reproche mot pour mot : les derniers pixels
+    // seraient du tableau qu'on voit et sur lequel on ne peut rien tracer.
+    // Le bord bas du tableau est donc le bord haut de la bande.
+    //
+    // ET ON NE DÉPLACE PAS L'ORIGINE, ON RÉDUIT LA HAUTEUR :
+    // « getRawLogicalPos » lit « e.clientX/clientY » bruts. Abaisser le coin
+    // haut du canvas décalerait chaque trait de toute l'application.
+    const tableau = await page.evaluate(() => {
+        const bd = document.getElementById('board');
+        const b = document.getElementById('bande-bas');
+        if (!bd || !b) return { haut: -1, hauteur: -1, attendue: -2, canvas: -1, justeAuDessus: '', surLaBande: '' };
+        const rb = b.getBoundingClientRect();
+        const rd = bd.getBoundingClientRect();
+        // deux pixels au-dessus de la bande : ce doit être le tableau
+        const dessus = document.elementFromPoint(Math.round(window.innerWidth * 0.72), Math.round(rb.top) - 3);
+        const dedans = document.elementFromPoint(Math.round(window.innerWidth * 0.72), Math.round(rb.top) + 10);
+        return {
+            haut: Math.round(rd.top),
+            hauteur: Math.round(rd.height),
+            attendue: Math.round(window.innerHeight - rb.height),
+            canvas: bd.height,
+            justeAuDessus: dessus ? (dessus.id || dessus.tagName) : '',
+            surLaBande: dedans ? (dedans.id || dedans.className || dedans.tagName) : ''
+        };
+    });
+    r.egal('le coin haut du tableau n\'a pas bougé', tableau.haut, 0);
+    r.egal('le tableau s\'arrête au-dessus de la bande', tableau.hauteur, tableau.attendue);
+    // Le canvas suit la feuille de style tout seul : « resizeBoardCanvas »
+    // lit « clientHeight ». Si cette ligne tombe, on dessinerait étiré.
+    r.egal('et le canvas lui-même a suivi, il n\'est pas étiré',
+        tableau.canvas, tableau.hauteur);
+    r.egal('on écrit jusqu\'au dernier pixel du tableau',
+        tableau.justeAuDessus, 'board');
+    r.verifie('et la bande, elle, n\'est pas le tableau',
+        tableau.surLaBande !== 'board', tableau.surLaBande);
+
+    // CINQUANTE-SIX PIXELS. « --btn-size » vaut 36 px : c'est une cible de
+    // souris. Ici on vise au doigt, debout, parfois un stylo dans l'autre
+    // main — et un élève de sixième vise moins bien qu'un adulte assis.
+    const cibles = await page.evaluate(() => {
+        const b = document.getElementById('bande-bas');
+        if (!b) return { petites: [-1], combien: 0 };
+        const tous = [...b.querySelectorAll('.bb-btn')];
+        return {
+            combien: tous.length,
+            petites: tous.map(x => Math.round(x.getBoundingClientRect().height)).filter(h => h < 56)
+        };
+    });
+    r.verifie('la bande porte des boutons', cibles.combien >= 6, String(cibles.combien));
+    r.egal('et aucun n\'est plus petit qu\'une cible de doigt', cibles.petites, []);
+
+    // =====================================================================
+    // LA PAGE : DES COPIES, PAS UN DÉMÉNAGEMENT
+    // =====================================================================
+    const pages = await page.evaluate(async () => {
+        const b = document.getElementById('bande-bas');
+        const rien = { copies: -1, rangAvant: '', rangApres: '', precAvant: null,
+                       precApres: null, coinIntact: -1, suivGrise: null };
+        if (!b) return rien;
+        const copies = [...b.querySelectorAll('.bb-page')];
+        if (copies.length < 3) return Object.assign(rien, { copies: copies.length });
+        const rang = () => (document.getElementById('ecran-page-rang') || {}).textContent;
+        const prec = () => copies.find(x => x.dataset.source === 'btn-ecran-page-prec');
+        const rangAvant = rang();
+        const precAvant = prec().disabled;
+        // le « ＋ » de la bande ajoute une page : c'est le bouton du coin qui
+        // travaille, la bande ne sait que l'appeler
+        copies.find(x => x.dataset.source === 'btn-ecran-page-plus').click();
+        await new Promise(k => setTimeout(k, 450));
+        const rangApres = rang();
+        const precApres = prec().disabled;
+        // on revient à la première page : la flèche doit se regriser
+        copies.find(x => x.dataset.source === 'btn-ecran-page-prec').click();
+        await new Promise(k => setTimeout(k, 450));
+        return {
+            copies: copies.length,
+            rangAvant, rangApres, precAvant, precApres,
+            precRevenu: prec().disabled,
+            suivGrise: copies.find(x => x.dataset.source === 'btn-ecran-page-suiv').disabled,
+            // LE COIN N'A RIEN PERDU — la leçon du chapitre 15.
+            coinIntact: document.querySelectorAll(
+                '#ecran-pages #btn-ecran-page-prec, #ecran-pages #btn-ecran-page-suiv,'
+                + ' #ecran-pages #btn-ecran-page-plus').length
+        };
+    });
+    r.egal('la bande porte les trois gestes de page', pages.copies, 3);
+    r.egal('le « ＋ » ajoute une page, et le rang du coin le dit',
+        [pages.rangAvant, pages.rangApres], ['1/1', '2/2']);
+    r.egal('sur la première page, « précédente » est grisée', pages.precAvant, true);
+    r.egal('sur la seconde, elle s\'allume', pages.precApres, false);
+    r.egal('et revenue en première, elle se regrise', pages.precRevenu, true);
+    r.egal('tandis que « suivante » s\'allume à son tour', pages.suivGrise, false);
+    // LA PORTE QUE L'ON GARDE FERMÉE. Si quelqu'un déménage un jour ces trois
+    // boutons vers la bande, ce contrôle tombe — et il tombe en nommant la
+    // demande qu'il protège : tourner et jeter une page SANS sortir de la
+    // projection, les bandeaux étant rentrés.
+    r.egal('et le coin de l\'écran n\'a rien perdu : on copie, on ne vole pas',
+        pages.coinIntact, 3);
+
+    // =====================================================================
+    // LES OUTILS ÉPINGLÉS
+    // =====================================================================
+    const vide = await page.evaluate(() => {
+        const z = document.querySelector('#bande-bas .bb-epingles');
+        return {
+            texte: z ? (z.textContent || '').trim() : '',
+            outils: z ? z.querySelectorAll('.bb-outil').length : -1
+        };
+    });
+    r.egal('sans épingle, la zone est vide d\'outils', vide.outils, 0);
+    // ET LE VIDE SE DIT. Une zone muette laisse croire que la bande est
+    // cassée ; cette phrase est le seul endroit où l'application enseigne le
+    // catalogue à qui ne l'a pas encore ouvert.
+    r.verifie('mais elle ne se tait pas : elle dit où l\'on épingle',
+        /pingl/i.test(vide.texte) && /Tous les outils/i.test(vide.texte), vide.texte);
+
+    const epingle = await page.evaluate(async () => {
+        const rien = { avant: -1, apres: -1, nom: '', memoire: [] };
+        if (typeof window.ouvrirLeCatalogue !== 'function') return rien;
+        const z = () => document.querySelectorAll('#bande-bas .bb-outil').length;
+        const avant = z();
+        window.ouvrirLeCatalogue();
+        await new Promise(k => setTimeout(k, 400));
+        const etoile = document.querySelector('#catalogue .cat-etoile');
+        if (!etoile) return Object.assign(rien, { avant });
+        const nom = etoile.closest('.cat-case').querySelector('.cat-carte').dataset.pourOutil;
+        etoile.click();
+        await new Promise(k => setTimeout(k, 500));
+        if (typeof window.fermerLeCatalogue === 'function') window.fermerLeCatalogue();
+        const pose = document.querySelector('#bande-bas .bb-outil');
+        return {
+            avant, apres: z(), nom,
+            titre: pose ? (pose.getAttribute('data-tooltip') || '') : '',
+            memoire: JSON.parse(localStorage.getItem('board_favorites') || '[]')
+        };
+    });
+    r.egal('épingler dans le catalogue pose l\'outil dans la bande',
+        [epingle.avant, epingle.apres], [0, 1]);
+    // ON COMPARE À LA MÉMOIRE, PAS AU LIBELLÉ DE LA CARTE. Premier jet :
+    // « Formules Mathématiques ≠ Formules ». Les deux avaient raison — la
+    // carte du catalogue porte le nom COURT, la copie posée dans la bande
+    // garde l'infobulle complète de son original. Ce qui doit coïncider,
+    // c'est la copie et la liste de l'application.
+    r.egal('et c\'est bien l\'outil que la liste a retenu',
+        epingle.titre, epingle.memoire[0]);
+    r.verifie('dont la carte portait le nom court',
+        epingle.titre.indexOf(epingle.nom) === 0, epingle.titre + ' / ' + epingle.nom);
+    // ET C'EST LA LISTE DE L'APPLICATION, PAS UNE SECONDE. La bande regarde
+    // la grille bouger ; elle ne tient aucun registre à elle.
+    r.verifie('qui vient de la liste de l\'application',
+        epingle.memoire.length === 1, JSON.stringify(epingle.memoire));
+
+    // SIX, PAS QUATRE-VINGT-ONZE. Au-delà de six dessins côte à côte on ne
+    // reconnaît plus, on relit ; on ne tend plus la main, on CHERCHE. Or
+    // chercher est le métier du catalogue, une porte plus loin.
+    const plafond = await page.evaluate(async () => {
+        const ids = [...document.querySelectorAll('#plugins-grid .btn')].slice(0, 9)
+            .map(b => b.dataset.pluginKey || b.dataset.pluginId
+                || b.getAttribute('data-tooltip') || b.title || '');
+        localStorage.setItem('board_favorites', JSON.stringify(ids));
+        if (typeof syncDrawerFavoriteStars === 'function') syncDrawerFavoriteStars();
+        if (typeof window.rafraichirLeBandeauDuBas === 'function') window.rafraichirLeBandeauDuBas();
+        await new Promise(k => setTimeout(k, 400));
+        const z = document.querySelector('#bande-bas .bb-epingles');
+        return {
+            demandes: ids.length,
+            montres: z ? z.querySelectorAll('.bb-outil').length : -1,
+            reste: z ? (z.textContent || '') : ''
+        };
+    });
+    r.egal('neuf épingles demandées', plafond.demandes, 9);
+    r.egal('six seulement sont posées dans la bande', plafond.montres, 6);
+    // ET LE RESTE EST ANNONCÉ, IL NE DISPARAÎT PAS EN SILENCE : on doit savoir
+    // que les trois autres existent, et où elles sont.
+    r.verifie('et les trois autres sont annoncées, pas escamotées',
+        /\+3/.test(plafond.reste) && /Favoris/i.test(plafond.reste), plafond.reste.trim());
+
+    // =====================================================================
+    // LES TROIS PORTES
+    // =====================================================================
+    //
+    // J'en avais annoncé deux. L'inventaire des meubles d'aujourd'hui en a
+    // imposé une troisième : « Interfaces » n'est ni une séance, ni un outil
+    // qu'on pose, ni quelque chose qu'on cherche — c'est l'application
+    // elle-même. La forcer dans « Séance » aurait été le mélange même qu'on
+    // refuse aux rubriques.
+    const portes = await page.evaluate(() => {
+        const b = document.getElementById('bande-bas');
+        if (!b) return { noms: [], coupees: -1 };
+        const p = [...b.querySelectorAll('.bb-porte')];
+        // UN NOM DE PORTE NE SE COUPE JAMAIS SUR DEUX LIGNES : « Tous les /
+        // outils », ce n'est plus un nom, c'est un accident de mise en page.
+        //
+        // ON COMPTE LES LIGNES DU TEXTE, PAS LA HAUTEUR DU BOUTON. Premier
+        // jet : « hauteur > 70 px » — et le sabotage est resté muet, parce
+        // que « .bb-btn » fixe la hauteur à 56 px : le nom se coupait en deux
+        // À L'INTÉRIEUR d'un bouton qui ne grandissait pas. On mesure donc le
+        // texte lui-même, avec une plage qui dit combien de lignes il occupe.
+        const lignes = (el) => {
+            const n = el.firstChild;
+            if (!n || n.nodeType !== 3) return -1;
+            const plage = document.createRange();
+            plage.selectNodeContents(n);
+            return plage.getClientRects().length;
+        };
+        return {
+            noms: p.map(x => x.textContent.trim()),
+            coupees: p.filter(x => lignes(x) > 1).length
+        };
+    });
+    r.egal('la bande porte trois destinations, nommées en toutes lettres',
+        portes.noms, ['Tous les outils', 'Séance', 'Réglages']);
+    r.egal('et aucun de ces noms ne se coupe sur deux lignes', portes.coupees, 0);
+
+    const ouvertures = await page.evaluate(async () => {
+        const visible = (id) => {
+            const el = document.getElementById(id);
+            return !!el && getComputedStyle(el).display !== 'none';
+        };
+        // UNE PORTE QUI N'EST PLUS LÀ FAIT TOMBER, ELLE NE FAIT PAS PLANTER.
+        // Le sabotage qui retirait la troisième portait « null.click() » et
+        // emportait les quarante contrôles avec lui : on ne savait plus rien.
+        const pousser = (id) => {
+            const el = document.getElementById(id);
+            if (el) el.click();
+            return !!el;
+        };
+        if (typeof window.fermerLeCatalogue === 'function') window.fermerLeCatalogue();
+        const laOutils = pousser('bb-porte-outils');
+        await new Promise(k => setTimeout(k, 450));
+        const catalogue = laOutils && visible('catalogue');
+        if (typeof window.fermerLeCatalogue === 'function') window.fermerLeCatalogue();
+        await new Promise(k => setTimeout(k, 200));
+        const laReglages = pousser('bb-porte-reglages');
+        await new Promise(k => setTimeout(k, 450));
+        return { catalogue, reglages: laReglages && visible('reglages-apparence') };
+    });
+    r.verifie('« Tous les outils » ouvre le catalogue', ouvertures.catalogue);
+    r.verifie('« Réglages » ouvre l\'application elle-même', ouvertures.reglages);
+
+    // =====================================================================
+    // LA GARANTIE CONTRE LE MÉLANGE
+    // =====================================================================
+    //
+    //   « Tu n'as pas peur d'un mélange d'outil et de rubrique ? »
+    //
+    // Non, et voici pourquoi c'est tenu plutôt que promis. La bande ne sert
+    // pas à TROUVER, elle sert à ATTEINDRE ce qu'on a déjà choisi. Chercher
+    // est le métier du catalogue, derrière une porte. Si un jour une puce de
+    // rubrique, un compteur ou une loupe descend ici, ce contrôle tombe.
+    const melange = await page.evaluate(() => {
+        const b = document.getElementById('bande-bas');
+        if (!b) return { mots: ['bande absente'], champs: -1, loupes: -1 };
+        const texte = b.textContent || '';
+        const familles = ['Numérique', 'Géométrie', 'Algèbre', 'Exercices',
+            'Outils Profs', 'Histoire-Géo', 'Informatique', 'Détente', 'Musique'];
+        return {
+            mots: familles.filter(f => texte.indexOf(f) !== -1),
+            champs: b.querySelectorAll('input, select').length,
+            loupes: b.querySelectorAll('#plugin-search-btn, .cat-champ').length
+        };
+    });
+    r.egal('aucun nom de rubrique n\'est descendu dans la bande', melange.mots, []);
+    r.egal('aucun champ de recherche non plus', melange.champs, 0);
+    r.egal('ni aucune loupe', melange.loupes, 0);
+
+    // =====================================================================
+    // ET LE VIEUX TIROIR NE SE FAIT PAS COUPER
+    // =====================================================================
+    //
+    // Il porte encore vingt fonctions qui n'ont pas d'autre porte : le faire
+    // disparaître aujourd'hui retirerait des outils au nom d'une mise en page.
+    // Il monte d'une bande en attendant que « Séance » sache les porter.
+    const tiroir = await page.evaluate(() => {
+        const t = document.getElementById('bottom-drawer');
+        const b = document.getElementById('bande-bas');
+        if (!t || !b) return { bas: -1, hautDeLaBande: -2 };
+        return {
+            bas: Math.round(t.getBoundingClientRect().bottom),
+            hautDeLaBande: Math.round(b.getBoundingClientRect().top)
+        };
+    });
+    r.verifie('le vieux tiroir du bas s\'arrête au-dessus de la bande',
+        tiroir.bas <= tiroir.hautDeLaBande,
+        'tiroir=' + tiroir.bas + ' bande=' + tiroir.hautDeLaBande);
+
+    r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
+    await context.close();
+    return r.bilan();
+};

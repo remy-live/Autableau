@@ -15897,3 +15897,161 @@ body.rail-en-place #exit-focus-cross { display: none; }
 }
 
 .dark-mode #catalogue .cat-n { background: rgba(223, 230, 233, .16); color: #b2bec3; }
+
+/* =========================================================================
+   LE BANDEAU DU BAS — LE GESTE
+   « Mais tu peux pas me faire la bande du bas et du haut ? »
+
+   PLEINE LARGEUR, CONTENU GROUPÉ. La bande traverse l'écran — c'est ce qui
+   la fait lire comme une surface et non comme une quatrième barre qui
+   flotte. Mais « --bb-depart », posé en pixels par le script d'après la
+   colonne de gauche, et la largeur maximale d'une envergure de bras gardent
+   son contenu à portée : pleine largeur ne doit pas vouloir dire deux
+   mètres de marche entre deux clics.
+
+   ET LE TABLEAU S'ARRÊTE AU-DESSUS D'ELLE, IL NE PASSE PAS DESSOUS.
+   « On ne peut pas écrire en bas de l'écran » — c'est le reproche qui avait
+   fait naître le rail, et une bande posée PAR-DESSUS le tableau le ferait
+   revenir mot pour mot. Le bord bas du tableau devient donc le bord haut de
+   la bande : tout ce qu'on voit du tableau s'écrit.
+   On réduit la HAUTEUR, jamais l'origine : « getRawLogicalPos » lit
+   « e.clientX/clientY » bruts, donc déplacer le coin haut du canvas
+   décalerait chaque trait de toute l'application. « resizeBoardCanvas »
+   lit déjà « clientHeight », le canvas suit la feuille de style tout seul.
+   ========================================================================= */
+#bande-bas {
+    display: none;
+}
+
+body.disposition-nouvelle #bande-bas {
+    display: flex;
+    align-items: center;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--bb-haut, 72px);
+    box-sizing: border-box;
+    padding: 0 16px;
+    /* Sous les fenêtres (FEN_Z_HAUT vaut 100045) : une fenêtre qu'on tire
+       vers le bas doit passer devant la bande, pas se faire couper par
+       elle. Au-dessus du canvas, qui n'a pas de z-index. */
+    z-index: 100030;
+    background: var(--surface-pleine);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, .05);
+}
+
+body.disposition-nouvelle .bb-groupe {
+    display: flex;
+    align-items: center;
+    /* LES ZONES SE SÉPARENT PAR DU VIDE, PAS PAR DES TRAITS. À deux mètres,
+       la main doit tomber dans la bonne zone sans lire : un intervalle large
+       fait ce travail, un filet gris ne le fait pas.
+       TRENTE PIXELS NE SUFFISAIENT PAS — la capture l'a dit : à côté de
+       boutons de cinquante-six pixels portant de petits dessins, l'intervalle
+       disparaissait et les trois zones n'en faisaient plus qu'une. */
+    gap: 48px;
+    margin-left: var(--bb-depart, 16px);
+    /* ET PAS DE LARGEUR MAXIMALE DU TOUT — DEUX ESSAIS POUR LE COMPRENDRE.
+       J'avais écrit « 820 px, une envergure de bras » : faux, et faux d'une
+       façon qui se retourne contre le but. Sur un tableau de deux mètres
+       affichant 1280 points, un pixel vaut un millimètre et demi — 820 px y
+       font un mètre vingt-huit, bien au-delà de ce qu'on atteint sans faire
+       un pas. J'ai donc essayé « 60vw », et la capture suivante a montré
+       « Tous les outils » coupé sur deux lignes : le plafond serrait le
+       contenu au lieu de le retenir.
+       Un plafond qui écrase le libellé d'une porte est pire que pas de
+       plafond. La vraie limite n'est pas une largeur, c'est un NOMBRE
+       d'épingles — elle est posée dans le script, et elle se justifie :
+       au-delà de six, on ne tend plus la main, on CHERCHE, et chercher est
+       le métier du catalogue. */
+}
+
+body.disposition-nouvelle .bb-zone {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    /* Une zone ne se laisse pas rétrécir par ses voisines : c'est ainsi
+       qu'un libellé de porte se retrouve coupé sur deux lignes. */
+    flex: none;
+}
+
+/* CINQUANTE-SIX PIXELS, PAS TRENTE-SIX. « --btn-size » vaut 36 px : c'est
+   une cible de souris. Ici on vise au doigt, debout, parfois avec un stylo
+   dans l'autre main. */
+body.disposition-nouvelle .bb-btn {
+    min-width: 56px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    font-family: inherit;
+    color: var(--ink);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--arrondi);
+    cursor: pointer;
+    transition: background .12s ease;
+}
+
+body.disposition-nouvelle .bb-btn:hover:not(:disabled) {
+    background: var(--accent-soft);
+}
+
+body.disposition-nouvelle .bb-btn:disabled {
+    opacity: .3;
+    cursor: default;
+}
+
+/* LES DEUX PORTES SONT ÉCRITES EN MOTS. Deux destinations côte à côte, ça
+   s'apprend une fois ; deux icônes muettes, ça se devine à chaque fois. */
+body.disposition-nouvelle .bb-porte {
+    padding: 0 20px;
+    /* LE NOM D'UNE PORTE NE SE COUPE JAMAIS. « Tous les / outils » sur deux
+       lignes, ce n'est plus un nom, c'est un accident de mise en page. */
+    white-space: nowrap;
+    font-size: 16px;
+    font-weight: 600;
+    border-color: var(--border);
+    background: var(--surface);
+}
+
+body.disposition-nouvelle .bb-outil {
+    width: 56px;
+    height: 56px;
+    border-radius: var(--arrondi);
+}
+
+body.disposition-nouvelle .bb-epingles {
+    min-height: 56px;
+}
+
+/* ET LE VIDE SE DIT. Une zone muette laisse croire que la bande est
+   cassée ; cette phrase est le seul endroit où l'application enseigne le
+   catalogue. */
+body.disposition-nouvelle .bb-vide {
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+body.disposition-nouvelle #board {
+    height: calc(100vh - var(--bb-haut, 72px));
+}
+
+/* LE VIEUX TIROIR DU BAS MONTE D'UNE BANDE, IL NE DISPARAÎT PAS.
+   Il porte encore des outils que rien d'autre n'offre ; le faire disparaître
+   maintenant retirerait des fonctions au nom d'une mise en page. Il se posera
+   ailleurs quand le bandeau saura les porter — d'ici là il travaille, un
+   étage plus haut, et rien ne se chevauche. */
+body.disposition-nouvelle #bottom-drawer {
+    bottom: var(--bb-haut, 72px);
+}
+
+/* Et la poignée qui l'ouvre monte avec lui : une poignée qui reste sous la
+   bande est une poignée qu'on ne peut plus prendre. */
+body.disposition-nouvelle #bottom-drawer-handle {
+    bottom: var(--bb-haut, 72px);
+}

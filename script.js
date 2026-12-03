@@ -58282,3 +58282,339 @@ window.addEventListener('load', () => {
         ouvrirLeCatalogue();
     }, true);
 })();
+
+// =========================================================================
+// LE BANDEAU DU BAS — LE GESTE
+//
+// « Mais tu peux pas me faire la bande du bas et du haut ? »
+//
+// LA RÈGLE, ET ELLE EST PHYSIQUE : EN HAUT ON LIT, EN BAS ON TOUCHE.
+// Un tableau fait deux mètres. Ce que la main cherche plusieurs fois par
+// heure doit être à hauteur de main — pour l'enseignant après trois heures
+// de cours, et pour un élève de sixième, qui n'atteindra jamais le haut.
+// Ce qu'on consulte sans y toucher monte. C'est le seul critère qui ne se
+// discute pas, parce qu'il ne dépend pas du goût.
+//
+// TROIS ISSUES, PAS DEUX. Pour chaque élément :
+//   — la main y va plusieurs fois par heure ? → ici, en bas ;
+//   — on le regarde sans y toucher ?          → le bandeau du haut ;
+//   — on y va pour CHERCHER ?                 → le catalogue.
+// La troisième est celle qui empêche le mélange que l'on craignait :
+// « Tu n'as pas peur d'un mélange d'outil et de rubrique ? » Une rubrique
+// n'est pas un outil, c'est un moyen de TROUVER un outil : elle vit donc
+// là où l'on va chercher, et nulle part ailleurs. Ce bandeau ne sert pas à
+// trouver, il sert à ATTEINDRE ce qu'on a déjà choisi. Donc aucune
+// rubrique ici, aucun filtre, aucune loupe, jamais.
+//
+// IL NE VOLE RIEN AU COIN DE L'ÉCRAN, IL EN FAIT DES COPIES.
+//
+// C'est le code qui m'a corrigé, et il avait raison. J'allais déménager les
+// flèches de « #ecran-pages » vers ici — jusqu'à lire le commentaire de
+// « majLesPagesDeLEcran » : la demande d'origine était « il faudrait aussi
+// pouvoir supprimer facilement une page EN MODE PLEIN ÉCRAN », et un
+// contrôle du chapitre 15 la tient. Or les bandeaux se rentrent en plein
+// écran. Déménager les flèches les aurait emportées avec eux, et aurait
+// retiré en projection le geste même qu'on avait demandé pour la
+// projection.
+//
+// Donc on copie. « clonePluginButton » fait déjà exactement cela ailleurs :
+// une copie dont le clic appelle l'original. Le coin garde son office
+// intact, le bandeau offre le chemin bas pour l'usage ordinaire, et il n'y
+// a toujours qu'une seule vérité — celle du bouton d'origine.
+//
+// PLEINE LARGEUR, MAIS LE CONTENU GROUPÉ.
+//
+// « J'aimerais bien que la barre du bas fasse toute la largeur. » Elle la
+// fait : c'est ce qui la fait lire comme une surface, et non comme une
+// quatrième barre qui flotte. Mais son CONTENU tient dans une envergure de
+// bras, et il commence là où la colonne de gauche s'arrête — sinon les
+// instruments et les plugins se télescopent dans le même coin. Pleine
+// largeur ne doit pas vouloir dire deux mètres de marche entre deux clics.
+// La moitié droite n'est pas perdue : c'est là qu'un élève écrit, et là que
+// la main se pose sans rien déclencher.
+// =========================================================================
+(function () {
+    const ID = 'bande-bas';
+    const COPIES = [
+        { source: 'btn-ecran-page-prec', nom: 'Page précédente' },
+        { source: 'btn-ecran-page-suiv', nom: 'Page suivante' },
+        { source: 'btn-ecran-page-plus', nom: 'Ajouter une page vierge' }
+    ];
+
+    function construire() {
+        const bande = document.createElement('div');
+        bande.id = ID;
+
+        const groupe = document.createElement('div');
+        groupe.className = 'bb-groupe';
+
+        groupe.appendChild(zoneDesPages());
+        groupe.appendChild(zoneDesEpingles());
+        groupe.appendChild(zoneDesPortes());
+
+        bande.appendChild(groupe);
+        document.body.appendChild(bande);
+        return bande;
+    }
+
+    // --- LA PAGE : trois copies des boutons du coin ---
+    function zoneDesPages() {
+        const z = document.createElement('div');
+        z.className = 'bb-zone bb-pages';
+        COPIES.forEach(({ source, nom }) => {
+            const src = document.getElementById(source);
+            if (!src) return;
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'bb-btn bb-page';
+            b.dataset.source = source;
+            b.textContent = src.textContent.trim();
+            b.setAttribute('aria-label', nom);
+            b.setAttribute('data-tooltip', nom);
+            // LE CLIC APPELLE L'ORIGINAL. Pas une seconde implémentation de
+            // « tourner la page » : celle du coin sait déjà prévenir, mettre
+            // le rang à jour et refuser de sortir des bornes.
+            b.addEventListener('click', () => src.click());
+            z.appendChild(b);
+        });
+        return z;
+    }
+
+    // ET L'ÉTAT SUIT L'ORIGINAL, IL NE SE DEVINE PAS. « majLesPagesDeLEcran »
+    // grise la flèche quand il n'y a pas de page de ce côté. Une copie qui
+    // reste vive là où l'original est grisé mentirait : on appuierait sur une
+    // flèche active pour que rien ne se passe. On recopie donc l'état depuis
+    // la source au lieu de recalculer la même condition ici — deux calculs de
+    // la même chose finissent toujours par ne plus dire la même.
+    function suivreLEtatDesPages() {
+        const bande = document.getElementById(ID);
+        if (!bande) return;
+        bande.querySelectorAll('.bb-page').forEach(b => {
+            const src = document.getElementById(b.dataset.source);
+            if (src) b.disabled = !!src.disabled;
+        });
+    }
+
+    // --- LES OUTILS ÉPINGLÉS : la maison de la main ---
+    function zoneDesEpingles() {
+        const z = document.createElement('div');
+        z.className = 'bb-zone bb-epingles';
+        remplirLesEpingles(z);
+        return z;
+    }
+
+    function remplirLesEpingles(z) {
+        z.innerHTML = '';
+        const ids = (typeof getFavoriteToolIds === 'function') ? getFavoriteToolIds() : [];
+        if (!ids.length) {
+            // ET LE VIDE SE DIT. Un bandeau qui ne montre rien laisse croire
+            // qu'il est cassé ; celui-ci dit où l'on épingle, et c'est la
+            // seule phrase de l'application qui enseigne le catalogue.
+            const mot = document.createElement('span');
+            mot.className = 'bb-vide';
+            mot.textContent = 'Épinglez vos outils depuis « Tous les outils »';
+            z.appendChild(mot);
+            return;
+        }
+        // SIX, PAS QUATRE-VINGT-ONZE, ET LA LIMITE SE JUSTIFIE.
+        //
+        // Ce n'est pas une largeur qui borne cette zone — j'ai essayé deux
+        // plafonds de pixels, le second coupait « Tous les outils » sur deux
+        // lignes. C'est un NOMBRE, et il dit quelque chose : au-delà de six
+        // dessins côte à côte, on ne reconnaît plus, on relit ; on ne tend
+        // plus la main, on CHERCHE. Or chercher est le métier du catalogue.
+        // Les épingles suivantes ne sont pas perdues : elles sont dans la
+        // rubrique « Favoris », à une porte d'ici.
+        ids.slice(0, 6).forEach(id => {
+            const src = (typeof getPluginSourceButton === 'function')
+                ? getPluginSourceButton(id) : null;
+            const copie = (src && typeof clonePluginButton === 'function')
+                ? clonePluginButton(src, id) : null;
+            if (copie) {
+                copie.classList.add('bb-outil');
+                z.appendChild(copie);
+            }
+        });
+
+        // ET LE RESTE EST ANNONCÉ, IL NE DISPARAÎT PAS EN SILENCE.
+        //
+        // Le contrôle l'a attrapé : la bande posait six outils et laissait
+        // tomber les autres sans rien dire. On aurait épinglé un septième
+        // outil, il n'aurait paru nulle part, et l'on aurait cru l'étoile
+        // cassée. Un plafond qu'on ne voit pas est indiscernable d'un bogue.
+        if (ids.length > 6) {
+            const reste = document.createElement('span');
+            reste.className = 'bb-vide';
+            reste.textContent = '+' + (ids.length - 6) + ' dans Favoris';
+            z.appendChild(reste);
+        }
+    }
+
+    // --- LES TROIS PORTES, ET ELLES SONT NOMMÉES ---
+    //
+    // J'EN AVAIS ANNONCÉ DEUX. C'est l'inventaire des meubles d'aujourd'hui
+    // qui en a imposé une troisième, et il vaut mieux l'écrire que de la
+    // faire passer pour un choix d'origine.
+    //
+    // Le tiroir du bas porte trente-neuf boutons, l'explorateur de droite
+    // deux onglets. Les vingt boutons de fichier et l'onglet « Tableaux »
+    // sont la vie de la SÉANCE. Six — aimant, zoom, tout voir, loupe — sont
+    // des INSTRUMENTS et remontent dans la colonne. Mais l'onglet
+    // « Interfaces » n'est rien de tout cela : ce n'est ni une séance, ni un
+    // outil qu'on pose, ni quelque chose qu'on cherche. C'est l'APPLICATION
+    // elle-même — quelles barres, quels libellés, quel thème.
+    //
+    // Le faire entrer de force dans « Séance » aurait été exactement le
+    // mélange qu'on cherche à éviter, celui-là même qu'on refuse aux
+    // rubriques. Trois noms partagent donc la totalité : ce qu'on pose, la
+    // leçon, l'outil lui-même. Et trois mots côte à côte restent UNE rangée
+    // à apprendre — c'est la quatrième qui aurait coûté cher.
+    //
+    // Elles ne portent ni compte, ni rubrique, ni pastille : ce qu'il y a
+    // derrière se lit derrière.
+    function zoneDesPortes() {
+        const z = document.createElement('div');
+        z.className = 'bb-zone bb-portes';
+
+        const tous = document.createElement('button');
+        tous.type = 'button';
+        tous.className = 'bb-btn bb-porte';
+        tous.id = 'bb-porte-outils';
+        tous.textContent = 'Tous les outils';
+        tous.setAttribute('data-tooltip', 'Parcourir et chercher les 91 outils, les épingler, les ranger dans une barre');
+        tous.addEventListener('click', () => {
+            if (typeof window.ouvrirLeCatalogue === 'function') window.ouvrirLeCatalogue();
+        });
+        z.appendChild(tous);
+
+        const seance = document.createElement('button');
+        seance.type = 'button';
+        seance.className = 'bb-btn bb-porte';
+        seance.id = 'bb-porte-seance';
+        seance.textContent = 'Séance';
+        seance.setAttribute('data-tooltip', 'La séance en cours, et mes tableaux');
+        // ELLE OUVRE CE QUI EXISTE DÉJÀ. Le tiroir de droite tient la liste
+        // des tableaux depuis toujours ; cette porte est le chemin bas vers
+        // lui, pas un second panneau qui dirait la même chose. Le tiroir
+        // disparaîtra quand le bandeau du haut portera la séance — d'ici là,
+        // le meuble d'origine travaille, et rien n'est en double.
+        seance.addEventListener('click', () => {
+            if (typeof switchDrawerTab === 'function') switchDrawerTab('tableaux');
+            if (typeof toggleRightDrawer === 'function') toggleRightDrawer();
+        });
+        z.appendChild(seance);
+
+        const reglages = document.createElement('button');
+        reglages.type = 'button';
+        reglages.className = 'bb-btn bb-porte';
+        reglages.id = 'bb-porte-reglages';
+        reglages.textContent = 'Réglages';
+        reglages.setAttribute('data-tooltip', 'L\'application elle-même : interfaces, apparence, libellés');
+        // ELLE AUSSI OUVRE CE QUI EXISTE. « ouvrirLApparenceDesFenetres »
+        // tient déjà l'apparence et les réglages de barre ; les interfaces
+        // l'y rejoindront quand le tiroir de droite s'en ira. On ne crée pas
+        // un panneau de réglages vide en attendant : une porte doit ouvrir
+        // sur quelque chose dès le premier jour.
+        reglages.addEventListener('click', () => {
+            if (typeof ouvrirLApparenceDesFenetres === 'function') ouvrirLApparenceDesFenetres();
+        });
+        z.appendChild(reglages);
+
+        return z;
+    }
+
+    // LE CONTENU COMMENCE OÙ LA COLONNE S'ARRÊTE, ET C'EST MESURÉ, PAS DEVINÉ.
+    // La colonne de gauche change de largeur avec les libellés et le mode
+    // court. Un retrait écrit en dur dans la feuille de style aurait été juste
+    // un jour et faux le lendemain.
+    // ET LA COLONNE N'EST PAS CELLE QU'ON CROIT. « #bar-tools » est en
+    // « display:none » : ce qu'on voit à gauche est une barre personnalisée,
+    // « #system-toolbar-main », que l'on peut déplacer, détacher et refaire.
+    // Viser l'identifiant attendu aurait donné un retrait de seize pixels,
+    // juste sur une capture d'écran et faux dans la classe. On mesure donc ce
+    // qui occupe VRAIMENT le bord gauche, quel que soit son nom.
+    function poserLeDepart() {
+        const bande = document.getElementById(ID);
+        if (!bande) return;
+        const haut = bande.getBoundingClientRect().top;
+        const bord = window.innerWidth * 0.25;
+        let depart = 16;
+        document.querySelectorAll('#bar-tools, #custom-bars-container .custom-toolbar')
+            .forEach(el => {
+                const r = el.getBoundingClientRect();
+                if (r.width <= 0 || r.left > bord) return;
+                // ET SEULEMENT SI ELLE DESCEND JUSQU'ICI. La colonne s'arrête
+                // d'ordinaire bien au-dessus de la bande : lui réserver cent
+                // pixels dans tous les cas pousserait le contenu vers la
+                // droite pour rien, c'est-à-dire plus loin de la main. On
+                // s'écarte quand elle gêne, pas par principe — et une barre
+                // détachée qu'on pose en bas à gauche gêne, elle.
+                if (r.bottom <= haut) return;
+                depart = Math.max(depart, Math.round(r.right) + 16);
+            });
+        bande.style.setProperty('--bb-depart', depart + 'px');
+    }
+
+    function rafraichir() {
+        const bande = document.getElementById(ID);
+        if (!bande) return;
+        const z = bande.querySelector('.bb-epingles');
+        if (z) remplirLesEpingles(z);
+        suivreLEtatDesPages();
+        poserLeDepart();
+    }
+    window.rafraichirLeBandeauDuBas = rafraichir;
+
+    function lever() {
+        if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
+        let bande = document.getElementById(ID);
+        if (!bande) bande = construire();
+        rafraichir();
+
+        // L'ÉTAT DES FLÈCHES VIENT DE LA SOURCE, QUAND LA SOURCE CHANGE.
+        // Pas de minuterie qui relirait dix fois par seconde un état qui
+        // bouge dix fois par heure.
+        ['btn-ecran-page-prec', 'btn-ecran-page-suiv'].forEach(id => {
+            const src = document.getElementById(id);
+            if (!src) return;
+            new MutationObserver(suivreLEtatDesPages)
+                .observe(src, { attributes: true, attributeFilter: ['disabled'] });
+        });
+        // ET LES ÉPINGLES SUIVENT LA GRILLE, PAS « storage ».
+        //
+        // J'avais écouté l'événement « storage » — et la mesure a dit non :
+        // il ne se déclenche QUE dans les autres onglets, jamais dans celui
+        // qui écrit. On épinglait dans le catalogue, la bande restait vide.
+        //
+        // La bonne source était sous la main : « togglePluginFavorite »
+        // resynchronise déjà les étoiles de « #plugins-grid » à chaque
+        // changement. On regarde donc la grille bouger, exactement comme on
+        // regarde les flèches du coin se griser. Une seule vérité, et c'est
+        // toujours celle de l'application.
+        const grille = document.getElementById('plugins-grid');
+        if (grille) {
+            new MutationObserver(rafraichir).observe(grille, {
+                subtree: true, attributes: true, attributeFilter: ['class']
+            });
+        }
+        window.addEventListener('resize', poserLeDepart);
+        // LES BARRES NAISSENT APRÈS NOUS, ET ELLES BOUGENT. Celle de gauche
+        // est une barre personnalisée : elle se construit plus tard que ce
+        // bandeau, on la déplace, on la détache, on en crée d'autres. Mesurer
+        // une fois au démarrage aurait donné un retrait juste à la première
+        // seconde et faux pour le reste de l'heure.
+        const bac = document.getElementById('custom-bars-container');
+        if (bac) {
+            new MutationObserver(poserLeDepart).observe(bac, {
+                childList: true, subtree: true,
+                attributes: true, attributeFilter: ['style', 'class']
+            });
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', lever);
+    } else {
+        lever();
+    }
+})();
