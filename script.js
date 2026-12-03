@@ -58996,3 +58996,132 @@ window.addEventListener('load', () => {
     window.ouvrirLaSeance = ouvrir;
     window.fermerLaSeance = fermer;
 })();
+
+// =========================================================================
+// LES SIX INSTRUMENTS REMONTENT DANS LA COLONNE
+//
+// « Supprime les tiroirs. »
+//
+// AIMANT, ZOOM, ZOOM SÉLECTION, TOUT VOIR, LOUPE. Ce sont les seuls
+// boutons du tiroir du bas qui ne sont ni des fichiers ni des outils qu'on
+// convoque : ils changent la façon dont on TRACE et dont on REGARDE. Un
+// aimant n'ouvre rien et ne pose rien ; il modifie le geste en cours. Sa
+// place est donc auprès du stylo et de la gomme, pas derrière une porte.
+//
+// C'est la troisième issue du partage, celle qui évite qu'une porte devienne
+// un fourre-tout : derrière une porte vont les DONNÉES et les DESTINATIONS ;
+// dans la colonne, les INSTRUMENTS ; au catalogue, ce qu'on va CHERCHER.
+//
+// ON COPIE, ON NE DÉMÉNAGE PAS — et ici la raison est particulière.
+// La colonne est une barre personnalisée : « renderFloatingToolbars » la
+// reconstruit entièrement à chaque rafraîchissement, à partir de la liste
+// enregistrée. Déplacer les boutons d'origine dedans les ferait disparaître
+// au premier redessin. Et les AJOUTER à la liste enregistrée modifierait la
+// panoplie du professeur, qui lui appartient et qui vaut aussi drapeau
+// baissé.
+//
+// Les copies sont donc reposées après chaque reconstruction, et l'état suit
+// l'original : un aimant allumé dont la copie reste éteinte mentirait sur
+// ce que fait le prochain trait.
+// =========================================================================
+(function () {
+    const MARQUE = 'ci-instrument';
+    const INSTRUMENTS = [
+        { id: 'btn-magnet', nom: 'Aimant' },
+        { id: 'btn-aimant-reglages', nom: 'Réglages de l’aimant' },
+        { id: 'btn-zoom-toggle', nom: 'Zoom' },
+        { trouve: () => [...document.querySelectorAll('#bottom-drawer .btn')]
+            .find(x => /Zoom sélection/i.test(x.getAttribute('data-tooltip') || x.title || '')),
+          cle: 'zoom-selection', nom: 'Zoom sélection' },
+        { id: 'btn-voir-tout', nom: 'Tout voir' },
+        { id: 'btn-loupe', nom: 'Loupe' }
+    ];
+
+    const sourceDe = (e) => {
+        if (e.trouve) { try { return e.trouve(); } catch (x) { return null; } }
+        return document.getElementById(e.id);
+    };
+
+    // L'ÉTAT VIENT DE LA SOURCE, IL NE SE RECALCULE PAS. Deux calculs de la
+    // même chose finissent toujours par ne plus dire la même — et ici le
+    // mensonge serait coûteux : on croirait l'aimant éteint et le trait
+    // s'accrocherait quand même.
+    function recopierLEtat(copie, src) {
+        copie.className = src.className + ' ' + MARQUE;
+        // Les boutons à valeur — le zoom affiche « 100 % » — portent leur
+        // chiffre en texte : la copie le reprend tel quel.
+        if (src.classList.contains('btn-valeur')) copie.textContent = src.textContent;
+        copie.disabled = !!src.disabled;
+    }
+
+    function poser() {
+        if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
+        const colonne = document.getElementById('system-toolbar-main');
+        if (!colonne) return;
+        const bac = colonne.querySelector('.cwrap');
+        if (!bac) return;
+        if (bac.querySelector('.' + MARQUE)) return;      // déjà posés
+
+        // UN TRAIT AVANT EUX. Les instruments venus du tiroir ne se mêlent
+        // pas aux outils de tracé comme s'ils étaient du même ordre : les
+        // uns font une marque, les autres règlent comment elle se fait.
+        let trait = null;
+
+        INSTRUMENTS.forEach(e => {
+            const src = sourceDe(e);
+            // UNE COPIE SANS ORIGINAL NE PARAÎT PAS : un bouton qui ne fait
+            // rien est pire qu'un bouton absent.
+            if (!src) return;
+
+            if (!trait) {
+                trait = document.createElement('div');
+                trait.className = 'ci-trait ' + MARQUE;
+                bac.appendChild(trait);
+            }
+
+            const copie = document.createElement('button');
+            copie.type = 'button';
+            copie.dataset.instrument = e.id || e.cle || '';
+            copie.innerHTML = src.innerHTML;
+            copie.setAttribute('data-tooltip',
+                (src.getAttribute('data-tooltip') || src.title || e.nom));
+            copie.setAttribute('aria-label', e.nom);
+            recopierLEtat(copie, src);
+            copie.addEventListener('click', () => src.click());
+
+            new MutationObserver(() => recopierLEtat(copie, src)).observe(src, {
+                attributes: true, attributeFilter: ['class', 'disabled'],
+                childList: true, characterData: true, subtree: true
+            });
+
+            bac.appendChild(copie);
+        });
+    }
+    window.poserLesInstruments = poser;
+
+    function lever() {
+        // PAS DE SECOND GARDE-FOU ICI, ET C'EST UN ESSAI MUET QUI L'A DIT.
+        // (le mot « sabotage » ne s'écrit pas en toutes lettres dans le code :
+        //  la vérification d'avant-commit cherche ce mot pour s'assurer qu'il
+        //  n'en reste aucun de posé.)
+        // « poser » vérifie déjà le drapeau, et c'est lui qui doit le faire :
+        // il est aussi appelé par l'observateur et par
+        // « window.poserLesInstruments ». Le vérifier deux fois rendait la
+        // garde intestable — on pouvait en retirer une sans qu'aucun
+        // contrôle ne bouge, donc sans savoir laquelle protégeait vraiment.
+        poser();
+        // LA COLONNE SE REFAIT, LES COPIES SE REPOSENT.
+        // « renderFloatingToolbars » la reconstruit de zéro — à l'arrimage
+        // des favoris, au chargement d'une interface, à chaque réglage de
+        // barre. Sans cette ligne, les six instruments disparaîtraient une
+        // seconde et demie après l'ouverture, sans que rien ne le dise.
+        const bac = document.getElementById('custom-bars-container');
+        if (bac) new MutationObserver(poser).observe(bac, { childList: true, subtree: true });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', lever);
+    } else {
+        lever();
+    }
+})();

@@ -16365,3 +16365,13 @@ body.disposition-nouvelle #classe-boite * {
 #panneau-seance .ps-rouge:hover {
     background: color-mix(in srgb, var(--red) 14%, transparent);
 }
+
+/* LES SIX INSTRUMENTS VENUS DU TIROIR, DANS LA COLONNE.
+   Un trait les sépare des outils de tracé : les uns font une marque, les
+   autres règlent comment elle se fait. */
+body.disposition-nouvelle .ci-trait {
+    height: 1px;
+    background: var(--border);
+    margin: 6px 4px;
+    grid-column: 1 / -1;
+}
