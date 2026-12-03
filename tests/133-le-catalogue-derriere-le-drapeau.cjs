@@ -313,6 +313,127 @@ module.exports = async function (browser) {
     r.egal('et appelle le vrai bouton de la grille', posee.appele, 1);
     r.verifie('le catalogue se referme derrière elle', posee.referme);
 
+    // --- ON ÉPINGLE DEPUIS LE CATALOGUE ---
+    //
+    //   « Il faudrait pouvoir créer des favoris et autres. »
+    //
+    // ET C'EST L'ÉTOILE DE L'APPLICATION, PAS UNE SECONDE. « board_favorites »
+    // existe depuis longtemps, avec sa barre, son filtre et ses étoiles dans
+    // la grille. Le catalogue appelle « togglePluginFavorite » plutôt que de
+    // tenir sa propre liste : deux listes auraient fini par ne plus dire la
+    // même chose, et c'est exactement l'erreur qu'on a faite deux fois cette
+    // semaine — réécrire ce que ce fichier sait déjà faire.
+    const epingle = await page.evaluate(async () => {
+        // LA FORME DE RETOUR EST TOUJOURS COMPLÈTE, MÊME QUAND RIEN N'EST LÀ.
+        // Un bloc qui plante ne mesure plus rien : les six contrôles suivants
+        // disparaissent d'un coup au lieu de tomber un par un en disant ce qui
+        // manque. On a déjà payé cette leçon deux fois dans ce chapitre.
+        const rien = {
+            absent: true, nom: '', avant: '', apres: '', posee: -1,
+            memoire: [-1], dansFavoris: -1, dansLaGrille: -1
+        };
+        const c = document.getElementById('catalogue');
+        if (!c) return rien;
+        const famille = (cat) => [...c.querySelectorAll('.cat-famille')]
+            .find(x => x.dataset.cat === cat);
+        const compteFav = () => ((famille('fav') || document.createElement('i'))
+            .querySelector('.cat-n') || {}).textContent;
+        const avant = compteFav();
+        const etoile = c.querySelector('.cat-etoile');
+        if (!etoile) return rien;
+        const nom = etoile.closest('.cat-case').querySelector('.cat-carte').dataset.pourOutil;
+        etoile.click();
+        await new Promise(k => setTimeout(k, 350));
+        const apres = compteFav();
+        const posee = [...c.querySelectorAll('.cat-etoile')]
+            .filter(x => x.classList.contains('posee')).length;
+        // ET LA RUBRIQUE « FAVORIS » LE MONTRE : le compte qui monte sans que
+        // la rubrique suive ne serait qu'un chiffre.
+        if (famille('fav')) famille('fav').click();
+        await new Promise(k => setTimeout(k, 250));
+        const dansFavoris = c.querySelectorAll('.cat-carte').length;
+        return {
+            nom, avant, apres, posee, dansFavoris,
+            memoire: JSON.parse(localStorage.getItem('board_favorites') || '[]'),
+            // L'étoile de la grille d'origine doit suivre : c'est la même
+            // vérité, et elle a deux endroits où se montrer.
+            dansLaGrille: [...document.querySelectorAll('#plugins-grid .btn')]
+                .filter(x => x.classList.contains('is-fav')).length
+        };
+    });
+    r.verifie('le catalogue porte une étoile sur chaque outil', !epingle.absent);
+    r.egal('épingler fait monter le compte des favoris',
+        [epingle.avant, epingle.apres], ['0', '1']);
+    r.egal('une seule étoile est posée', epingle.posee, 1);
+    r.verifie('et c\'est la liste de l\'application qui l\'enregistre',
+        epingle.memoire.length === 1, JSON.stringify(epingle.memoire));
+    r.egal('la grille d\'origine porte la même étoile', epingle.dansLaGrille, 1);
+    r.egal('et la rubrique « Favoris » montre l\'outil épinglé',
+        epingle.dansFavoris, 1);
+
+    // ET ON LE DÉSÉPINGLE DU MÊME GESTE : une bascule qui ne bascule que dans
+    // un sens oblige à aller défaire ailleurs ce qu'on a fait ici.
+    const desepingle = await page.evaluate(async () => {
+        const c = document.getElementById('catalogue');
+        const etoile = c && c.querySelector('.cat-etoile');
+        if (!etoile) return { reste: -1, memoire: [-1] };
+        etoile.click();
+        await new Promise(k => setTimeout(k, 350));
+        const fav = [...c.querySelectorAll('.cat-famille')]
+            .find(x => x.dataset.cat === 'fav');
+        return {
+            reste: ((fav || document.createElement('i'))
+                .querySelector('.cat-n') || {}).textContent,
+            memoire: JSON.parse(localStorage.getItem('board_favorites') || '[]')
+        };
+    });
+    r.egal('le même geste retire des favoris', desepingle.memoire, []);
+    // Et il affiche « 0 », il ne s'efface pas : une rubrique vide qui le DIT
+    // vaut mieux qu'une rubrique vide qui se tait — on sait qu'on n'a encore
+    // rien épinglé, au lieu de se demander si le compte est cassé.
+    r.egal('et le compte redescend à zéro, en le disant', desepingle.reste, '0');
+
+    // --- ET ON RANGE DANS UNE BARRE ---
+    //
+    // Vos barres acceptent déjà les plugins autant que les outils de tracé.
+    // Ce qui manquait, c'était de pouvoir y déposer un outil sans l'avoir
+    // d'abord retrouvé dans la grille des quatre-vingt-onze.
+    const rangement = await page.evaluate(async () => {
+        const c = document.getElementById('catalogue');
+        if (!c) return { absent: true, entrees: [], avant: -1, apres: -2, referme: false };
+        const tout = [...c.querySelectorAll('.cat-famille')].find(x => x.dataset.cat === 'tout');
+        if (tout) tout.click();
+        await new Promise(k => setTimeout(k, 250));
+        const barresAvant = getStoredFloatingToolbars();
+        const combien = (tb) => (tb.items || []).length;
+        const avant = barresAvant.length ? combien(barresAvant[0]) : -1;
+        const plus = c.querySelector('.cat-plus');
+        if (!plus) return { absent: true, entrees: [], avant, apres: avant - 1, referme: false };
+        plus.click();
+        await new Promise(k => setTimeout(k, 250));
+        const menu = c.querySelector('.cat-barres');
+        const entrees = menu ? [...menu.querySelectorAll('button')].map(x => x.textContent) : [];
+        // La première entrée est une barre existante : on y range.
+        if (menu && barresAvant.length) menu.querySelector('.cat-barre').click();
+        await new Promise(k => setTimeout(k, 300));
+        const barresApres = getStoredFloatingToolbars();
+        return {
+            entrees, avant,
+            apres: barresApres.length ? combien(barresApres[0]) : -2,
+            // Le menu se referme derrière le choix : un menu qui reste ouvert
+            // sur une grille qu'on parcourt devient un obstacle.
+            referme: !c.querySelector('.cat-barres')
+        };
+    });
+    r.verifie('le « + » propose les barres existantes',
+        rangement.entrees.length >= 2, JSON.stringify(rangement.entrees));
+    r.verifie('et la dernière entrée propose d\'en créer une',
+        /nouvelle|créer/i.test(rangement.entrees[rangement.entrees.length - 1] || ''),
+        JSON.stringify(rangement.entrees));
+    r.egal('ranger ajoute bien l\'outil à la barre',
+        rangement.apres, rangement.avant + 1);
+    r.verifie('et le menu se referme derrière le choix', rangement.referme);
+
     // =====================================================================
     // ET LE CHEMIN DU RETOUR : « index1.html »
     // =====================================================================

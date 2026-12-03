@@ -58062,6 +58062,13 @@ window.addEventListener('load', () => {
             return;
         }
         vus.forEach(b => {
+            // UNE CASE, PAS UN BOUTON. La carte porte maintenant trois
+            // commandes — poser l'outil, l'épingler, le ranger dans une barre —
+            // et l'on n'emboîte pas des boutons les uns dans les autres : le
+            // clavier n'y arrive plus et les lecteurs d'écran non plus.
+            const case_ = document.createElement('div');
+            case_.className = 'cat-case';
+
             const carte = document.createElement('button');
             carte.type = 'button';
             carte.className = 'cat-carte';
@@ -58081,11 +58088,118 @@ window.addEventListener('load', () => {
                 fermerLeCatalogue();
                 b.click();
             });
-            grille.appendChild(carte);
+            case_.appendChild(carte);
+
+            // L'ÉTOILE — ET C'EST CELLE DE L'APPLICATION, PAS UNE SECONDE.
+            // « board_favorites » existe depuis longtemps, avec sa barre, son
+            // filtre et ses étoiles dans la grille. Le catalogue n'en invente
+            // pas d'autre : il appelle « togglePluginFavorite », qui normalise
+            // le nom, enregistre, resynchronise la grille et refait la barre
+            // des favoris. Écrire notre propre liste aurait donné deux vérités
+            // sur la même question.
+            const epingle = b.classList.contains('is-fav');
+            const etoile = document.createElement('button');
+            etoile.type = 'button';
+            etoile.className = 'cat-etoile' + (epingle ? ' posee' : '');
+            etoile.setAttribute('aria-pressed', epingle ? 'true' : 'false');
+            etoile.setAttribute('aria-label',
+                (epingle ? 'Retirer des favoris : ' : 'Ajouter aux favoris : ') + nomDe(b));
+            etoile.innerHTML = '<svg viewBox="0 0 24 24" stroke="currentColor"'
+                + ' stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">'
+                + '<path d="M12 4l2.3 5.2 5.7.5-4.3 3.7 1.3 5.6L12 16l-5 3 1.3-5.6'
+                + 'L4 9.7l5.7-.5z"/></svg>';
+            etoile.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (typeof togglePluginFavorite === 'function') {
+                    togglePluginFavorite(e, b.dataset.pluginKey || b.dataset.pluginId
+                        || b.getAttribute('data-tooltip') || b.title || '');
+                }
+                // Le compte des favoris vient de changer : on refait la colonne
+                // et la grille plutôt que de corriger trois endroits à la main.
+                remplir(document.getElementById(ID));
+            });
+            case_.appendChild(etoile);
+
+            // ET LE RANGEMENT DANS UNE BARRE. Vos barres acceptent déjà les
+            // plugins autant que les outils de tracé ; ce qui manquait, c'était
+            // de pouvoir y déposer un outil sans l'avoir d'abord retrouvé dans
+            // la grille des quatre-vingt-onze.
+            const plus = document.createElement('button');
+            plus.type = 'button';
+            plus.className = 'cat-plus';
+            plus.setAttribute('aria-label', 'Ranger dans une barre : ' + nomDe(b));
+            plus.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+                + ' stroke-width="2.2" stroke-linecap="round" aria-hidden="true">'
+                + '<path d="M12 5v14M5 12h14"/></svg>';
+            plus.addEventListener('click', (e) => {
+                e.stopPropagation();
+                ouvrirLeChoixDesBarres(case_, b);
+            });
+            case_.appendChild(plus);
+
+            grille.appendChild(case_);
         });
     }
 
+    function fermerLesMenus() {
+        document.querySelectorAll('#' + ID + ' .cat-barres').forEach(m => m.remove());
+    }
+
+    function ouvrirLeChoixDesBarres(case_, outil) {
+        const dejaLa = case_.querySelector('.cat-barres');
+        fermerLesMenus();
+        if (dejaLa) return;                       // un second appui referme
+
+        const id = outil.dataset.pluginKey || outil.dataset.pluginId
+            || outil.getAttribute('data-tooltip') || outil.title || '';
+        const barres = (typeof getStoredFloatingToolbars === 'function')
+            ? getStoredFloatingToolbars() : [];
+
+        const menu = document.createElement('div');
+        menu.className = 'cat-barres';
+        const titre = document.createElement('span');
+        titre.className = 'cat-barres-titre';
+        titre.textContent = 'Dans quelle barre ?';
+        menu.appendChild(titre);
+
+        barres.forEach((tb, i) => {
+            const l = document.createElement('button');
+            l.type = 'button';
+            l.className = 'cat-barre';
+            l.textContent = (tb.nom || tb.name || ('Barre ' + (i + 1)))
+                + ' · ' + ((tb.items || []).length) + ' outils';
+            l.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (typeof addPluginToFloatingToolbar === 'function') {
+                    addPluginToFloatingToolbar(tb.id, id);
+                }
+                fermerLesMenus();
+                if (typeof showToast === 'function') showToast('Rangé dans la barre');
+            });
+            menu.appendChild(l);
+        });
+
+        const neuve = document.createElement('button');
+        neuve.type = 'button';
+        neuve.className = 'cat-barre cat-barre-neuve';
+        neuve.textContent = barres.length ? 'Une nouvelle barre' : 'Créer une barre';
+        neuve.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (typeof createFloatingToolbar === 'function') {
+                // Elle naît sous la main, pas dans un coin : on vient de
+                // désigner un outil, la barre se pose là où on regarde.
+                createFloatingToolbar(120, 140, [id]);
+            }
+            fermerLesMenus();
+            fermerLeCatalogue();
+            if (typeof showToast === 'function') showToast('Nouvelle barre créée');
+        });
+        menu.appendChild(neuve);
+        case_.appendChild(menu);
+    }
+
     function remplir(boite) {
+        fermerLesMenus();
         dessinerLesFamilles(boite);
         dessinerLesOutils(boite);
     }

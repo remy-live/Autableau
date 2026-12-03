@@ -15769,11 +15769,98 @@ body.rail-en-place #exit-focus-cross { display: none; }
     align-content: start;
 }
 
+/* LA CASE : la carte, et les deux commandes posées dessus. On n'emboîte pas
+   des boutons dans un bouton — le clavier n'y arrive plus, et les lecteurs
+   d'écran non plus. */
+#catalogue .cat-case { position: relative; }
+
+#catalogue .cat-etoile,
+#catalogue .cat-plus {
+    position: absolute;
+    top: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: #b2bec3;
+    cursor: pointer;
+}
+
+#catalogue .cat-etoile { right: 7px; }
+#catalogue .cat-plus { right: 36px; }
+
+#catalogue .cat-etoile svg,
+#catalogue .cat-plus svg { width: 16px; height: 16px; }
+
+#catalogue .cat-etoile svg { fill: none; }
+
+#catalogue .cat-etoile:hover,
+#catalogue .cat-plus:hover {
+    background: rgba(99, 110, 114, .12);
+    color: var(--texte, #2d3436);
+}
+
+/* POSÉE, L'ÉTOILE SE REMPLIT. Un contour et un aplat se distinguent de loin,
+   au vidéoprojecteur, là où deux nuances de gris ne se distinguent pas. */
+#catalogue .cat-etoile.posee { color: #d39d00; }
+#catalogue .cat-etoile.posee svg { fill: currentColor; }
+
+/* LE CHOIX DE LA BARRE, sous la carte qu'on vient de désigner. */
+#catalogue .cat-barres {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    top: calc(100% + 4px);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 7px;
+    background: var(--surface-pleine, #ffffff);
+    border: 1px solid var(--border, #dfe6e9);
+    border-radius: 11px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, .18);
+}
+
+#catalogue .cat-barres-titre {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--texte-doux, #636e72);
+    padding: 4px 7px 3px;
+}
+
+#catalogue .cat-barre {
+    padding: 7px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--texte, #2d3436);
+    font-family: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+}
+
+#catalogue .cat-barre:hover { background: rgba(99, 110, 114, .12); }
+
+#catalogue .cat-barre-neuve {
+    color: var(--accent, #6c5ce7);
+    font-weight: 600;
+}
+
 #catalogue .cat-carte {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     gap: 7px;
+    width: 100%;
     min-height: 86px;
     box-sizing: border-box;
     padding: 11px 12px;
