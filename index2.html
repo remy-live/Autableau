@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Au Tableau — nouvelle disposition</title>
+<meta name="robots" content="noindex">
+</head>
+<body>
+<!-- CETTE PAGE NE CONTIENT RIEN, ET C'EST TOUT SON INTÉRÊT.
+
+     « Pourquoi ne pas me mettre un index2.html avec tous les changements ? »
+
+     Parce qu'un index2.html qui serait une COPIE coûterait deux fois tout :
+     l'interface entière vit dans « index.html », quatre mille cinq cents
+     lignes dont les trois quarts sont des boîtes de dialogue et du balisage
+     d'outils — l'aide à elle seule en fait huit cent quarante-neuf. Le jour où
+     un plugin ajoute sa dialogue, il faudrait l'ajouter deux fois, ou elle
+     manquerait d'un côté.
+
+     Celle-ci est une PORTE : elle lève le drapeau et s'efface. Vous obtenez
+     l'adresse à vous, celle qu'on met en favori sur le poste de la salle, et
+     pas une ligne n'est dupliquée. « index1.html » fait l'inverse, pour
+     revenir en un clic. -->
+<noscript>Activez JavaScript, puis ouvrez index.html?disposition=nouvelle</noscript>
+<script>
+    // ELLE NE FAIT QUE REDIRIGER, et c'est assez : l'application lit le
+    // paramètre et l'enregistre elle-même. Cette page écrivait aussi dans le
+    // stockage — un sabotage a retiré cette écriture sans qu'un contrôle
+    // bronche, parce qu'elle faisait doublon avec celle d'à côté.
+    location.replace('index.html?disposition=nouvelle');
+</script>
+</body>
+</html>

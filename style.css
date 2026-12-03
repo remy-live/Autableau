@@ -15597,3 +15597,216 @@ body.rail-en-place #exit-focus-cross { display: none; }
 #horloge-en-grand .th-heure { stroke-width: 1.5; }
 #horloge-en-grand .th-minute { stroke-width: 1; }
 #horloge-en-grand .th-axe { fill: var(--texte, #2c3e50); }
+
+/* ==================================================================
+   LE CATALOGUE : UNE COLONNE, PAS UNE BARRE
+   ==================================================================
+   Nommer les rubriques, les compter et tout montrer d'un coup : les trois
+   demandent de la place EN HAUTEUR. Essayé d'abord dans la rangée du panneau
+   des plugins, qui est horizontale et posée sur le tableau — mesuré, elle
+   passait de 650 × 103 à 1226 × 405, soit la moitié haute d'un écran de 800
+   mangée par du mobilier. Ici c'est une fenêtre : elle s'ouvre, on choisit,
+   elle se referme, et le tableau n'a rien perdu entre-temps. */
+#catalogue {
+    position: fixed;
+    left: 50%;
+    top: 12vh;
+    transform: translateX(-50%);
+    width: min(1060px, 92vw);
+    height: min(640px, 74vh);
+    background: var(--surface-pleine, #ffffff);
+    border: 1px solid var(--border, #dfe6e9);
+    border-radius: 16px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .22);
+    /* La visibilité appartient au script, et à lui seul : la fenêtre n'est
+       bâtie qu'à la première ouverture, et c'est « ouvrirLeCatalogue » qui la
+       montre. Une règle « display: none » ici ne faisait que doubler une
+       décision déjà prise ailleurs — un sabotage l'a retirée sans qu'un seul
+       contrôle bronche. */
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-sizing: border-box;
+    z-index: 100040;
+}
+
+#catalogue .cat-corps {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+}
+
+/* LA COLONNE DES RUBRIQUES. Douze familles tiennent les unes sous les autres
+   sans rien coûter à personne — c'est tout ce que la rangée horizontale ne
+   pouvait pas faire. */
+#catalogue .cat-familles {
+    flex: none;
+    width: 212px;
+    box-sizing: border-box;
+    padding: 12px 10px;
+    background: var(--surface-douce, #f8f9fa);
+    border-right: 1px solid var(--border, #dfe6e9);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+}
+
+#catalogue .cat-famille {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: var(--texte, #2d3436);
+    font-family: inherit;
+    font-size: 13.5px;
+    text-align: left;
+    cursor: pointer;
+}
+
+#catalogue .cat-famille:hover { background: rgba(99, 110, 114, .1); }
+
+#catalogue .cat-famille.choisie {
+    background: var(--accent-soft, #ece9ff);
+    color: var(--accent, #6c5ce7);
+    font-weight: 600;
+}
+
+#catalogue .cat-nom { flex: 1 1 auto; min-width: 0; }
+
+/* Le compte : c'est lui qui dit où il y a de quoi chercher. */
+#catalogue .cat-n {
+    flex: none;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 3px 6px;
+    border-radius: 999px;
+    background: rgba(99, 110, 114, .14);
+    color: var(--texte-doux, #636e72);
+    font-variant-numeric: tabular-nums;
+}
+
+#catalogue .cat-famille.choisie .cat-n {
+    background: rgba(108, 92, 231, .18);
+    color: var(--accent, #6c5ce7);
+}
+
+#catalogue .cat-trait {
+    height: 1px;
+    background: var(--border, #dfe6e9);
+    margin: 8px 6px;
+}
+
+#catalogue .cat-droite {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+#catalogue .cat-tete {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border, #dfe6e9);
+}
+
+/* LA RECHERCHE EST DANS LE CATALOGUE, pas à côté : on ne multiplie pas les
+   chemins. Taper filtre la grille qu'on est en train de parcourir ; effacer
+   la rend entière. Une seule porte pour parcourir et pour chercher. */
+#catalogue .cat-loupe {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--border, #dfe6e9);
+    border-radius: 10px;
+    color: var(--texte-doux, #636e72);
+}
+
+#catalogue .cat-loupe svg { width: 16px; height: 16px; flex: none; }
+
+#catalogue .cat-champ {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--texte, #2d3436);
+}
+
+#catalogue .cat-titre { flex: none; font-size: 14px; font-weight: 600; white-space: nowrap; }
+
+#catalogue .cat-combien {
+    flex: none;
+    font-size: 13px;
+    color: var(--texte-doux, #636e72);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+#catalogue .cat-grille {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px 16px 18px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    gap: 10px;
+    align-content: start;
+}
+
+#catalogue .cat-carte {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 7px;
+    min-height: 86px;
+    box-sizing: border-box;
+    padding: 11px 12px;
+    border: 1px solid var(--border, #dfe6e9);
+    border-radius: 11px;
+    background: var(--surface-pleine, #ffffff);
+    color: var(--texte, #2d3436);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+#catalogue .cat-carte:hover {
+    border-color: var(--accent, #6c5ce7);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .09);
+}
+
+#catalogue .cat-carte svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    stroke: var(--texte-doux, #636e72);
+}
+
+#catalogue .cat-carte-nom { font-size: 12.5px; font-weight: 600; line-height: 1.25; }
+#catalogue .cat-carte-cat { font-size: 11px; color: var(--texte-doux, #636e72); line-height: 1.2; }
+
+#catalogue .cat-vide {
+    grid-column: 1 / -1;
+    margin: 26px 0 0;
+    text-align: center;
+    font-size: 14px;
+    color: var(--texte-doux, #636e72);
+}
+
+.dark-mode #catalogue .cat-n { background: rgba(223, 230, 233, .16); color: #b2bec3; }

@@ -1,3 +1,82 @@
+// ==================================================================
+// LE DRAPEAU DE DISPOSITION : UNE APPLICATION, DEUX ÉCRANS POSSIBLES
+// ==================================================================
+//
+//   « On ne va pas détruire Autableau dans sa version actuelle, comment
+//     pourrait-on procéder ? »
+//   « J'aimerais tester pour moi et laisser l'ancienne aux autres. »
+//
+// PAS UNE BRANCHE, PAS UNE SECONDE PAGE : UN DRAPEAU.
+//
+// Une branche parallèle paraît plus propre et c'est un piège : chaque
+// correction se ferait deux fois, la suite de tests se dédoublerait, et au
+// bout de quelques semaines les deux versions auraient divergé au point qu'on
+// n'ose plus les réunir. Une seconde page non plus : toute l'interface vit
+// dans un seul « index.html » de quatre mille cinq cents lignes, dont les
+// trois quarts sont des boîtes de dialogue et du balisage d'outils. La copier,
+// c'est devoir ajouter deux fois chaque dialogue qu'un plugin inventera.
+//
+// Et surtout : « script.js » et « plugin.js » font cent mille lignes à eux
+// deux et atteignent la page par cinq cent quarante identifiants. On ne les
+// dupliquera pas — donc ce code devra de toute façon savoir vivre avec les
+// deux dispositions. C'est exactement ce qu'est un drapeau. Une seconde page
+// ne nous en dispenserait pas : elle s'ajouterait par-dessus.
+//
+// IL EST ÉTEINT PAR DÉFAUT, ET CE N'EST PAS UN DÉTAIL. Le service worker
+// répond réseau d'abord : dès qu'une version est publiée, le prochain
+// lancement de n'importe qui la prend. Il n'y a pas de déploiement progressif.
+// Ce qui arrive chez les collègues le jour d'une publication doit donc être,
+// à l'identique, l'écran qu'ils connaissent.
+//
+// ON L'ALLUME PAR « index2.html », ON L'ÉTEINT PAR « index1.html » : deux
+// fichiers de dix lignes qui ne contiennent rien, lèvent ou baissent le
+// drapeau, et renvoient ici. C'est l'adresse qu'on met en favori sur le poste
+// de la salle — le drapeau vit dans le stockage du navigateur, il ne voyage
+// pas, et personne d'autre ne l'a.
+const CLE_DISPOSITION = 'au_tableau_disposition';
+
+function lireLaDisposition() {
+    // L'ADRESSE PRIME SUR LA MÉMOIRE, le temps d'un lancement : c'est ce qui
+    // fait qu'un favori suffit sur un poste qu'on n'a jamais ouvert, et qu'on
+    // peut revenir en arrière en plein cours sans chercher un réglage.
+    // ET LA MÉMOIRE NE DOIT PAS EMPÊCHER L'ADRESSE DE RÉPONDRE. Premier jet :
+    // l'écriture en mémoire et le « return » vivaient dans le même « try ».
+    // Sur un poste qui refuse le stockage — profil verrouillé d'établissement,
+    // navigation privée — l'écriture levait, et la demande de l'adresse était
+    // emportée avec elle. Le repli écrit pour ce cas précis était donc le seul
+    // à ne pas y survivre. On lit, on décide, et l'on enregistre ensuite, au
+    // mieux de ce que le navigateur veut bien.
+    let demande = null;
+    try { demande = new URLSearchParams(location.search).get('disposition'); }
+    catch (e) { /* pas d'adresse lisible : on s'en tient à la mémoire */ }
+    if (demande === 'nouvelle' || demande === 'ancienne') {
+        try { localStorage.setItem(CLE_DISPOSITION, demande); }
+        catch (e) { /* ce poste n'enregistre rien : l'adresse suffira */ }
+        return demande;
+    }
+    try {
+        return localStorage.getItem(CLE_DISPOSITION) === 'nouvelle' ? 'nouvelle' : 'ancienne';
+    } catch (e) { return 'ancienne'; }
+}
+
+function poserLaDisposition() {
+    const d = lireLaDisposition();
+    if (document.body) document.body.classList.toggle('disposition-nouvelle', d === 'nouvelle');
+    return d;
+}
+
+function choisirLaDisposition(d) {
+    try { localStorage.setItem(CLE_DISPOSITION, d === 'nouvelle' ? 'nouvelle' : 'ancienne'); }
+    catch (e) { /* stockage refusé : le choix ne durera que cette séance */ }
+    poserLaDisposition();
+}
+
+window.dispositionNouvelle = () => lireLaDisposition() === 'nouvelle';
+window.choisirLaDisposition = choisirLaDisposition;
+window.poserLaDisposition = poserLaDisposition;
+if (document.body) poserLaDisposition();
+else document.addEventListener('DOMContentLoaded', poserLaDisposition);
+
 const AUTO_SAVE_KEY = 'AuTableau_AutoSave';
 let pages = [];
 let currentPageIndex = -1;
@@ -57812,3 +57891,280 @@ window.addEventListener('load', () => {
     if (!modeDemonstrationDemande()) return;
     setTimeout(() => { installerLaDemonstration(); }, 600);
 });
+
+// ==================================================================
+// LE CATALOGUE : VOIR LES QUATRE-VINGT-ONZE, ET LES PARCOURIR
+// ==================================================================
+//
+//   « Il faut la possibilité de naviguer entre les plugins et voir tous ceux
+//     qui sont disponibles. »
+//
+// CE QU'ON NE REFAIT PAS : LA RECHERCHE. La loupe du panneau et Ctrl+K
+// cherchent un outil par son nom depuis longtemps. On cherche ce dont on
+// connaît le nom ; ce qui manquait, c'était de PARCOURIR — voir ce qu'il y a
+// quand on ne sait pas encore.
+//
+// ET CE N'EST PAS DANS LA BARRE QUE ÇA SE FAIT. Premier essai : nommer et
+// compter les rubriques là où elles sont, dans la rangée du panneau des
+// plugins. Mesuré, et sans appel : la barre passait de 650 × 103 à 1226 × 405.
+// Elle est horizontale et posée sur le tableau — chaque pixel qu'on lui donne
+// est pris au cours, et à 405 pixels sur un écran de 800 elle couvre la moitié
+// haute. Cent neuf contrôles de la suite sont tombés d'un coup, tous pour la
+// même raison : on cliquait sur le tableau et l'on touchait la barre.
+//
+// Ce n'était pas un défaut à corriger : montrer quatre-vingt-onze outils dans
+// une barre horizontale VEUT DIRE une barre de quatre cents pixels. Nommer,
+// compter et tout montrer demandent une COLONNE, donc un panneau. C'est ce
+// qu'on écrit ici, et la barre n'est pas touchée d'une ligne.
+//
+// IL EST DERRIÈRE LE DRAPEAU. Tant qu'on n'ouvre pas « index2.html », rien de
+// tout ceci n'existe : ni la fenêtre, ni le détournement de la loupe.
+(function () {
+    const ID = 'catalogue';
+
+    // Les noms d'affichage des rubriques trop longues pour une colonne.
+    // « Maths - Numérique » tient en « Numérique » : la colonne dit déjà qu'on
+    // est dans les rubriques, et trois entrées sur douze commençant par
+    // « Maths » ne distinguent rien. Les catégories, elles, gardent leur nom.
+    const NOMS_DE_FAMILLE = {
+        'Maths - Algèbre': 'Algèbre',
+        'Maths - Numérique': 'Numérique',
+        'Maths - Géométrie': 'Géométrie',
+        'Histoire-Géographie': 'Histoire-Géo'
+    };
+
+    let familleChoisie = 'tout';
+    let recherche = '';
+
+    const sansAccent = (s) => String(s || '').normalize('NFD')
+        .replace(/[̀-ͯ]/g, '').toLowerCase();
+
+    const lesOutils = () => [...document.querySelectorAll('#plugins-grid .btn')];
+
+    // LE NOM QU'ON LIT, celui que le professeur a sous les yeux sous l'icône,
+    // et à défaut le nom complet de l'infobulle.
+    const nomDe = (b) => (b.dataset.libelle
+        || b.getAttribute('data-tooltip') || b.title || '').trim();
+
+    // Ce sur quoi on cherche : le nom court, le nom complet et la rubrique —
+    // « geometrie » doit trouver les outils de géométrie sans son accent.
+    const cherchableDe = (b) => sansAccent(
+        nomDe(b) + ' ' + (b.getAttribute('data-tooltip') || b.title || '')
+        + ' ' + (b.dataset.category || ''));
+
+    function lesFamilles() {
+        const compte = new Map();
+        lesOutils().forEach(b => {
+            const c = b.dataset.category || 'Autres outils';
+            compte.set(c, (compte.get(c) || 0) + 1);
+        });
+        return [...compte.entries()].map(([cat, n]) => ({ cat, n }));
+    }
+
+    function retenus() {
+        const q = sansAccent(recherche).split(/\s+/).filter(Boolean);
+        return lesOutils().filter(b => {
+            if (!nomDe(b)) return false;
+            if (q.length) {
+                const texte = cherchableDe(b);
+                return q.every(mot => texte.includes(mot));
+            }
+            if (familleChoisie === 'tout') return true;
+            if (familleChoisie === 'fav') return b.classList.contains('is-fav');
+            return (b.dataset.category || '') === familleChoisie;
+        });
+    }
+
+    function dessinerLesFamilles(boite) {
+        const colonne = boite.querySelector('.cat-familles');
+        if (!colonne) return;
+        const favoris = lesOutils().filter(b => b.classList.contains('is-fav')).length;
+        const entrees = [
+            { cat: 'fav', nom: 'Favoris', n: favoris },
+            { cat: 'tout', nom: 'Tout', n: lesOutils().length }
+        ].concat(lesFamilles().map(f => ({
+            cat: f.cat, nom: NOMS_DE_FAMILLE[f.cat] || f.cat, n: f.n
+        })));
+
+        // ON NE REFAIT PAS LA COLONNE À CHAQUE FRAPPE. Elle était reconstruite
+        // entière à chaque lettre tapée et à chaque changement de rubrique :
+        // quatorze boutons jetés et refaits pour mettre une classe à jour. Et
+        // surtout, les boutons qu'on venait de cliquer n'existaient plus —
+        // celui qui a le doigt dessus se voyait remplacé sous lui. On ne
+        // rebâtit donc que si la liste des familles a VRAIMENT changé, c'est-à-
+        // dire quand un plugin finit de garnir la grille.
+        const signature = entrees.map(e => e.cat + ':' + e.n).join('|');
+        if (colonne.dataset.signature === signature) {
+            colonne.querySelectorAll('.cat-famille').forEach(b => {
+                b.classList.toggle('choisie', b.dataset.cat === familleChoisie && !recherche);
+            });
+            return;
+        }
+        colonne.dataset.signature = signature;
+        colonne.innerHTML = '';
+        entrees.forEach((e, i) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'cat-famille' + (e.cat === familleChoisie && !recherche ? ' choisie' : '');
+            b.dataset.cat = e.cat;
+            // LE NOM, ET LE COMPTE. Rien ne disait que « Numérique » en
+            // contient vingt-sept et « Informatique » deux : on ouvrait une
+            // rubrique pour découvrir qu'elle était presque vide, et on passait
+            // à côté de la plus garnie.
+            b.innerHTML = '<span class="cat-nom"></span><span class="cat-n"></span>';
+            b.querySelector('.cat-nom').textContent = e.nom;
+            b.querySelector('.cat-n').textContent = String(e.n);
+            b.addEventListener('click', () => {
+                familleChoisie = e.cat;
+                recherche = '';
+                const champ = boite.querySelector('.cat-champ');
+                if (champ) champ.value = '';
+                remplir(boite);
+            });
+            colonne.appendChild(b);
+            // Un trait après « Tout » : les deux premières ne sont pas des
+            // familles, ce sont des façons de regarder.
+            if (i === 1) {
+                const t = document.createElement('span');
+                t.className = 'cat-trait';
+                colonne.appendChild(t);
+            }
+        });
+    }
+
+    function dessinerLesOutils(boite) {
+        const grille = boite.querySelector('.cat-grille');
+        const titre = boite.querySelector('.cat-titre');
+        const combien = boite.querySelector('.cat-combien');
+        if (!grille) return;
+        const vus = retenus();
+
+        if (titre) {
+            titre.textContent = recherche ? 'Résultats'
+                : familleChoisie === 'tout' ? 'Tous les outils'
+                    : familleChoisie === 'fav' ? 'Vos favoris'
+                        : (NOMS_DE_FAMILLE[familleChoisie] || familleChoisie);
+        }
+        if (combien) {
+            combien.textContent = vus.length + (vus.length > 1 ? ' outils' : ' outil')
+                + (recherche || familleChoisie !== 'tout'
+                    ? ' sur ' + lesOutils().length : '');
+        }
+
+        grille.innerHTML = '';
+        if (!vus.length) {
+            const vide = document.createElement('p');
+            vide.className = 'cat-vide';
+            vide.textContent = recherche
+                ? 'Aucun outil ne porte ce nom.'
+                : 'Cette rubrique est vide.';
+            grille.appendChild(vide);
+            return;
+        }
+        vus.forEach(b => {
+            const carte = document.createElement('button');
+            carte.type = 'button';
+            carte.className = 'cat-carte';
+            carte.dataset.pourOutil = nomDe(b);
+            const svg = b.querySelector('svg');
+            carte.innerHTML = (svg ? svg.outerHTML : '')
+                + '<span class="cat-carte-nom"></span>'
+                + '<span class="cat-carte-cat"></span>';
+            carte.querySelector('.cat-carte-nom').textContent = nomDe(b);
+            carte.querySelector('.cat-carte-cat').textContent =
+                NOMS_DE_FAMILLE[b.dataset.category] || b.dataset.category || '';
+            // ON NE CLONE PAS L'OUTIL, ON APPELLE LE VRAI BOUTON. Une copie
+            // perdrait ses gestionnaires : la carte serait jolie et ne ferait
+            // rien. Ici le catalogue ne fait que montrer et désigner ; c'est la
+            // grille qui agit, exactement comme quand on y clique.
+            carte.addEventListener('click', () => {
+                fermerLeCatalogue();
+                b.click();
+            });
+            grille.appendChild(carte);
+        });
+    }
+
+    function remplir(boite) {
+        dessinerLesFamilles(boite);
+        dessinerLesOutils(boite);
+    }
+
+    function construire() {
+        const boite = document.createElement('div');
+        boite.id = ID;
+        boite.dataset.fenetreTitre = 'Tous les outils';
+        boite.innerHTML =
+            '<div class="cat-corps">'
+            + '<nav class="cat-familles" aria-label="Rubriques"></nav>'
+            + '<div class="cat-droite">'
+            + '<div class="cat-tete">'
+            + '<label class="cat-loupe">'
+            + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"'
+            + ' stroke-linecap="round" aria-hidden="true">'
+            + '<circle cx="11" cy="11" r="6.6"/><path d="M16 16l4.4 4.4"/></svg>'
+            + '<input type="text" class="cat-champ" autocomplete="off"'
+            + ' placeholder="Chercher un outil par son nom…"></label>'
+            + '<span class="cat-titre"></span><span class="cat-combien"></span>'
+            + '</div>'
+            + '<div class="cat-grille"></div>'
+            + '</div></div>';
+        document.body.appendChild(boite);
+
+        const champ = boite.querySelector('.cat-champ');
+        champ.addEventListener('input', () => {
+            recherche = champ.value;
+            remplir(boite);
+        });
+        // Échap vide la recherche avant de fermer la fenêtre : on ne perd pas
+        // le catalogue entier pour avoir mal tapé trois lettres.
+        champ.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && champ.value) {
+                e.stopPropagation();
+                champ.value = '';
+                recherche = '';
+                remplir(boite);
+            }
+        });
+
+        if (typeof equiperFenetre === 'function') {
+            equiperFenetre(boite, ID, { toujours: true, titre: 'Tous les outils' });
+        }
+        return boite;
+    }
+
+    function ouvrirLeCatalogue() {
+        let boite = document.getElementById(ID);
+        if (!boite) boite = construire();
+        boite.style.display = 'flex';
+        remplir(boite);
+        if (typeof passerDevant === 'function') passerDevant(boite);
+        const champ = boite.querySelector('.cat-champ');
+        if (champ) setTimeout(() => { try { champ.focus(); } catch (e) { } }, 30);
+        return boite;
+    }
+
+    function fermerLeCatalogue() {
+        const boite = document.getElementById(ID);
+        if (boite) boite.style.display = 'none';
+    }
+
+    window.ouvrirLeCatalogue = ouvrirLeCatalogue;
+    window.fermerLeCatalogue = fermerLeCatalogue;
+
+    // LA LOUPE OUVRE LE CATALOGUE — mais seulement derrière le drapeau.
+    //
+    // « Il ne faut pas multiplier les chemins. » Ajouter un bouton « Parcourir »
+    // à côté de la loupe en ferait deux pour la même intention : trouver un
+    // outil. Le catalogue CONTIENT la recherche ; c'est donc la même porte, et
+    // elle s'ouvre simplement plus grand. En capture, pour passer avant le
+    // gestionnaire d'origine, qui garde tout son office drapeau éteint.
+    document.addEventListener('click', (e) => {
+        if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
+        const loupe = e.target.closest && e.target.closest('#plugin-search-btn');
+        if (!loupe) return;
+        e.preventDefault();
+        e.stopPropagation();
+        ouvrirLeCatalogue();
+    }, true);
+})();
