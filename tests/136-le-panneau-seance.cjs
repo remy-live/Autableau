@@ -34,12 +34,21 @@ const DEMENAGEES = [
     { nom: 'Mes classes', source: 'btn-classes-menu' },
     { nom: 'Mon emploi du temps', source: 'classe-edt' },
     { nom: 'Mes tableaux', source: 'btn-tableaux' },
-    { nom: 'PDF, image, son, vidéo…', source: 'btn-import-pdf' },
-    { nom: 'Un document Word ou texte', source: 'btn-import-doc' },
+    // L'AIGUILLEUR, À LA PLACE DE QUATRE ENTRÉES.
+    //
+    // « Est-ce que tu penses que importer on devrait tout regrouper et le
+    //   logiciel fait le tri ? »
+    //
+    // « PDF, image, son, vidéo… », « Un document Word ou texte », « Un
+    // tableau .prof » et « Tous les tableaux (.autableau) » répondaient à la
+    // MÊME question : « je mets ce fichier au tableau ». Elles sont réunies
+    // sous « Ouvrir un fichier… », et le témoin ne peut plus être un bouton
+    // d'origine — il n'y en a pas un, il y en a quatre. C'est le sélecteur
+    // de l'aiguilleur qui en tient lieu, et la table de routage plus bas
+    // vérifie que chaque format part bien au bon endroit.
+    { nom: 'Ouvrir un fichier…', source: 'ouvrir-loader' },
     { nom: 'Depuis l’ordinateur ou le nuage', source: 'btn-drive' },
-    { nom: 'Un tableau .prof', source: 'btn-load' },
     { nom: 'Retrouver les images manquantes', source: 'btn-retrouver-images' },
-    { nom: 'Qualité, mode PDF et marge…', source: 'btn-reglages-media' },
     { nom: 'En image ou en PDF…', source: 'btn-export-page' },
     { nom: 'Une partie seulement', source: 'btn-capture' },
     { nom: 'Imprimer : feuille blanche, encre lisible', source: 'btn-imprimer' },
@@ -223,7 +232,17 @@ module.exports = async function (browser) {
         await new Promise(k => setTimeout(k, 200));
         return { avant, apres, remis: compte() };
     });
-    r.egal('le panneau porte les vingt et une fonctions déménagées', vitrine.avant, 21);
+    // DIX-SEPT, ET NON PLUS VINGT ET UNE — SANS RIEN PERDRE.
+    //
+    // Quatre entrées d'« Importer » répondaient à la même question et sont
+    // réunies sous « Ouvrir un fichier… » : moins quatre, plus un. Et le
+    // réglage des médias est parti dans « Réglages », où il devait être :
+    // moins un. Vingt et une moins quatre moins un plus un font dix-sept.
+    //
+    // Ce compte n'est pas un détail de forme : il tombe si une fonction
+    // disparaît sans que personne l'ait décidé, et c'est précisément la
+    // perte qu'on a payée deux fois cette semaine.
+    r.egal('le panneau porte les dix-sept fonctions déménagées', vitrine.avant, 17);
     r.egal('un bouton d\'origine disparu emporte son entrée avec lui',
         vitrine.apres, vitrine.avant - 1);
     r.egal('et elle revient quand il revient', vitrine.remis, vitrine.avant);
@@ -321,6 +340,87 @@ module.exports = async function (browser) {
         !reste.visible);
     r.verifie('mais il est toujours dans la page, avec ses trente-neuf boutons',
         reste.dansLaPage && reste.boutons >= 39, String(reste.boutons));
+
+    // =====================================================================
+    // LE LOGICIEL FAIT LE TRI — ET ON MESURE OÙ CHAQUE FORMAT ATTERRIT
+    // =====================================================================
+    //
+    // « Est-ce que tu penses que importer on devrait tout regrouper et le
+    //   logiciel fait le tri ? »
+    //
+    // Une seule porte ne vaut que si le tri est JUSTE. Un aiguilleur qui
+    // envoie une année entière sur le chargeur d'une séance ne simplifie
+    // rien : il efface le travail de l'année en demandant moins de clics.
+    //
+    // ON N'ÉPROUVE PAS LE DÉCODAGE, qui appartient aux chemins d'origine et a
+    // ses propres chapitres. On éprouve L'AIGUILLAGE : quel chargeur reçoit
+    // le fichier. C'est exactement ce que l'aiguilleur promet, et rien de
+    // plus.
+    //
+    // LE CAS QUI COMPTE EST LE « .json », que les deux formats du tableau se
+    // partagent. Il se tranche sur le CONTENU et non sur le nom : un espace
+    // de travail porte « tableaux » ou « interfaces », ou bien est un tableau
+    // JS — c'est la forme que « processWorkspaceData » reconnaît déjà ; une
+    // séance porte « pages » ou le trio « id, name, data ». Se tromper là,
+    // c'est remplacer l'année par une séance, ou l'inverse.
+    const routage = await page.evaluate(async () => {
+        if (typeof ouvrirUnFichier !== 'function') return { absent: true };
+        const vu = [];
+        const fl = document.getElementById('file-loader');
+        const pl = document.getElementById('pdf-loader');
+        if (!fl || !pl) return { absent: true };
+        const surFl = () => vu.push('file-loader');
+        const surPl = () => vu.push('pdf-loader');
+        fl.addEventListener('change', surFl, true);
+        pl.addEventListener('change', surPl, true);
+        const vrai = window.importWorkspace;
+        window.importWorkspace = () => vu.push('importWorkspace');
+        const ou = async (nom, contenu, type) => {
+            vu.length = 0;
+            ouvrirUnFichier(new File([contenu], nom, { type: type || 'application/octet-stream' }));
+            await new Promise(k => setTimeout(k, 450));
+            return vu.join('+') || 'nulle part';
+        };
+        const out = {
+            pdf: await ou('cours.pdf', 'x', 'application/pdf'),
+            image: await ou('photo.png', 'x', 'image/png'),
+            docx: await ou('cours.docx', 'x'),
+            mp3: await ou('son.mp3', 'x', 'audio/mpeg'),
+            prof: await ou('seance.prof', JSON.stringify({ pages: [] })),
+            autableau: await ou('annee.autableau', JSON.stringify({ tableaux: [] })),
+            jsonEspace: await ou('tout.json', JSON.stringify({ tableaux: [], interfaces: [] })),
+            jsonTableau: await ou('un.json', JSON.stringify({ id: 1, name: 'x', data: {} })),
+            jsonListe: await ou('vieux.json', JSON.stringify([{ id: 1 }])),
+            accepte: document.getElementById('ouvrir-loader').accept
+        };
+        window.importWorkspace = vrai;
+        fl.removeEventListener('change', surFl, true);
+        pl.removeEventListener('change', surPl, true);
+        return out;
+    });
+    r.egal('l\'aiguilleur existe', !routage.absent, true);
+    r.egal('un PDF part au chargeur qui trie déjà', routage.pdf, 'pdf-loader');
+    r.egal('une image aussi', routage.image, 'pdf-loader');
+    r.egal('un document Word aussi', routage.docx, 'pdf-loader');
+    r.egal('un son aussi', routage.mp3, 'pdf-loader');
+    r.egal('une séance .prof part au chargeur de séance', routage.prof, 'file-loader');
+    r.egal('une année .autableau part à l\'import d\'espace',
+        routage.autableau, 'importWorkspace');
+    r.egal('un .json qui porte « tableaux » est une année',
+        routage.jsonEspace, 'importWorkspace');
+    r.egal('un .json qui porte « id, name, data » est une séance',
+        routage.jsonTableau, 'file-loader');
+    r.egal('et un .json de l\'ancien format, en liste, est une année',
+        routage.jsonListe, 'importWorkspace');
+    // ET LE SÉLECTEUR ACCEPTE TOUT CE QUE L'AIGUILLEUR SAIT TRIER. Un
+    // « accept » plus étroit que l'aiguilleur ferait une porte qui refuse
+    // des fichiers qu'elle sait pourtant placer — et l'enseignant ne verrait
+    // même pas son fichier dans la liste.
+    for (const ext of ['.pdf', '.prof', '.autableau', '.json', '.docx', '.mp3', 'image/*']) {
+        r.verifie('le sélecteur accepte ' + ext,
+            routage.accepte.indexOf(ext) >= 0, routage.accepte);
+    }
+
 
     r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
     await context.close();

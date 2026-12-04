@@ -59077,6 +59077,122 @@ window.addEventListener('load', () => {
 // à une près : quatre cloisons font une rangée de quatre, cinq font trois et
 // deux, six font trois et trois. Et les colonnes y gagnent en largeur —
 // trois cloisons de 333 pixels se lisent mieux que cinq de 200.
+// « OUVRIR UN FICHIER… » — UNE SEULE PORTE, ET LE LOGICIEL TRIE.
+//
+// « Est-ce que tu penses que importer on devrait tout regrouper et le
+//   logiciel fait le tri ? »
+//
+// Oui. On ne pense pas « j'importe un PDF » : on pense « je mets ça au
+// tableau ». Le type du fichier est le problème de la machine.
+//
+// ET LE TRI EXISTAIT DÉJÀ POUR L'ESSENTIEL. « #pdf-loader » accepte et
+// répartit déjà PDF, images, sons, vidéos, documents Word et texte. Ce qui
+// restait séparé, ce sont les deux formats du tableau lui-même — « .prof »
+// pour une séance, « .autableau » pour tout — et le panneau offrait donc
+// TROIS portes sur une seule question.
+//
+// ON N'ÉCRIT PAS UN QUATRIÈME CHEMIN, ET C'EST LE POINT IMPORTANT.
+//
+// Cette fonction est un AIGUILLEUR : elle ne lit aucun fichier, ne décode
+// rien, ne pose rien au tableau. Elle remplit l'« input » d'origine par un
+// « DataTransfer » et lui envoie son « change » — exactement comme si
+// l'enseignant avait choisi l'ancienne entrée. Chaque format garde donc une
+// seule implémentation. Recopier ici le décodage du « .prof » aurait fait
+// deux vérités, et c'est la faute que ce projet passe son temps à défaire.
+//
+// LE CAS AMBIGU EST LE « .json », et il se tranche sur le CONTENU, pas sur
+// le nom : un espace de travail porte « tableaux », « interfaces », ou est un
+// tableau JS ; une séance porte « pages » ou le trio « id, name, data ». Ce
+// sont les formes que « processWorkspaceData » et le chargeur de séance
+// reconnaissent déjà — on ne juge pas autrement qu'eux.
+const EXTENSIONS_OUVRABLES = '.pdf,image/*,audio/mpeg,audio/mp3,.mp3,video/*,'
+    + '.mp4,.webm,.mov,.txt,.md,.csv,.docx,.odt,.prof,.autableau,.json';
+
+function renvoyerAuChargeur(idCible, fichier) {
+    const cible = document.getElementById(idCible);
+    if (!cible) return false;
+    try {
+        const dt = new DataTransfer();
+        dt.items.add(fichier);
+        cible.files = dt.files;
+        cible.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+    } catch (e) {
+        // UN NAVIGATEUR QUI REFUSE « DataTransfer » NE DOIT PAS LAISSER
+        // L'ENSEIGNANT SANS RIEN. On ouvre alors le sélecteur d'origine : il
+        // devra choisir son fichier une seconde fois, ce qui est agaçant, mais
+        // il n'est pas bloqué — et un message qui explique vaut mieux qu'un
+        // bouton qui ne fait rien.
+        if (typeof showToast === 'function') {
+            showToast('Ce navigateur demande de rechoisir le fichier.');
+        }
+        cible.click();
+        return false;
+    }
+}
+
+function ouvrirUnFichier(fichier) {
+    if (!fichier) return;
+    const nom = (fichier.name || '').toLowerCase();
+    if (nom.endsWith('.autableau')) {
+        if (typeof importWorkspace === 'function') importWorkspace(fichier);
+        return;
+    }
+    if (nom.endsWith('.prof')) {
+        renvoyerAuChargeur('file-loader', fichier);
+        return;
+    }
+    if (nom.endsWith('.json')) {
+        // ON LIT LE CONTENU AVANT DE CHOISIR. Le « .json » est le seul nom
+        // que les deux formats se partagent, et se tromper ici, c'est
+        // remplacer l'année entière par une séance, ou l'inverse.
+        const lecteur = new FileReader();
+        lecteur.onload = (e) => {
+            let d = null;
+            try { d = JSON.parse(e.target.result); } catch (x) { d = null; }
+            const estUnEspace = Array.isArray(d)
+                || (d && typeof d === 'object' && (d.tableaux || d.interfaces));
+            if (estUnEspace && typeof importWorkspace === 'function') {
+                importWorkspace(fichier);
+            } else {
+                renvoyerAuChargeur('file-loader', fichier);
+            }
+        };
+        lecteur.onerror = () => renvoyerAuChargeur('file-loader', fichier);
+        lecteur.readAsText(fichier);
+        return;
+    }
+    // TOUT LE RESTE : le chargeur qui trie déjà.
+    renvoyerAuChargeur('pdf-loader', fichier);
+}
+window.ouvrirUnFichier = ouvrirUnFichier;
+
+(function () {
+    // L'ENTRÉE UNIQUE A SON PROPRE SÉLECTEUR, avec un « accept » qui réunit
+    // ceux des trois autres. Il vit dans la page comme les leurs : un
+    // « input » bâti à la volée perd son « change » dans certains
+    // navigateurs quand la fonction qui l'a créé rend la main.
+    function poser() {
+        if (document.getElementById('ouvrir-loader')) return;
+        const i = document.createElement('input');
+        i.type = 'file';
+        i.id = 'ouvrir-loader';
+        i.accept = EXTENSIONS_OUVRABLES;
+        i.multiple = true;
+        i.style.display = 'none';
+        i.addEventListener('change', (e) => {
+            Array.from(e.target.files || []).forEach(f => ouvrirUnFichier(f));
+            e.target.value = '';
+        });
+        document.body.appendChild(i);
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', poser);
+    } else {
+        poser();
+    }
+})();
+
 // LES ICÔNES DES CLOISONS, ET SEULEMENT DES CLOISONS.
 //
 // « Faudrait-il mettre des icônes ? »
@@ -59249,15 +59365,37 @@ function equilibrerLesCloisons(corps) {
             ]
         },
         {
+            // DE SEPT ENTRÉES À TROIS, PARCE QU'ELLES NE RÉPONDAIENT PAS À
+            // SEPT QUESTIONS.
+            //
+            // « Est-ce que tu penses que importer on devrait tout regrouper
+            //   et le logiciel fait le tri ? »
+            //
+            // Quatre d'entre elles répondaient à la MÊME question : « je mets
+            // ce fichier au tableau ». Le type — PDF, image, son, vidéo,
+            // document Word, séance .prof, année .autableau — est le problème
+            // de la machine, et « ouvrirUnFichier » le tranche sans rien
+            // réécrire : il renvoie le fichier au chemin qui existe déjà.
+            //
+            // Les deux qui restent à côté ne sont pas des types de fichier :
+            //   — le NUAGE est un ENDROIT. « Depuis l'ordinateur ou le
+            //     nuage » répond à « où est mon fichier », pas à « quoi ».
+            //   — « Retrouver les images manquantes » est une RÉPARATION. On
+            //     n'y vient pas avec un fichier en tête : on y vient parce
+            //     qu'un tableau s'est ouvert avec des trous.
+            //
+            // Et le réglage des médias est parti dans Réglages : c'est un
+            // réglage, et il n'avait rien à faire derrière une porte qui dit
+            // « importer ».
             titre: 'Importer', icone: 'importer', entrees: [
-                { id: 'btn-import-pdf', nom: 'PDF, image, son, vidéo…' },
-                { id: 'btn-import-doc', nom: 'Un document Word ou texte' },
+                { nom: 'Ouvrir un fichier\u2026', marque: 'ouvrir-un-fichier',
+                  trouve: () => document.getElementById('ouvrir-loader'),
+                  fait: () => {
+                      const i = document.getElementById('ouvrir-loader');
+                      if (i) i.click();
+                  } },
                 { id: 'btn-drive', nom: 'Depuis l\u2019ordinateur ou le nuage' },
-                { id: 'btn-load', nom: 'Un tableau .prof' },
-                { trouve: () => document.querySelector('#bottom-drawer [onclick*="workspace-loader-global"]'),
-                  nom: 'Tous les tableaux (.autableau)' },
-                { id: 'btn-retrouver-images', nom: 'Retrouver les images manquantes' },
-                { id: 'btn-reglages-media', nom: 'Qualité, mode PDF et marge…' }
+                { id: 'btn-retrouver-images', nom: 'Retrouver les images manquantes' }
             ]
         },
         {
@@ -59355,7 +59493,15 @@ function equilibrerLesCloisons(corps) {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.className = 'ps-entree' + (e.danger ? ' ps-rouge' : '');
-                b.dataset.pour = e.id || 'sans-id';
+                // « marque » D'ABORD, COMME DANS L'AUTRE PANNEAU. Une
+                // entrée sans bouton d'origine — l'aiguilleur des fichiers en
+                // est une — n'a pas d'identifiant à donner, et elle
+                // s'appelait donc « sans-id ». L'audit, qui reconnaît les
+                // fonctions par ce nom, ne la voyait pas : les trois boutons
+                // qu'elle sert passaient pour perdus. Deux panneaux qui
+                // n'écrivent pas leur marque de la même façon finissent
+                // toujours par en dire deux choses différentes.
+                b.dataset.pour = e.marque || e.id || 'sans-id';
                 b.textContent = e.nom;
                 b.addEventListener('click', () => {
                     fermer();
@@ -59862,7 +60008,13 @@ function equilibrerLesCloisons(corps) {
         {
             titre: 'Le tableau', icone: 'tableau', entrees: [
                 { id: 'rp-encre-accrochee', nom: 'L’encre suit ce qu’elle recouvre' },
-                { id: 'rp-pdf-en-grand', nom: 'Projeter le PDF dès qu’il arrive' }
+                { id: 'rp-pdf-en-grand', nom: 'Projeter le PDF dès qu’il arrive' },
+                // VENU D'« IMPORTER », OÙ IL N'AVAIT RIEN À FAIRE. La
+                // qualité des médias, le mode d'affichage du PDF et sa
+                // marge disent COMMENT un document se pose au tableau —
+                // pas comment il y entre. C'est un réglage, et il vit avec
+                // les réglages.
+                { id: 'btn-reglages-media', nom: 'Qualit\u00e9 des m\u00e9dias, mode PDF, marge\u2026' }
             ]
         },
         {

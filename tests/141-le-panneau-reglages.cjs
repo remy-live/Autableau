@@ -227,8 +227,9 @@ module.exports = async function (browser) {
     r.egal('chaque icône est carrée', ouverture.icones.filter(i => !i.carree).map(i => i.titre), []);
     r.verifie('il dit lui-même qu\'aucun réglage n\'a été retiré',
         /retiré/i.test(ouverture.pied) && /tiroir/i.test(ouverture.pied), ouverture.pied);
-    // Onze réglages retrouvés du tiroir, plus les trois états de la colonne.
-    r.egal('il porte les quatorze entrées', ouverture.entrees.length, 14);
+    // Onze réglages retrouvés du tiroir, les trois états de la colonne, et le
+    // réglage des médias venu d'« Importer » — où il n'avait rien à faire.
+    r.egal('il porte les quinze entrées', ouverture.entrees.length, 15);
 
     // =====================================================================
     // UN CONTRÔLE PAR RÉGLAGE RETROUVÉ

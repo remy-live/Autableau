@@ -37,9 +37,31 @@ const ROUTES = {
     // --- le tiroir du bas : vingt derrière « Séance » ---
     'btn-import-menu': { sansObjet: 'en-tête de menu : le panneau a ses cloisons nommées' },
     'btn-export-menu': { sansObjet: 'en-tête de menu : le panneau a ses cloisons nommées' },
-    'btn-import-pdf': { ou: 'Séance' }, 'btn-import-doc': { ou: 'Séance' },
-    'btn-drive': { ou: 'Séance' }, 'btn-load': { ou: 'Séance' },
-    'btn-retrouver-images': { ou: 'Séance' }, 'btn-reglages-media': { ou: 'Séance' },
+    // LES TROIS QUE L'AIGUILLEUR A ABSORBÉS.
+    //
+    // « Ouvrir un fichier… » a réuni quatre entrées qui répondaient à la
+    // même question. Ces trois boutons n'ont donc plus d'entrée à leur nom —
+    // et ce n'est PAS une dérogation : leur route est l'aiguilleur, et elle
+    // ne vaut qu'à deux conditions, toutes deux mesurées.
+    //
+    //   1. L'ENTRÉE DE L'AIGUILLEUR EXISTE. Vérifié ici : si
+    //      « ouvrir-un-fichier » disparaît du panneau, les trois tombent
+    //      d'un coup, nommément. On ne croit pas la déclaration : on
+    //      regarde si la porte est là.
+    //
+    //   2. L'AIGUILLAGE EST JUSTE. Vérifié dans le chapitre 136, par neuf
+    //      mesures — PDF, image, document, son, .prof, .autableau, et les
+    //      trois formes du .json. Une porte unique qui trie mal ne
+    //      simplifie rien : elle efface l'année en demandant moins de
+    //      clics.
+    'btn-import-pdf': { parLAiguilleur: true },
+    'btn-import-doc': { parLAiguilleur: true },
+    'btn-load': { parLAiguilleur: true },
+    'btn-drive': { ou: 'Séance' },
+    'btn-retrouver-images': { ou: 'Séance' },
+    // PARTI DANS RÉGLAGES, où il devait être : il dit COMMENT un document se
+    // pose au tableau, pas comment il y entre.
+    'btn-reglages-media': { ou: 'Réglages' },
     'btn-export-page': { ou: 'Séance' }, 'btn-capture': { ou: 'Séance' },
     'btn-imprimer': { ou: 'Séance' }, 'btn-record-canvas': { ou: 'Séance' },
     'btn-export-current-board': { ou: 'Séance' }, 'btn-dossier-securite': { ou: 'Séance' },
@@ -197,11 +219,22 @@ module.exports = async function (browser) {
         return [...vus];
     });
 
+    // L'AIGUILLEUR EST UNE ROUTE, PAS UNE EXCUSE.
+    //
+    // Les boutons marqués « parLAiguilleur » n'ont plus d'entrée à leur nom :
+    // « Ouvrir un fichier… » les sert tous. Leur route existe donc si et
+    // seulement si cette entrée-là existe — et c'est la porte qu'on regarde,
+    // non la déclaration. Si elle disparaît du panneau, les trois tombent
+    // ensemble et nommément, ce qui est exactement ce qu'on veut : on n'aura
+    // pas perdu trois fonctions en silence.
+    const laPorteUnique = atteignables.includes('ouvrir-un-fichier');
     const attendus = Object.keys(ROUTES).filter(id => !ROUTES[id].sansObjet);
     const presents = anciens.map(a => a.id);
     const manquants = attendus
         .filter(id => presents.includes(id))          // il existait vraiment
-        .filter(id => !atteignables.includes(id));
+        .filter(id => ROUTES[id].parLAiguilleur ? !laPorteUnique
+                                                : !atteignables.includes(id));
+    r.egal('« Ouvrir un fichier… » est bien dans le panneau', laPorteUnique, true);
     // UNE ROUTE ANNONCÉE QUI N'EXISTE PAS EST PIRE QU'UNE ROUTE ABSENTE :
     // on croit la fonction rangée, et personne ne la cherche.
     r.egal('chaque route annoncée existe pour de vrai', manquants, []);
