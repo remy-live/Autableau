@@ -59030,6 +59030,35 @@ window.addEventListener('load', () => {
 // au catalogue. Les DONNÉES derrière la porte, les OUTILS au catalogue :
 // c'est la même frontière que partout ailleurs.
 // =========================================================================
+
+// L'ÉQUILIBRE DES CLOISONS. Partagé par les deux panneaux, parce qu'une
+// règle de mise en page écrite deux fois finit toujours par diverger.
+//
+// « Les quatre tiennent sur une rangée » était vrai tant qu'il y en avait
+// quatre. À cinq, la grille en posait QUATRE puis laissait la cinquième
+// SEULE sous les autres : non pas deux rangées lisibles, mais une rangée et
+// un orphelin, qu'on lit comme un oubli. Le défaut n'était pas le passage à
+// la ligne, c'était le groupe isolé.
+//
+// On choisit donc le nombre de colonnes pour que les rangées soient ÉGALES
+// à une près : quatre cloisons font une rangée de quatre, cinq font trois et
+// deux, six font trois et trois. Et les colonnes y gagnent en largeur —
+// trois cloisons de 333 pixels se lisent mieux que cinq de 200.
+function equilibrerLesCloisons(corps) {
+    const n = corps.querySelectorAll('.ps-bloc').length;
+    if (!n) return;
+    const MAX = 4;
+    const rangees = Math.ceil(n / MAX);
+    const cols = Math.ceil(n / rangees);
+    corps.style.setProperty('--ps-cols', String(cols));
+    // ET L'ON MARQUE QUI OUVRE UNE RANGÉE, pour que le trait de cloison ne
+    // pende pas à sa gauche. Le CSS ne peut pas le déduire : « nth-child »
+    // ne sait pas compter par pas variable.
+    corps.querySelectorAll('.ps-bloc').forEach((b, i) => {
+        b.classList.toggle('ps-debut-rangee', i % cols === 0);
+    });
+}
+
 (function () {
     const ID = 'panneau-seance';
 
@@ -59180,6 +59209,7 @@ window.addEventListener('load', () => {
 
             if (bloc.querySelectorAll('.ps-entree').length) corps.appendChild(bloc);
         });
+        equilibrerLesCloisons(corps);
 
         // ET LA LIGNE QUI RASSURE. « Tu vas perdre des gens. » Ce qui perd
         // les gens, ce n'est pas le nombre de commandes — c'est de croire
@@ -59533,6 +59563,38 @@ window.addEventListener('load', () => {
             ]
         },
         {
+            // LA COLONNE EST UN RÉGLAGE DE L'ÉCRAN, PAS UN OUTIL. Ses états
+            // ne font rien au tableau : ils disent comment les instruments
+            // se présentent. Et le passage à droite n'est pas une
+            // fantaisie — c'est la seule disposition de l'application qui
+            // dépende de LA PERSONNE et non de la salle.
+            titre: 'La colonne', entrees: [
+                { nom: 'Les instruments portent leur nom', marque: 'colonne-noms',
+                  fait: () => window.basculerLaColonneDepliee && window.basculerLaColonneDepliee(),
+                  allume: () => !!(window.laColonneEstDepliee && window.laColonneEstDepliee()),
+                  besoin: 'system-toolbar-main' },
+                { nom: 'La colonne à droite (pour un gaucher)', marque: 'colonne-droite',
+                  fait: () => window.basculerLaColonneADroite && window.basculerLaColonneADroite(),
+                  allume: () => !!(window.laColonneEstADroite && window.laColonneEstADroite()),
+                  besoin: 'system-toolbar-main' },
+                // ON N'A PAS RÉÉCRIT LE NOMBRE DE COLONNES : la barre le
+                // porte déjà, avec son propre réglage. On ouvre le sien.
+                { nom: 'Une ou deux colonnes…', marque: 'colonne-nombre',
+                  // ET ELLE NE PARAÎT PAS QUAND LES NOMS SONT LÀ. Dépliée, la
+                  // colonne n'en a qu'une — deux colonnes de noms feraient une
+                  // barre plus large que le tableau n'est haut, et le CSS le
+                  // force. Offrir alors un réglage qui ne change rien, c'est
+                  // apprendre à l'enseignant que les réglages mentent.
+                  trouve: () => (window.laColonneEstDepliee && window.laColonneEstDepliee())
+                      ? null
+                      : document.querySelector('#system-toolbar-main .c-action.settings'),
+                  fait: () => {
+                      const g = document.querySelector('#system-toolbar-main .c-action.settings');
+                      if (g) g.click();
+                  } }
+            ]
+        },
+        {
             titre: 'Le tableau', entrees: [
                 { id: 'rp-encre-accrochee', nom: 'L’encre suit ce qu’elle recouvre' },
                 { id: 'rp-pdf-en-grand', nom: 'Projeter le PDF dès qu’il arrive' }
@@ -59546,6 +59608,7 @@ window.addEventListener('load', () => {
     ];
 
     function boutonDe(e) {
+        if (e.trouve) { try { return e.trouve(); } catch (x) { return null; } }
         if (e.besoin) return document.getElementById(e.besoin);
         return document.getElementById(e.id);
     }
@@ -59583,16 +59646,16 @@ window.addEventListener('load', () => {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.className = 'ps-entree';
-                b.dataset.pour = e.id || e.besoin || '';
+                b.dataset.pour = e.marque || e.id || e.besoin || '';
                 b.textContent = e.nom;
                 // ET L'ÉTAT SE LIT, pour les réglages qui s'allument : savoir
                 // si le tableau sombre est déjà mis évite de l'éteindre en
                 // croyant l'allumer, devant la classe.
-                if (src.getAttribute('aria-pressed') === 'true'
-                    || src.classList.contains('active')
-                    || src.classList.contains('on')) {
-                    b.classList.add('ps-allume');
-                }
+                const allume = e.allume ? e.allume()
+                    : (src.getAttribute('aria-pressed') === 'true'
+                        || src.classList.contains('active')
+                        || src.classList.contains('on'));
+                if (allume) b.classList.add('ps-allume');
                 b.addEventListener('click', () => {
                     fermer();
                     if (e.fait) e.fait(); else src.click();
@@ -59602,6 +59665,7 @@ window.addEventListener('load', () => {
 
             if (bloc.querySelectorAll('.ps-entree').length) corps.appendChild(bloc);
         });
+        equilibrerLesCloisons(corps);
 
         const pied = document.createElement('p');
         pied.className = 'ps-pied';
@@ -59626,4 +59690,179 @@ window.addEventListener('load', () => {
 
     window.ouvrirLesReglages = ouvrir;
     window.fermerLesReglages = fermer;
+})();
+
+// =========================================================================
+// LA COLONNE : DÉPLIÉE, ET LE PASSAGE À DROITE
+//
+// « Et surtout la barre d'outils à gauche, tu peux me montrer ce que tu
+//   voulais en faire. »
+//
+// DEUX ÉTATS SUR TROIS EXISTAIENT DÉJÀ, et c'est la lecture qui l'a dit
+// avant que j'écrive une ligne. La colonne est une barre personnalisée :
+// elle porte déjà « dataset.cols », elle est même en DEUX colonnes par
+// défaut, et son engrenage ouvre le réglage. Réécrire cela aurait donné un
+// second chemin pour la même chose.
+//
+// Restent les deux qui n'existaient pas.
+//
+// DÉPLIÉE — chaque instrument porte son nom. C'est l'état des premières
+// semaines, et celui d'un collègue à qui l'on prête le tableau ; on le
+// replie quand les dessins suffisent.
+//
+// ON DÉRIVE LE NOM, ON N'ENTRETIENT PAS UNE SECONDE LISTE. Aucun des
+// vingt-neuf boutons ne porte « data-libelle », et la table
+// « NOMS_COURTS » de l'application ne couvre que les plugins. Écrire ici
+// vingt-neuf noms à la main, c'est se condamner à en oublier un le jour où
+// l'on ajoute un outil. On coupe donc l'étiquette au premier séparateur :
+// « Sélectionner / Déplacer (Pointeur) » devient « Sélectionner », « Tout
+// voir : ramener le document… » devient « Tout voir ». Une règle ne
+// vieillit pas.
+//
+// À DROITE — et c'est le seul qui compte vraiment. Un enseignant gaucher
+// écrit au tableau en masquant de son corps tout ce qui est à sa gauche :
+// il perd la colonne au moment précis où il s'en sert. C'est la seule
+// disposition de l'application qui dépende de LA PERSONNE et non de la
+// salle, et elle ne coûte qu'un réglage.
+// =========================================================================
+(function () {
+    const CLE_DEPLIEE = 'au_tableau_colonne_depliee';
+    const CLE_DROITE = 'au_tableau_colonne_a_droite';
+
+    const lire = (cle) => {
+        try { return localStorage.getItem(cle) === 'oui'; } catch (e) { return false; }
+    };
+    const ranger = (cle, oui) => {
+        try { localStorage.setItem(cle, oui ? 'oui' : 'non'); } catch (e) { /* poste verrouillé */ }
+    };
+
+    // LE NOM COURT, DÉRIVÉ DE L'ÉTIQUETTE. On s'arrête au premier séparateur
+    // — « / », « : », « ( », « — » — et l'on coupe à vingt caractères : une
+    // colonne dépliée qui s'élargit sans fin mangerait le tableau qu'elle
+    // sert.
+    function nomCourt(bouton) {
+        const long = (bouton.getAttribute('aria-label')
+            || bouton.getAttribute('data-tooltip') || bouton.title || '').trim();
+        if (!long) return '';
+        const coupe = long.split(/\s*[\/:(—–]\s*/)[0].trim();
+        return coupe.length > 20 ? coupe.slice(0, 19).trim() + '…' : coupe;
+    }
+
+    // LA PLACE DE GAUCHE, CELLE D'AVANT LE PASSAGE À DROITE. On ne peut pas
+    // la relire dans « board_floating_toolbars » : la barre y range sa
+    // position courante, et si on la déplace pendant qu'elle est à droite,
+    // c'est 1082 qu'on y trouverait. On garde donc la place d'avant, et l'on
+    // retombe sur les 20 pixels d'usine quand on ne la connaît pas.
+    const CLE_AVANT = 'au_tableau_colonne_place_avant';
+    function placeDeGauche() {
+        try {
+            const v = parseInt(localStorage.getItem(CLE_AVANT), 10);
+            if (!isNaN(v) && v >= 0) return v;
+        } catch (e) { /* poste verrouillé */ }
+        try {
+            const barres = JSON.parse(localStorage.getItem('board_floating_toolbars') || '[]');
+            const m = barres.find(b => b && b.id === 'main');
+            if (m && typeof m.x === 'number' && m.x >= 0) return m.x;
+        } catch (e) { /* rangement illisible */ }
+        return 20;
+    }
+
+    function poserLesNoms() {
+        const colonne = document.getElementById('system-toolbar-main');
+        if (!colonne) return;
+        colonne.querySelectorAll('.cwrap > button').forEach(b => {
+            if (b.dataset.nomColonne) return;
+            const n = nomCourt(b);
+            if (n) b.dataset.nomColonne = n;
+        });
+    }
+
+    function appliquer() {
+        if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
+        document.body.classList.toggle('colonne-depliee', lire(CLE_DEPLIEE));
+        document.body.classList.toggle('colonne-a-droite', lire(CLE_DROITE));
+        poserLesNoms();
+        // LA PLACE DE LA COLONNE EST POSÉE EN PIXELS PAR LA BARRE
+        // ELLE-MÊME : une classe seule ne la déplacerait pas, puisque
+        // « renderFloatingToolbar » écrit « left » dans son style. On la
+        // repose donc, et l'on garde sa hauteur telle quelle.
+        const colonne = document.getElementById('system-toolbar-main');
+        if (!colonne) return;
+        if (lire(CLE_DROITE)) {
+            const l = Math.max(8, window.innerWidth - colonne.offsetWidth - 20);
+            colonne.style.left = l + 'px';
+        } else {
+            // ET LE RETOUR SE FAIT AUSSI. Mesuré : on passait à droite, on
+            // revenait, la classe tombait, les icônes revenaient — et la
+            // colonne restait collée au bord droit, parce que « left » avait
+            // été écrit en pixels et que personne ne le reposait. Le réglage
+            // qu'on essaie et qu'on défait doit rendre le tableau tel qu'on
+            // l'avait trouvé, sinon on n'ose plus l'essayer.
+            colonne.style.left = placeDeGauche() + 'px';
+        }
+        // ET LA BANDE DU BAS SUIT TOUTE SEULE. J'avais appelé ici
+        // « rafraichirLeBandeauDuBas » ; le sabotage qui retirait cet appel
+        // n'a fait tomber AUCUN contrôle — ni le départ de la bande quand la
+        // colonne s'élargit, ni sa reprise du bord quand elle part à droite.
+        // La bande suit par le CSS et par sa propre mesure. Un appel qui ne
+        // change rien est une ligne qu'on relira un jour en croyant qu'elle
+        // sert.
+    }
+
+    function basculer(cle) {
+        // DRAPEAU BAISSÉ, CES TROIS ÉTATS N'EXISTENT PAS, ET RIEN NE S'ÉCRIT.
+        //
+        // Trouvé par le chapitre : on basculait, « appliquer » refusait de
+        // poser la classe — mais la préférence partait quand même en
+        // mémoire, et le toast annonçait « La colonne passe à droite »
+        // devant une colonne immobile. Pire : elle ressuscitait le jour où
+        // l'on levait le drapeau, sans que personne ne l'ait demandée. Un
+        // réglage d'une disposition se règle dans cette disposition.
+        if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
+        // AVANT DE PARTIR À DROITE, ON NOTE D'OÙ L'ON VIENT.
+        if (cle === CLE_DROITE && !lire(CLE_DROITE)) {
+            const colonne = document.getElementById('system-toolbar-main');
+            if (colonne) {
+                const l = parseInt(colonne.style.left, 10);
+                try {
+                    if (!isNaN(l)) localStorage.setItem(CLE_AVANT, String(l));
+                } catch (e) { /* poste verrouillé */ }
+            }
+        }
+        ranger(cle, !lire(cle));
+        appliquer();
+        if (typeof showToast === 'function') {
+            if (cle === CLE_DROITE) {
+                showToast(lire(cle)
+                    ? 'La colonne passe à droite'
+                    : 'La colonne revient à gauche');
+            } else {
+                showToast(lire(cle)
+                    ? 'Les instruments portent leur nom'
+                    : 'Les instruments reviennent en icônes');
+            }
+        }
+    }
+
+    window.basculerLaColonneDepliee = () => basculer(CLE_DEPLIEE);
+    window.basculerLaColonneADroite = () => basculer(CLE_DROITE);
+    window.laColonneEstDepliee = () => lire(CLE_DEPLIEE);
+    window.laColonneEstADroite = () => lire(CLE_DROITE);
+
+    function lever() {
+        if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
+        appliquer();
+        // LA COLONNE SE REFAIT, LES NOMS SE REPOSENT. Même raison que pour
+        // les six instruments : « renderFloatingToolbars » la reconstruit
+        // entièrement, et les noms partiraient avec elle.
+        const bac = document.getElementById('custom-bars-container');
+        if (bac) new MutationObserver(appliquer).observe(bac, { childList: true, subtree: true });
+        window.addEventListener('resize', appliquer);
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', lever);
+    } else {
+        lever();
+    }
 })();

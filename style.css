@@ -16312,7 +16312,12 @@ body.disposition-nouvelle #classe-boite * {
        commande » — on cherche « quelque chose qui a rapport à la classe »,
        ou « quelque chose qui sort du tableau ». La cloison répond à cette
        question avant qu'on l'ait posée. */
-    grid-template-columns: repeat(auto-fit, minmax(206px, 1fr));
+    /* LE NOMBRE DE COLONNES EST CHOISI PAR « equilibrerLesCloisons », pour
+       qu'aucun groupe ne reste SEUL dans sa rangée — ce qu'on lit comme un
+       oubli, et non comme un domaine. Il retombe à quatre si le script n'a
+       rien dit, et à une colonne quand l'écran est trop étroit pour que des
+       cloisons côte à côte veuillent encore dire quelque chose. */
+    grid-template-columns: repeat(var(--ps-cols, 4), minmax(0, 1fr));
     gap: 0;
     align-content: start;
 }
@@ -16329,8 +16334,28 @@ body.disposition-nouvelle #classe-boite * {
     border-left: 1px solid var(--border);
 }
 
-#panneau-seance .ps-bloc:first-child {
+/* PAS DE TRAIT À GAUCHE DU PREMIER DE CHAQUE RANGÉE : il y pendrait sans
+   rien cloisonner. Et c'est bien PAR RANGÉE, non pour le seul premier bloc :
+   dès que les cloisons passent sur deux rangées, celui qui ouvre la seconde
+   est aussi un début. Le script marque ces débuts — il est le seul à
+   connaître le nombre de colonnes, et le CSS n'a aucun moyen de le déduire. */
+#panneau-seance .ps-bloc.ps-debut-rangee,
+#panneau-reglages .ps-bloc.ps-debut-rangee {
     border-left: none;
+}
+
+/* UNE SEULE COLONNE QUAND L'ÉCRAN EST TROP ÉTROIT pour que des cloisons
+   côte à côte veuillent encore dire quelque chose : on lit alors une liste,
+   et une liste n'a pas de filets verticaux. */
+@media (max-width: 760px) {
+    #panneau-seance .ps-corps,
+    #panneau-reglages .ps-corps {
+        grid-template-columns: 1fr !important;
+    }
+    #panneau-seance .ps-bloc,
+    #panneau-reglages .ps-bloc {
+        border-left: none;
+    }
 }
 
 /* Le trait qui met le danger à part : il ne se range pas à la suite des
@@ -16475,4 +16500,62 @@ body.disposition-nouvelle.bandes-rentrees #board {
     content: " ●";
     font-size: 9px;
     vertical-align: middle;
+}
+
+/* =========================================================================
+   LA COLONNE DÉPLIÉE : CHAQUE INSTRUMENT PORTE SON NOM
+   L'état des premières semaines, et celui d'un collègue à qui l'on prête
+   le tableau. On le replie quand les dessins suffisent.
+   ========================================================================= */
+body.disposition-nouvelle.colonne-depliee #system-toolbar-main .cwrap {
+    /* UNE SEULE COLONNE QUAND LES NOMS SONT LÀ. Deux colonnes de noms
+       feraient une barre plus large que le tableau n'est haut. */
+    grid-template-columns: 1fr !important;
+}
+
+body.disposition-nouvelle.colonne-depliee #system-toolbar-main .cwrap > button {
+    display: grid !important;
+    grid-template-columns: 22px 1fr;
+    align-items: center;
+    gap: 8px;
+    width: auto !important;
+    min-width: 148px;
+    justify-items: start;
+    padding: 0 8px;
+}
+
+body.disposition-nouvelle.colonne-depliee #system-toolbar-main .cwrap > button::after {
+    content: attr(data-nom-colonne);
+    font-size: 12.5px;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* LA PLACE DU NOM SUIT LA RÈGLE QUI LE COUPE, et non un nombre choisi
+       au hasard. Mesuré : « Flèche courbe et ca… », déjà tronqué à vingt
+       caractères par le code, faisait 122 pixels pour 118 de place — le nom
+       était coupé DEUX FOIS, et l'on en voyait « Flèche courbe et c… ». Vingt
+       caractères de cette police tiennent en 132. */
+    max-width: 132px;
+    text-align: left;
+}
+
+/* LE TRAIT DES INSTRUMENTS VENUS DU TIROIR GARDE SA PLACE : il sépare ce
+   qui fait une marque de ce qui règle comment elle se fait, et cette
+   frontière ne dépend pas de la taille des boutons. */
+body.disposition-nouvelle.colonne-depliee #system-toolbar-main .ci-trait {
+    grid-column: 1 / -1;
+}
+
+/* =========================================================================
+   LA COLONNE À DROITE — POUR UN GAUCHER
+   Il écrit au tableau en masquant de son corps tout ce qui est à sa
+   gauche : il perd la colonne au moment précis où il s'en sert. C'est la
+   seule disposition de l'application qui dépende de LA PERSONNE et non de
+   la salle.
+   ========================================================================= */
+body.disposition-nouvelle.colonne-a-droite #bande-bas .bb-groupe {
+    /* La bande du bas n'a plus à s'écarter d'une colonne qui n'est plus à
+       gauche : son contenu reprend le bord. */
+    margin-left: 14px;
 }

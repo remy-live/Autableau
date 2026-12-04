@@ -90,6 +90,40 @@ module.exports = async function (browser) {
             rangees: pa
                 ? new Set([...pa.querySelectorAll('.ps-bloc')]
                     .map(x => Math.round(x.getBoundingClientRect().top))).size : -1,
+            // COMBIEN DE CLOISONS PAR RANGÉE, et non seulement combien de
+            // rangées : c'est la répartition qui se lit, pas le compte.
+            parRangee: pa ? (() => {
+                const m = new Map();
+                pa.querySelectorAll('.ps-bloc').forEach(x => {
+                    const h = Math.round(x.getBoundingClientRect().top);
+                    m.set(h, (m.get(h) || 0) + 1);
+                });
+                return [...m.entries()].sort((a, b) => a[0] - b[0]).map(e => e[1]);
+            })() : [],
+            colonnes: pa ? getComputedStyle(pa.querySelector('.ps-corps'))
+                .getPropertyValue('--ps-cols').trim() : '',
+            // LE TRAIT DE CLOISON NE DOIT PENDRE À GAUCHE D'AUCUN DÉBUT DE
+            // RANGÉE : il n'y cloisonnerait rien.
+            traitsQuiPendent: pa ? (() => {
+                const blocs = [...pa.querySelectorAll('.ps-bloc')];
+                const hauts = [...new Set(blocs.map(x => Math.round(x.getBoundingClientRect().top)))];
+                return blocs.filter(x => {
+                    const premier = hauts.indexOf(Math.round(x.getBoundingClientRect().top)) >= 0
+                        && blocs.filter(y => Math.round(y.getBoundingClientRect().top)
+                            === Math.round(x.getBoundingClientRect().top))[0] === x;
+                    return premier && parseFloat(getComputedStyle(x).borderLeftWidth) > 0;
+                }).map(x => x.querySelector('h3').textContent.trim());
+            })() : [],
+            deborde: pa ? (() => {
+                const b = pa.getBoundingClientRect();
+                // ET PAR LE HAUT AUSSI. Le panneau est posé par le BAS
+                // (« bottom »), donc en grandissant il sort par le haut et non
+                // par le bas : mon premier contrôle ne regardait pas de ce
+                // côté-là, et le sabotage qui lui donnait 1400 pixels de
+                // hauteur n'a rien fait tomber.
+                return b.top < 0 || b.bottom > window.innerHeight
+                    || b.left < 0 || b.right > window.innerWidth;
+            })() : true,
             pied: pa && pa.querySelector('.ps-pied') ? pa.querySelector('.ps-pied').textContent : ''
         };
     });
@@ -99,12 +133,35 @@ module.exports = async function (browser) {
         /^Réglages$/.test(ouverture.titre), ouverture.titre);
     // CLOISONNÉ COMME CELUI DE LA SÉANCE : on ne cherche pas « un réglage »,
     // on cherche « quelque chose qui a rapport à l'écran ».
-    r.egal('le panneau est cloisonné en quatre domaines nommés',
-        ouverture.groupes, ['Les interfaces', 'L’écran', 'Le tableau', 'Au démarrage']);
-    r.egal('et les quatre tiennent sur une rangée', ouverture.rangees, 1);
+    r.egal('le panneau est cloisonné en cinq domaines nommés',
+        ouverture.groupes,
+        ['Les interfaces', 'L’écran', 'La colonne', 'Le tableau', 'Au démarrage']);
+
+    // ET C'EST ICI QUE LE CONTRÔLE A CHANGÉ DE FORME.
+    //
+    // Il disait « les quatre tiennent sur une rangée », et c'était vrai tant
+    // qu'il y en avait quatre. La cinquième cloison l'a fait tomber — et en
+    // regardant POURQUOI, le défaut n'était pas le passage à la ligne : la
+    // grille posait quatre cloisons puis laissait « Au démarrage » SEULE
+    // sous les autres. Une rangée et un orphelin, qu'on lit comme un oubli.
+    //
+    // « Une seule rangée » n'était donc qu'un raccourci vers la vraie
+    // propriété : des rangées ÉQUILIBRÉES, dont aucune ne porte un groupe
+    // isolé. À cinq, c'est trois et deux — et les colonnes y gagnent en
+    // largeur. On garde la propriété, pas le raccourci.
+    r.egal('les cloisons se r\u00e9partissent en rang\u00e9es \u00e9quilibr\u00e9es',
+        ouverture.parRangee, [3, 2]);
+    r.egal('aucune rangée ne porte un groupe tout seul',
+        ouverture.parRangee.filter(n => n === 1), []);
+    r.egal('la grille porte le nombre de colonnes que le script a choisi',
+        ouverture.colonnes, '3');
+    r.egal('et aucun trait de cloison ne pend à gauche d\'un début de rangée',
+        ouverture.traitsQuiPendent, []);
+    r.egal('le panneau tient entièrement dans l\'écran', ouverture.deborde, false);
     r.verifie('il dit lui-même qu\'aucun réglage n\'a été retiré',
         /retiré/i.test(ouverture.pied) && /tiroir/i.test(ouverture.pied), ouverture.pied);
-    r.egal('il porte les onze entrées', ouverture.entrees.length, 11);
+    // Onze réglages retrouvés du tiroir, plus les trois états de la colonne.
+    r.egal('il porte les quatorze entrées', ouverture.entrees.length, 14);
 
     // =====================================================================
     // UN CONTRÔLE PAR RÉGLAGE RETROUVÉ
