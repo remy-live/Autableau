@@ -114,6 +114,26 @@ module.exports = async function (browser) {
                     return premier && parseFloat(getComputedStyle(x).borderLeftWidth) > 0;
                 }).map(x => x.querySelector('h3').textContent.trim());
             })() : [],
+            // LES ICÔNES DE CLOISON — ET SEULEMENT DE CLOISON.
+            icones: pa ? [...pa.querySelectorAll('.ps-bloc h3')].map(h => {
+                const i = h.querySelector('.ps-ico');
+                const svg = i && i.querySelector('svg');
+                const r = i && i.getBoundingClientRect();
+                const rh = h.getBoundingClientRect();
+                return {
+                    titre: h.textContent.trim(),
+                    la: !!i,
+                    dessins: svg ? svg.children.length : 0,
+                    carree: r ? Math.round(r.width) === Math.round(r.height) : false,
+                    // GRISE COMME LE TITRE : une icône plus voyante que le mot
+                    // qu'elle accompagne apprend à lire les images au lieu des
+                    // noms, et deux domaines qui se ressemblent deviennent
+                    // alors impossibles à distinguer.
+                    memeGris: i ? getComputedStyle(i).color === getComputedStyle(h).color : false,
+                    surLaLigne: r ? Math.abs((r.top + r.height / 2) - (rh.top + rh.height / 2)) < 2 : false
+                };
+            }) : [],
+            iconesSurEntrees: pa ? pa.querySelectorAll('.ps-entree .ps-ico, .ps-entree svg').length : -1,
             deborde: pa ? (() => {
                 const b = pa.getBoundingClientRect();
                 // ET PAR LE HAUT AUSSI. Le panneau est posé par le BAS
@@ -158,6 +178,29 @@ module.exports = async function (browser) {
     r.egal('et aucun trait de cloison ne pend à gauche d\'un début de rangée',
         ouverture.traitsQuiPendent, []);
     r.egal('le panneau tient entièrement dans l\'écran', ouverture.deborde, false);
+
+    // =====================================================================
+    // LES ICÔNES SONT SUR LES CLOISONS, ET NULLE PART AILLEURS
+    // =====================================================================
+    //
+    // « Faudrait-il mettre des icônes ? »
+    //
+    // Pas sur les entrées : une icône aide à RECONNAÎTRE, pas à LIRE.
+    // « Projeter le PDF dès qu'il arrive » n'a pas d'image, et lui en coller
+    // une ferait une tache à gauche d'un texte qu'on lit de toute façon —
+    // quatorze taches alignées ralentissent le balayage au lieu de
+    // l'accélérer. Sur les titres, oui : l'œil ne cherche pas « une
+    // commande », il cherche un DOMAINE, et c'est le titre qui répond.
+    r.egal('chacune des cinq cloisons porte son icône',
+        ouverture.icones.filter(i => !i.la).map(i => i.titre), []);
+    r.egal('et aucune n\'est vide de dessin',
+        ouverture.icones.filter(i => i.dessins < 2).map(i => i.titre), []);
+    r.egal('aucune icône sur les entrées', ouverture.iconesSurEntrees, 0);
+    r.egal('l\'icône est grise comme son titre, jamais plus voyante',
+        ouverture.icones.filter(i => !i.memeGris).map(i => i.titre), []);
+    r.egal('et posée sur la ligne du mot, pas en dessous',
+        ouverture.icones.filter(i => !i.surLaLigne).map(i => i.titre), []);
+    r.egal('chaque icône est carrée', ouverture.icones.filter(i => !i.carree).map(i => i.titre), []);
     r.verifie('il dit lui-même qu\'aucun réglage n\'a été retiré',
         /retiré/i.test(ouverture.pied) && /tiroir/i.test(ouverture.pied), ouverture.pied);
     // Onze réglages retrouvés du tiroir, plus les trois états de la colonne.

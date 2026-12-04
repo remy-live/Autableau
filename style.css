@@ -16387,6 +16387,35 @@ body.disposition-nouvelle #classe-boite * {
     text-transform: uppercase;
     color: var(--muted);
     font-weight: 700;
+    /* L'ICÔNE ET LE MOT SUR LA MÊME LIGNE DE BASE. En « inline », le SVG
+       pendrait sous la ligne et le titre paraîtrait décalé d'un pixel vers
+       le haut — le genre de détail qu'on ne sait pas nommer mais qui fait
+       « pas fini ». */
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* L'ICÔNE DE CLOISON — ET SEULEMENT DE CLOISON.
+   Elle est GRISE comme le titre, pas colorée : elle désigne un domaine, elle
+   n'appelle pas le clic. Une icône plus visible que le mot qu'elle
+   accompagne apprend à lire les images au lieu des noms, et le jour où deux
+   domaines se ressemblent on ne sait plus lequel on a ouvert.
+   « flex: none » : sans lui l'icône se laisse écraser par un titre long. */
+#panneau-seance .ps-ico,
+#panneau-reglages .ps-ico {
+    flex: none;
+    display: inline-flex;
+    width: 14px;
+    height: 14px;
+    opacity: .85;
+}
+
+#panneau-seance .ps-ico svg,
+#panneau-reglages .ps-ico svg {
+    width: 100%;
+    height: 100%;
+    display: block;
 }
 
 #panneau-seance .ps-entree,

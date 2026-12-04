@@ -59044,6 +59044,126 @@ window.addEventListener('load', () => {
 // à une près : quatre cloisons font une rangée de quatre, cinq font trois et
 // deux, six font trois et trois. Et les colonnes y gagnent en largeur —
 // trois cloisons de 333 pixels se lisent mieux que cinq de 200.
+// LES ICÔNES DES CLOISONS, ET SEULEMENT DES CLOISONS.
+//
+// « Faudrait-il mettre des icônes ? »
+//
+// Pas sur les entrées : une icône aide à RECONNAÎTRE, pas à LIRE. « Projeter
+// le PDF dès qu'il arrive » n'a pas d'image, et lui en coller une ferait une
+// tache à gauche d'un texte qu'on lit de toute façon. Quatorze taches
+// alignées ralentissent le balayage au lieu de l'accélérer.
+//
+// Sur les titres, oui. L'œil ne cherche pas « une commande » — il cherche un
+// DOMAINE : « quelque chose qui a rapport à l'écran ». C'est le titre qui
+// répond à cette question, et c'est là que l'icône paie.
+//
+// Au trait, comme toutes celles de l'application : une icône pleine au
+// milieu d'un jeu au trait se voit plus que ce qu'elle désigne.
+const CLOISON_ICONES = {
+    seance: '<rect x="3" y="4" width="18" height="18" rx="2"/>'
+        + '<line x1="3" y1="10" x2="21" y2="10"/>'
+        + '<line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/>',
+    importer: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/>'
+        + '<path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>',
+    exporter: '<path d="M12 15V3"/><path d="M7 8l5-5 5 5"/>'
+        + '<path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>',
+    classe: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.2"/>'
+        + '<path d="M3 20c0-3 2.7-5 6-5s6 2 6 5"/><path d="M17 14c2.3 0 4 1.5 4 3.5"/>',
+    interfaces: '<rect x="3" y="4" width="18" height="16" rx="2"/>'
+        + '<line x1="9" y1="4" x2="9" y2="20"/><line x1="9" y1="11" x2="21" y2="11"/>',
+    ecran: '<rect x="2.5" y="4" width="19" height="13" rx="2"/>'
+        + '<line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
+    colonne: '<rect x="7" y="3" width="10" height="18" rx="2"/>'
+        + '<line x1="10" y1="8" x2="14" y2="8"/><line x1="10" y1="12" x2="14" y2="12"/>'
+        + '<line x1="10" y1="16" x2="14" y2="16"/>',
+    tableau: '<rect x="2.5" y="4" width="19" height="14" rx="1.5"/>'
+        + '<path d="M7 14c2-3 4-3 5-1.5s2 1 4-1.5"/>',
+    demarrage: '<path d="M12 3v6"/>'
+        + '<path d="M5.6 7.6a9 9 0 1012.8 0"/>'
+};
+
+function poserLIconeDeCloison(h3, cle) {
+    const d = CLOISON_ICONES[cle];
+    if (!d) return;
+    // UN SVG POSÉ EN TEXTE, et non construit nœud par nœud : les neuf
+    // dessins sont des constantes de ce fichier, jamais une entrée du
+    // dehors. Et « createElementNS » serait obligatoire si l'on bâtissait
+    // le SVG en éléments — « innerHTML » sur un parent HTML s'en charge.
+    const enveloppe = document.createElement('span');
+    enveloppe.className = 'ps-ico';
+    enveloppe.setAttribute('aria-hidden', 'true');
+    enveloppe.innerHTML = '<svg viewBox="0 0 24 24" fill="none" '
+        + 'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" '
+        + 'stroke-linejoin="round">' + d + '</svg>';
+    h3.insertBefore(enveloppe, h3.firstChild);
+}
+
+// UNE SEULE PORTE OUVERTE À LA FOIS.
+//
+// « Quand je clique sur réglage, séance ne se ferme pas, il s'ouvre comme des
+//   modales, est-ce bien ? »
+//
+// Non. « Séance » et « Réglages » sont deux portes sur la même étagère, et
+// deux panneaux empilés c'est le tiroir qu'on vient de supprimer, en pire :
+// on ne sait plus lequel répond au clic.
+//
+// MAIS CE NE SONT PAS DES MODALES, et elles ne doivent pas le devenir : une
+// modale bloque le tableau. Celles-là se posent DEVANT le tableau sans
+// l'empêcher de vivre — c'est pour cela qu'un panneau qu'on appelle a besoin
+// de trois sorties, là où une modale n'en a qu'une : l'autre porte, la touche
+// d'échappement, et le tableau lui-même.
+const LES_PANNEAUX = ['panneau-seance', 'panneau-reglages'];
+
+function panneauOuvert() {
+    for (const id of LES_PANNEAUX) {
+        const el = document.getElementById(id);
+        if (el && el.style.display !== 'none' && el.getBoundingClientRect().width > 0) {
+            return el;
+        }
+    }
+    return null;
+}
+
+function fermerLesPanneaux(sauf) {
+    LES_PANNEAUX.forEach(id => {
+        if (id === sauf) return;
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+    });
+}
+
+(function () {
+    // ÉCHAP FERME CELUI QUI EST OUVERT, et rien d'autre : on ne touche pas
+    // aux autres usages de la touche si aucun panneau n'est là.
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const ouvert = panneauOuvert();
+        if (!ouvert) return;
+        e.stopPropagation();
+        ouvert.style.display = 'none';
+    }, true);
+
+    // ET UN GESTE SUR LE TABLEAU LE FERME — SANS AVALER LE GESTE.
+    //
+    // On ne met pas « preventDefault » : le trait que l'enseignant commence
+    // doit se tracer. Fermer le panneau n'est pas une action à la place de la
+    // sienne, c'est le rangement de ce qui lui barrait la vue. Un panneau qui
+    // obligerait à un second clic pour écrire serait exactement la modale
+    // qu'on refuse d'être.
+    document.addEventListener('pointerdown', (e) => {
+        const ouvert = panneauOuvert();
+        if (!ouvert) return;
+        // Dans le panneau, dans une bande, ou dans une fenêtre : on ne ferme
+        // pas. Ailleurs — c'est-à-dire sur le tableau — on ferme.
+        if (e.target.closest
+            && e.target.closest('#panneau-seance, #panneau-reglages, '
+                + '#bande-bas, #bande-haut, .fenetre, .toolbar, .custom-toolbar')) {
+            return;
+        }
+        ouvert.style.display = 'none';
+    }, true);
+})();
+
 function equilibrerLesCloisons(corps) {
     const n = corps.querySelectorAll('.ps-bloc').length;
     if (!n) return;
@@ -59084,7 +59204,7 @@ function equilibrerLesCloisons(corps) {
     // des gens en nommant les choses.
     const GROUPES = [
         {
-            titre: 'La séance', entrees: [
+            titre: 'La séance', icone: 'seance', entrees: [
                 { id: 'btn-tableaux', nom: 'Mes tableaux' },
                 { id: 'btn-export-current-board', nom: 'Enregistrer ce tableau (.prof)' },
                 { id: 'btn-preparation', nom: 'Garder comme préparation' },
@@ -59093,7 +59213,7 @@ function equilibrerLesCloisons(corps) {
             ]
         },
         {
-            titre: 'Importer', entrees: [
+            titre: 'Importer', icone: 'importer', entrees: [
                 { id: 'btn-import-pdf', nom: 'PDF, image, son, vidéo…' },
                 { id: 'btn-import-doc', nom: 'Un document Word ou texte' },
                 { id: 'btn-drive', nom: 'Depuis l\u2019ordinateur ou le nuage' },
@@ -59105,7 +59225,7 @@ function equilibrerLesCloisons(corps) {
             ]
         },
         {
-            titre: 'Exporter', entrees: [
+            titre: 'Exporter', icone: 'exporter', entrees: [
                 { id: 'btn-export-page', nom: 'En image ou en PDF…' },
                 { id: 'btn-capture', nom: 'Une partie seulement' },
                 { id: 'btn-imprimer', nom: 'Imprimer : feuille blanche, encre lisible' },
@@ -59137,7 +59257,7 @@ function equilibrerLesCloisons(corps) {
             // colonne, derrière un trait et écrit d'une autre encre, il garde
             // la distance qu'il mérite : on n'efface pas un tableau devant
             // trente élèves en effleurant le bas de l'écran.
-            titre: 'La classe', entrees: [
+            titre: 'La classe', icone: 'classe', entrees: [
                 { id: 'btn-classes-menu', nom: 'Mes classes' },
                 { id: 'classe-edt', nom: 'Mon emploi du temps' },
                 { id: 'btn-trash-now', nom: 'Tout effacer', danger: true, aPart: true }
@@ -59179,6 +59299,7 @@ function equilibrerLesCloisons(corps) {
             bloc.className = 'ps-bloc' + (g.danger ? ' ps-danger' : '');
             const h = document.createElement('h3');
             h.textContent = g.titre;
+            if (g.icone) poserLIconeDeCloison(h, g.icone);
             bloc.appendChild(h);
 
             g.entrees.forEach(e => {
@@ -59225,6 +59346,8 @@ function equilibrerLesCloisons(corps) {
     function ouvrir() {
         let boite = document.getElementById(ID);
         if (!boite) boite = construire();
+        // L'AUTRE PORTE SE FERME. Voir « LES_PANNEAUX » plus haut.
+        fermerLesPanneaux(ID);
         remplir(boite);
         boite.style.display = 'flex';
         if (typeof passerDevant === 'function') passerDevant(boite);
@@ -59544,7 +59667,7 @@ function equilibrerLesCloisons(corps) {
 
     const GROUPES = [
         {
-            titre: 'Les interfaces', entrees: [
+            titre: 'Les interfaces', icone: 'interfaces', entrees: [
                 { nom: 'Mes interfaces enregistrées', fait: () => {
                     if (typeof switchDrawerTab === 'function') switchDrawerTab('interfaces');
                     if (typeof toggleRightDrawer === 'function') toggleRightDrawer();
@@ -59554,7 +59677,7 @@ function equilibrerLesCloisons(corps) {
             ]
         },
         {
-            titre: 'L’écran', entrees: [
+            titre: 'L’écran', icone: 'ecran', entrees: [
                 { id: 'rp-nuit', nom: 'Tableau sombre, craie claire' },
                 { id: 'rp-apparence', nom: 'Apparence des fenêtres…' },
                 { id: 'rp-libelles', nom: 'Le nom sous chaque outil' },
@@ -59568,7 +59691,7 @@ function equilibrerLesCloisons(corps) {
             // se présentent. Et le passage à droite n'est pas une
             // fantaisie — c'est la seule disposition de l'application qui
             // dépende de LA PERSONNE et non de la salle.
-            titre: 'La colonne', entrees: [
+            titre: 'La colonne', icone: 'colonne', entrees: [
                 { nom: 'Les instruments portent leur nom', marque: 'colonne-noms',
                   fait: () => window.basculerLaColonneDepliee && window.basculerLaColonneDepliee(),
                   allume: () => !!(window.laColonneEstDepliee && window.laColonneEstDepliee()),
@@ -59595,13 +59718,13 @@ function equilibrerLesCloisons(corps) {
             ]
         },
         {
-            titre: 'Le tableau', entrees: [
+            titre: 'Le tableau', icone: 'tableau', entrees: [
                 { id: 'rp-encre-accrochee', nom: 'L’encre suit ce qu’elle recouvre' },
                 { id: 'rp-pdf-en-grand', nom: 'Projeter le PDF dès qu’il arrive' }
             ]
         },
         {
-            titre: 'Au démarrage', entrees: [
+            titre: 'Au démarrage', icone: 'demarrage', entrees: [
                 { id: 'rp-astuces', nom: 'Une astuce à l’ouverture' }
             ]
         }
@@ -59636,6 +59759,7 @@ function equilibrerLesCloisons(corps) {
             bloc.className = 'ps-bloc';
             const h = document.createElement('h3');
             h.textContent = g.titre;
+            if (g.icone) poserLIconeDeCloison(h, g.icone);
             bloc.appendChild(h);
 
             g.entrees.forEach(e => {
@@ -59677,6 +59801,8 @@ function equilibrerLesCloisons(corps) {
     function ouvrir() {
         let boite = document.getElementById(ID);
         if (!boite) boite = construire();
+        // L'AUTRE PORTE SE FERME. Voir « LES_PANNEAUX » plus haut.
+        fermerLesPanneaux(ID);
         remplir(boite);
         boite.style.display = 'flex';
         if (typeof passerDevant === 'function') passerDevant(boite);
