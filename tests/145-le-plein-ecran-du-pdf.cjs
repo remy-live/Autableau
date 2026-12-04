@@ -70,6 +70,34 @@
 // lorsque les bandes sont parties. Même raisonnement que la poignée du tiroir
 // de droite : la cacher tout le temps remplacerait un meuble permanent par un
 // écran sans sortie.
+// ─────────────────────────────────────────────────────────────────────────
+// CE QUE CE CHAPITRE NE GARDE PAS, ET IL FAUT LE DIRE
+//
+// Il garde la déformation à DEUX niveaux :
+//
+//   — le MODÈLE : le rapport de l'image, celui de son rectangle de découpe,
+//     et leur accord. Un désaccord entre les deux est le défaut réaliste —
+//     une découpe recalculée de travers au feuilletage, à la rotation, au
+//     rognage — et il tombe ici.
+//
+//   — la TOILE : « canvas.width/height » contre la taille de sa boîte CSS.
+//     C'est la déformation qui s'était réellement produite, et elle valait
+//     sept pour cent. Elle tombe ici aussi, maintenant.
+//
+// Il NE garde PAS une déformation introduite dans l'appel de peinture
+// lui-même — un « drawImage » à qui l'on passerait une hauteur de boîte
+// fausse. Le sabotage qui l'introduit reste muet, et c'est mesuré.
+//
+// Je n'ai pas écrit le contrôle qui l'attraperait, et c'est un choix, pas un
+// oubli. Il faudrait lire les pixels de la toile pour y retrouver l'étendue
+// du papier ; essayé deux fois, cela dépend du thème — fond sombre ou clair,
+// ombre portée, feuille blanche sur tableau blanc. Une épreuve qui ne dit
+// vrai que dans un thème coûte plus qu'elle ne rapporte : ce projet a déjà
+// payé pour une épreuve « qui ne disait vrai que cinq jours sur sept ».
+//
+// La limite est donc écrite ici, pour qui lira ce chapitre après moi : la
+// peinture n'est pas gardée, le modèle et la toile le sont.
+// ─────────────────────────────────────────────────────────────────────────
 const { creerRapport, ouvrirApp, APP_URL, tableauVierge, pdfA4, polyDense } = require('./harness.cjs');
 
 // Tout ce qu'on lit, à chaque état.
@@ -96,6 +124,18 @@ const VU = () => {
         railEnPlace: typeof leRailEstEnPlace === 'function' ? leRailEstEnPlace() : null,
         cadre: typeof cadreUtile === 'function' ? cadreUtile() : null,
         board: { L: b.clientWidth, H: b.clientHeight },
+        // LA TOILE CONTRE SA BOÎTE — LA VRAIE DÉFORMATION.
+        //
+        // Un canvas dont « width/height » ne fait pas la taille de sa boîte
+        // CSS est ÉTIRÉ par le navigateur pour la remplir. C'est la seule
+        // déformation que l'application pouvait produire, et mes premiers
+        // contrôles la manquaient tous : ils mesuraient le MODÈLE — le
+        // rapport de l'image, celui de sa découpe —, qui restait juste
+        // pendant que la page était étirée de sept pour cent à l'écran.
+        toile: [b.width, b.height],
+        etirementDeLaToile: (b.clientWidth && b.clientHeight && b.width && b.height)
+            ? +(((b.width / b.height) / (b.clientWidth / b.clientHeight)) - 1).toFixed(4)
+            : null,
         ecran: { L: window.innerWidth, H: window.innerHeight },
         zoom: +zoom.toFixed(4),
         panY: Math.round(panY),
@@ -226,6 +266,26 @@ module.exports = async function (browser) {
         Math.abs(projo.rapportDecoupe - projo.rapportBoite) < 0.001,
         projo.rapportDecoupe + ' contre ' + projo.rapportBoite);
 
+    // LA TOILE FAIT LA TAILLE DE SA BOÎTE, DES DEUX CÔTÉS DU CHANGEMENT.
+    //
+    // LE CONTRÔLE QUI MANQUAIT, et il manquait pour la demande même du
+    // chapitre. Mesuré avant correction : en projection, la toile restait à
+    // 1280 × 748 pendant que la boîte passait à 1280 × 800 — le navigateur
+    // étirait donc tout le dessin de 6,95 % en hauteur. Une A4 projetée
+    // fausse d'un centimètre et demi, et un cercle tracé dessus devenait un
+    // œuf. Un « resize » forcé réparait ; rien ne le déclenchait.
+    //
+    // J'avais pourtant écrit trois contrôles « ne déforme pas le PDF », et
+    // tous trois passaient : ils mesuraient le modèle, pas la toile. Un
+    // contrôle qui regarde à côté est plus dangereux qu'un contrôle absent,
+    // parce qu'il rassure.
+    r.egal('hors projection, la toile fait la taille de sa boîte',
+        avant.etirementDeLaToile, 0);
+    r.egal('EN PROJECTION AUSSI : la page n\'est pas étirée',
+        projo.etirementDeLaToile, 0);
+    r.egal('et la toile a bien suivi la hauteur rendue par les bandes',
+        projo.toile, [projo.ecran.L, projo.ecran.H]);
+
     // =====================================================================
     // LE BORD, LE CRAYON EN MAIN : IL SE TAIT
     // =====================================================================
@@ -268,7 +328,7 @@ module.exports = async function (browser) {
     r.egal('le pointeur en main, le bord du bas rend les bandes',
         auPointeur.rentrees, false);
     r.egal('et la poignée s\'efface puisqu\'elle ne sert plus',
-        auPointeur.poignee.vue, false);
+        (auPointeur.poignee || { vue: 'absente' }).vue, false);
 
     // Et par le haut.
     await page.evaluate(() => rentrerLesBandes(true));
@@ -280,23 +340,59 @@ module.exports = async function (browser) {
         (await page.evaluate(VU)).rentrees, false);
 
     // =====================================================================
+    // ET LE POINTEUR QUI DÉPLACE QUELQUE CHOSE LE LONG DU BORD
+    // =====================================================================
+    //
+    // LE CONTRÔLE QUI MANQUAIT, trouvé par un sabotage muet.
+    //
+    // Avec le pointeur, aller au bord est un appel : c'est la règle. Mais le
+    // pointeur sert aussi à DÉPLACER — et descendre un objet choisi jusqu'au
+    // bas de la page, c'est passer par le bord en tenant quelque chose. Si la
+    // bande revenait là, elle se poserait sous l'objet au moment précis où
+    // l'on le dépose. Un contact n'est donc pas un survol, même avec le
+    // pointeur, et c'est ce que « buttons !== 0 » dit.
+    await page.evaluate(() => { rentrerLesBandes(true); setMode('pointer'); });
+    await page.waitForTimeout(300);
+    await page.mouse.move(500, 400);
+    await page.mouse.down();
+    await page.mouse.move(520, 600, { steps: 6 });
+    await page.mouse.move(540, 795, { steps: 6 });
+    const pendantLeGlissement = await page.evaluate(VU);
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    r.egal('le pointeur qui tient quelque chose ne rappelle pas la bande',
+        pendantLeGlissement.rentrees, true);
+
+    // =====================================================================
     // LA POIGNÉE : LA SORTIE QUI NE DÉPEND PAS DU SURVOL
     // =====================================================================
     await page.evaluate(() => { rentrerLesBandes(true); setMode('freehand'); });
     await page.waitForTimeout(300);
     const rangees = await page.evaluate(VU);
-    r.egal('bandes rentrées, la poignée paraît', rangees.poignee.vue, true);
+    // CHAQUE LECTURE DE LA POIGNÉE SE DÉFEND DE SON ABSENCE. Un contrôle doit
+    // TOMBER, pas planter : le sabotage qui retirait la poignée du document
+    // emportait le chapitre entier sur un accès à rien, et l'on perdait
+    // quarante-cinq mesures pour en manquer une.
+    const pg = rangees.poignee || { vue: false, L: -1, H: -1, sousLeBas: -1 };
+    r.egal('bandes rentrées, la poignée paraît', pg.vue, true);
     r.egal('elle est discrète : quarante pixels sur douze',
-        [rangees.poignee.L, rangees.poignee.H], [40, 12]);
-    r.egal('et collée au bas de l\'écran', rangees.poignee.sousLeBas, 0);
+        [pg.L, pg.H], [40, 12]);
+    r.egal('et collée au bas de l\'écran', pg.sousLeBas, 0);
 
+    // UN CONTRÔLE DOIT TOMBER, PAS PLANTER. Le sabotage qui retirait la
+    // poignée du document faisait planter le chapitre entier sur un
+    // « getBoundingClientRect » de rien : trente-neuf contrôles perdus pour
+    // en mesurer un. On rend donc une place de repli, et les contrôles qui
+    // suivent tombent proprement en disant ce qui manque.
     const ou = await page.evaluate(() => {
         const e = document.getElementById('bandes-poignee');
+        if (!e) return { x: -1, y: -1, absente: true };
         const b = e.getBoundingClientRect();
         return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) };
     });
+    r.egal('la poignée est dans le document', !ou.absente, true);
     const traitsAvantPoignee = await page.evaluate(() => freehands.length);
-    await page.mouse.click(ou.x, ou.y);
+    await page.mouse.click(Math.max(0, ou.x), Math.max(0, ou.y));
     await page.waitForTimeout(400);
     const apresPoignee = await page.evaluate(VU);
     r.egal('un appui dessus rend les bandes, crayon en main',
@@ -322,6 +418,13 @@ module.exports = async function (browser) {
         [geoRentrees.zoom, geoRentrees.panY], [geoAvant.zoom, geoAvant.panY]);
     r.egal('et les rendre ne la recadre pas davantage',
         [geoRendues.zoom, geoRendues.panY], [geoAvant.zoom, geoAvant.panY]);
+    // MAIS LA TOILE, ELLE, DOIT SUIVRE À CHAQUE FOIS. C'est toute la
+    // distinction : la géométrie de la PAGE ne bouge pas, la taille de la
+    // TOILE suit son cadre. Confondre les deux donne soit une page qui saute,
+    // soit une page étirée — on a eu les deux.
+    r.egal('la toile suit quand les bandes se retirent',
+        geoRentrees.etirementDeLaToile, 0);
+    r.egal('et quand elles reviennent', geoRendues.etirementDeLaToile, 0);
 
     // =====================================================================
     // ET UN POLY COUCHÉ, QUI EST L'AUTRE MOITIÉ DES DOCUMENTS

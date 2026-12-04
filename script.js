@@ -59632,6 +59632,35 @@ function equilibrerLesCloisons(corps) {
         // LE COIN REPREND LA MAIN DANS LE MÊME GESTE. Les deux ne doivent
         // jamais être vrais ensemble, ni faux ensemble.
         if (typeof window.majLesFlechesDuCoin === 'function') window.majLesFlechesDuCoin();
+        // ET LA TOILE SUIT LE CADRE — C'ÉTAIT LA DÉFORMATION DU PDF.
+        //
+        // « Ne déforme pas le pdf. »
+        //
+        // J'avais cherché cette déformation dans le cadrage et je l'avais
+        // déclarée inexistante : le zoom n'applique qu'un facteur d'échelle,
+        // le rapport du modèle vaut 0,7071 au dix-millième, la découpe
+        // s'accorde à sa boîte. Tout cela était vrai, ET LA PAGE ÉTAIT QUAND
+        // MÊME ÉTIRÉE DE SEPT POUR CENT, parce que je mesurais le MODÈLE et
+        // non la TOILE.
+        //
+        // Mesuré : en retirant les bandes, le tableau passe de 748 à 800
+        // pixels de haut — mais « canvas.height » restait à 748. Un canvas
+        // dont la toile ne fait pas la taille de sa boîte est ÉTIRÉ par le
+        // navigateur pour la remplir : 800 / 748, soit 6,95 % de trop en
+        // hauteur. Sur une A4 projetée, c'est un centimètre et demi de
+        // fausseté, et un cercle tracé dessus devient un œuf.
+        //
+        // « resizeBoardCanvas » remet la toile à la taille de sa boîte et
+        // redessine. Il ne touche NI au zoom NI à la position — ce n'est pas
+        // « recadrerSiLeCadreAChange », qui lui recadrerait et ferait sauter
+        // la page devant la classe. On garde donc les deux promesses : la
+        // page ne bouge pas, et elle n'est plus étirée.
+        //
+        // Au rang d'après, pour que la hauteur du CSS soit déjà appliquée
+        // quand on la mesure.
+        requestAnimationFrame(() => {
+            if (typeof resizeBoardCanvas === 'function') resizeBoardCanvas();
+        });
     }
     window.rentrerLesBandes = rentrer;
     window.lesBandesSontRentrees = () => document.body.classList.contains(CLASSE);
@@ -59718,13 +59747,18 @@ function equilibrerLesCloisons(corps) {
         poignee.id = 'bandes-poignee';
         poignee.setAttribute('aria-label', 'Revoir les bandes');
         poignee.setAttribute('data-tooltip', 'Revoir les bandes');
-        poignee.addEventListener('pointerdown', (e) => {
-            // ICI ON AVALE LE GESTE, et c'est la différence : cette poignée
-            // n'est pas le tableau. Un appui sur elle est un appel, pas un
-            // trait, et le laisser filer au tableau dessinerait un point sous
-            // la bande qui vient de revenir.
-            e.preventDefault();
-            e.stopPropagation();
+        poignee.addEventListener('pointerdown', () => {
+            // ON N'AVALE PAS LE GESTE, et c'est mesuré.
+            //
+            // J'avais écrit ici « preventDefault » et « stopPropagation »,
+            // avec un bon raisonnement : un appui sur la poignée est un appel
+            // et non un trait, donc il ne doit pas filer au tableau. Le
+            // sabotage qui retirait ces deux lignes n'a fait tomber AUCUN
+            // contrôle — et pour cause : le tableau écoute sur sa propre
+            // toile, pas sur le document. Un appui sur la poignée ne lui
+            // parvient jamais. Les deux lignes se défendaient contre un
+            // danger qui n'existe pas, et le contrôle « sans tracer de
+            // point » le prouve sans elles.
             rentrer(false);
         });
         document.body.appendChild(poignee);
