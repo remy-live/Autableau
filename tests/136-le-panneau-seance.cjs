@@ -381,6 +381,13 @@ module.exports = async function (browser) {
             await new Promise(k => setTimeout(k, 450));
             return vu.join('+') || 'nulle part';
         };
+        if (!document.getElementById('ouvrir-loader')) {
+            // UN CONTRÔLE DOIT TOMBER, PAS PLANTER : sans le sélecteur de
+            // l'aiguilleur, tout le reste n'a plus de sens, et l'on veut le
+            // dire en une ligne au lieu de perdre le chapitre.
+            window.importWorkspace = vrai;
+            return { sansSelecteur: true, accepte: '' };
+        }
         const out = {
             pdf: await ou('cours.pdf', 'x', 'application/pdf'),
             image: await ou('photo.png', 'x', 'image/png'),
@@ -399,6 +406,7 @@ module.exports = async function (browser) {
         return out;
     });
     r.egal('l\'aiguilleur existe', !routage.absent, true);
+    r.egal('et son sélecteur est dans la page', !routage.sansSelecteur, true);
     r.egal('un PDF part au chargeur qui trie déjà', routage.pdf, 'pdf-loader');
     r.egal('une image aussi', routage.image, 'pdf-loader');
     r.egal('un document Word aussi', routage.docx, 'pdf-loader');

@@ -59388,12 +59388,14 @@ function equilibrerLesCloisons(corps) {
             // réglage, et il n'avait rien à faire derrière une porte qui dit
             // « importer ».
             titre: 'Importer', icone: 'importer', entrees: [
+                // PAS DE « fait » ICI : le panneau clique l'élément que
+                // « trouve » lui donne, et cliquer un sélecteur de fichier
+                // l'ouvre. J'avais écrit un « fait » qui faisait exactement
+                // cela ; mesuré, l'entrée marche sans lui. Une ligne qui
+                // refait ce que le cas général fait déjà est une ligne qu'on
+                // relira un jour en croyant qu'elle sert.
                 { nom: 'Ouvrir un fichier\u2026', marque: 'ouvrir-un-fichier',
-                  trouve: () => document.getElementById('ouvrir-loader'),
-                  fait: () => {
-                      const i = document.getElementById('ouvrir-loader');
-                      if (i) i.click();
-                  } },
+                  trouve: () => document.getElementById('ouvrir-loader') },
                 { id: 'btn-drive', nom: 'Depuis l\u2019ordinateur ou le nuage' },
                 { id: 'btn-retrouver-images', nom: 'Retrouver les images manquantes' }
             ]
@@ -59505,7 +59507,17 @@ function equilibrerLesCloisons(corps) {
                 b.textContent = e.nom;
                 b.addEventListener('click', () => {
                     fermer();
-                    src.click();
+                    // « fait » D'ABORD, COMME DANS L'AUTRE PANNEAU.
+                    //
+                    // Celui-ci ignorait « fait » et cliquait toujours le
+                    // bouton d'origine. Aucune entrée n'en demandait, donc
+                    // rien ne se voyait — mais la divergence était là, et
+                    // c'est la SECONDE du jour entre ces deux panneaux : la
+                    // première, sur la marque « data-pour », avait fait
+                    // passer trois fonctions pour perdues dans l'audit. Une
+                    // entrée qui porterait « fait » ici l'aurait vu ignoré en
+                    // silence, ce qui est la pire des deux façons d'échouer.
+                    if (e.fait) e.fait(); else src.click();
                 });
                 bloc.appendChild(b);
             });
