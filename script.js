@@ -34491,7 +34491,39 @@ window.bordDuRail = bordDuRail;
 //
 // Le rail tient donc la barre d'un bout à l'autre de la projection. L'état deux
 // ajoute les AUTRES barres par-dessus ; il ne déménage pas celle-ci.
+// LE RAIL N'EXISTE PAS DANS LA NOUVELLE DISPOSITION.
+//
+// « Dans la nouvelle configuration, le plein écran de PDF doit être
+//   différent : PAS DE NOUVELLE BARRE À DROITE. »
+//
+// Le rail réserve soixante-douze pixels au bord droit pendant toute la
+// projection, et il le fait exprès sans jamais les rendre : une page qui se
+// recadre au milieu d'une leçon fait sauter la classe d'un cran chaque fois
+// que le maître range un meuble. CETTE RAISON RESTE ENTIÈREMENT VALABLE, et
+// on la garde : la géométrie de la page se décide une fois, à l'entrée en
+// projection, et se tient jusqu'à la sortie.
+//
+// Ce qui a changé, c'est la géométrie qu'elle décide. Le rail était né dans
+// l'ancienne disposition, où le tiroir du bas occupait déjà le bas : lever la
+// barre au bord droit était alors le moindre mal. Dans la nouvelle, les
+// bandes se retirent et rendent la hauteur — la barre peut rester à plat.
+//
+// ET LA MESURE A CORRIGÉ MON ARGUMENT. Je croyais que le rail mangeait la
+// page ; sur un portable de 1280 sur 800, il ne lui coûte AUCUN pixel, parce
+// que c'est la hauteur qui bride une A4 et non la largeur. Les
+// soixante-douze pixels sortent de la marge, exactement comme le prétendait
+// le commentaire d'origine. Ce qu'il coûte vraiment, c'est une barre qui pend
+// au bord droit devant la classe pendant toute l'heure, un second côté
+// grignoté quand la colonne occupe déjà le gauche — et, sur un
+// vidéoprojecteur de 1024 sur 768 avec une page couchée, de la taille pour de
+// bon, puisque la largeur bride alors.
+function leRailExisteDansCetteDisposition() {
+    return !(window.dispositionNouvelle && window.dispositionNouvelle());
+}
+window.leRailExisteDansCetteDisposition = leRailExisteDansCetteDisposition;
+
 function leRailEstEnPlace() {
+    if (!leRailExisteDansCetteDisposition()) return false;
     return (typeof etatDuPleinEcran === 'function') && etatDuPleinEcran() > 0;
 }
 window.leRailEstEnPlace = leRailEstEnPlace;
@@ -34510,6 +34542,7 @@ window.leRailEstEnPlace = leRailEstEnPlace;
 // « que voit-on » ; les mêler, c'est reprendre les soixante-douze pixels dès
 // qu'un meuble se cache, donc recadrer la page devant la classe.
 function laProjectionReserveLeRail() {
+    if (!leRailExisteDansCetteDisposition()) return false;
     return (typeof etatDuPleinEcran === 'function') && etatDuPleinEcran() > 0;
 }
 
@@ -59611,18 +59644,90 @@ function equilibrerLesCloisons(corps) {
             rentrer(!!document.fullscreenElement);
         });
 
-        // LE BORD LES RAPPELLE. Seize pixels en haut ou en bas : on approche
-        // la main du bord de l'écran, elles reviennent. Au doigt comme au
-        // pointeur — un tableau de classe se touche.
+        // LE BORD LES RAPPELLE — MAIS SEULEMENT LA MAIN QUI N'ÉCRIT PAS.
+        //
+        // « Les barres du bas et du haut peuvent s'enlever, et elles
+        //   reviennent quand on va sur les bords, mais IL FAUT TOUJOURS
+        //   POUVOIR ÉCRIRE EN BAS. »
+        //
+        // Ces deux phrases se contredisaient dans ce code, et la mesure l'a
+        // dit sans appel : un trait tracé à cinq pixels du bas faisait
+        // remonter la bande, et LE TRAIT ÉTAIT PERDU. C'est la plainte « on ne
+        // peut pas écrire en bas de l'écran » qui revenait par la fenêtre —
+        // celle-là même qui a un chapitre à son nom.
+        //
+        // La cause tient dans un commentaire que j'avais écrit moi-même, et
+        // qui avait l'air du bon sens : « au doigt comme au pointeur, un
+        // tableau de classe se touche ». Il confondait DEUX gestes que rien
+        // ne rapproche : la main qui APPROCHE du bord pour chercher une
+        // commande, et la main qui POSE pour écrire. La première survole sans
+        // toucher ; la seconde touche. Un contact dans la lisière est un
+        // trait, jamais un appel.
+        //
+        // MA PREMIÈRE CORRECTION NE SUFFISAIT PAS, ET LA MESURE L'A DIT.
+        //
+        // J'avais cru que les deux gestes se départageaient par le CONTACT :
+        // survol sans toucher pour appeler, contact pour écrire. Remesuré, le
+        // trait était encore perdu — parce que c'est le SURVOL LUI-MÊME qui
+        // rappelle la bande, avant que le stylet ne se pose. Pour écrire à
+        // cinq pixels du bas, il faut bien y amener la main d'abord ; la bande
+        // revenait alors, et c'est elle qui recevait l'appui.
+        //
+        // Aucune largeur de lisière n'arrange cela : une bande assez large
+        // pour qu'on la vise est aussi large que celle où l'on écrit.
+        //
+        // CE QUI DÉPARTAGE LES DEUX GESTES, C'EST CE QU'ON A EN MAIN.
+        //
+        // Avec le pointeur, on ne marque rien : aller au bord ne peut être
+        // qu'un appel, et la bande revient. Avec un instrument qui écrit —
+        // crayon, surligneur, texte, forme —, aller au bord est le début d'un
+        // trait, et le bord se tait. On ne perd pas la sortie pour autant :
+        // la poignée plus bas et la touche d'échappement rendent les bandes
+        // quel que soit l'outil en main.
+        //
+        // Les deux phrases tiennent alors ensemble, sans compromis sur
+        // l'une : « elles reviennent quand on va sur les bords » est vrai dès
+        // qu'on ne tient rien qui écrive, et « il faut toujours pouvoir
+        // écrire en bas » est vrai quand on tient un instrument.
         const auBord = (y) => y <= 16 || y >= window.innerHeight - 16;
+        const laMainEcrit = () => typeof mode !== 'undefined' && mode !== 'pointer';
         document.addEventListener('pointermove', (e) => {
             if (!document.body.classList.contains(CLASSE)) return;
+            if (laMainEcrit()) return;
+            // ET UN CONTACT N'EST PAS UN SURVOL, même avec le pointeur : on
+            // déplace peut-être une sélection le long du bord.
+            if (e.buttons !== 0) return;
             if (auBord(e.clientY)) rentrer(false);
         }, { passive: true });
-        document.addEventListener('pointerdown', (e) => {
-            if (!document.body.classList.contains(CLASSE)) return;
-            if (auBord(e.clientY)) rentrer(false);
-        }, { passive: true });
+
+        // ET POUR LE TABLEAU QU'ON NE TOUCHE QU'AU DOIGT, UNE POIGNÉE.
+        //
+        // Un doigt ne survole rien : il touche ou il n'est pas là. Sans
+        // survol, la règle ci-dessus ne rend jamais les bandes, et l'on serait
+        // enfermé. Les appuis longs sont écartés depuis le début de ce projet,
+        // et un appui court sur le tableau EST un trait — il ne reste donc
+        // qu'une cible qui ne soit pas le tableau.
+        //
+        // C'est le même raisonnement que la poignée du tiroir de droite :
+        // « la cacher tout le temps aurait remplacé un meuble permanent par un
+        // panneau sans sortie ». Quarante pixels sur douze contre une bande de
+        // cinquante-deux, et elle ne paraît que lorsque les bandes sont
+        // rentrées : c'est le prix d'une sortie, et il est honnête.
+        const poignee = document.createElement('button');
+        poignee.type = 'button';
+        poignee.id = 'bandes-poignee';
+        poignee.setAttribute('aria-label', 'Revoir les bandes');
+        poignee.setAttribute('data-tooltip', 'Revoir les bandes');
+        poignee.addEventListener('pointerdown', (e) => {
+            // ICI ON AVALE LE GESTE, et c'est la différence : cette poignée
+            // n'est pas le tableau. Un appui sur elle est un appel, pas un
+            // trait, et le laisser filer au tableau dessinerait un point sous
+            // la bande qui vient de revenir.
+            e.preventDefault();
+            e.stopPropagation();
+            rentrer(false);
+        });
+        document.body.appendChild(poignee);
 
         // ET ÉCHAP REND L'ÉCRAN. Il rend déjà tout le reste ; une touche qui
         // rend tout sauf une chose est une touche qu'on n'ose plus presser.

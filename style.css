@@ -16277,6 +16277,64 @@ body.disposition-nouvelle #classe-boite * {
    LE PANNEAU « SÉANCE »
    « Supprime les tiroirs. » — supprimer veut dire déménager, pas perdre.
    ========================================================================= */
+/* =========================================================================
+   LA POIGNÉE QUI REND LES BANDES
+   Un doigt ne survole rien : il touche ou il n'est pas là. Sans survol, la
+   règle du bord ne rend jamais les bandes à qui n'a qu'un doigt, et l'on
+   serait enfermé. Les appuis longs sont écartés depuis le début du projet,
+   et un appui court sur le tableau EST un trait : il ne reste qu'une cible
+   qui ne soit pas le tableau.
+   Quarante pixels sur douze contre une bande de cinquante-deux, et elle ne
+   paraît que lorsque les bandes sont rentrées.
+   ========================================================================= */
+#bandes-poignee {
+    display: none;
+    position: fixed;
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+    width: 40px;
+    height: 12px;
+    padding: 0;
+    border: none;
+    border-radius: 6px 6px 0 0;
+    background: var(--surface-pleine);
+    border-top: 1px solid var(--border);
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    cursor: pointer;
+    z-index: 100020;
+    opacity: .55;
+    transition: opacity .15s ease-out, height .15s ease-out;
+}
+
+/* ELLE NE PARAÎT QUE QUAND ELLE SERT, c'est-à-dire quand les bandes sont
+   parties. Le reste du temps, les bandes sont elles-mêmes la sortie. */
+body.disposition-nouvelle.bandes-rentrees #bandes-poignee {
+    display: block;
+}
+
+/* LE TRAIT GRIS QUI DIT « TIREZ ». Sans lui, c'est un rectangle sans
+   intention — et un enseignant devant sa classe n'a pas le temps d'essayer
+   les rectangles. */
+#bandes-poignee::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 4px;
+    transform: translateX(-50%);
+    width: 18px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--muted);
+}
+
+#bandes-poignee:hover,
+#bandes-poignee:focus-visible {
+    opacity: 1;
+    height: 16px;
+}
+
 #panneau-seance,
 #panneau-reglages {
     display: none;
