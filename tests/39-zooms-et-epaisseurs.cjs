@@ -24,7 +24,7 @@
 //     porte vraiment ;
 //   — le grossissement se tape en pour cent, et le chiffre et le curseur
 //     disent la même chose.
-const { creerRapport, ouvrirApp, petitPdf, rechargerApp } = require('./harness.cjs');
+const { creerRapport, ouvrirApp, petitPdf, rechargerApp, APP_URL } = require('./harness.cjs');
 
 module.exports = async function (browser) {
     const r = creerRapport('Zooms et épaisseurs');
@@ -327,6 +327,99 @@ module.exports = async function (browser) {
     r.egal('la taille du texte ne ment pas non plus', repris.barre.taille, '48');
     r.egal('ni son champ', repris.barre.tailleChiffres, '48');
     r.egal('ni l\'opacité', repris.barre.opacite, '0.4');
+
+    // =====================================================================
+    // ET UNE LECTURE VIDE AU DÉMARRAGE N'EFFACE PAS LES RÉGLAGES
+    // =====================================================================
+    //
+    // C'EST CE CHAPITRE QUI A TROUVÉ LE DÉFAUT, et il a fallu trois suites
+    // complètes pour l'entendre. Les sept vérifications d'au-dessus
+    // tombaient de temps à autre, et seulement au milieu de la suite
+    // entière. On a longtemps cru à une épreuve fragile. Le message qu'elles
+    // portaient disait pourtant la vérité en toutes lettres :
+    //
+    //     « écriture arrivée ; rangé avant : lineWidth 7.5 ;
+    //       rangé après : lineWidth 3 »
+    //
+    // L'écriture AVAIT lieu. C'est le rechargement qui l'effaçait.
+    //
+    // Au démarrage, « localStorage.getItem » peut rendre vide SANS lever
+    // d'erreur : une page ouverte en « file:// » voit la base du stockage
+    // s'ouvrir de son côté, et un script qui lit avant qu'elle soit prête
+    // reçoit « null » comme s'il n'y avait rien. Sur une machine chargée —
+    // cent quarante chapitres — cela arrive.
+    //
+    // L'application gardait alors ses valeurs d'usine, ce qui est normal,
+    // PUIS les écrivait par-dessus celles du professeur au premier réglage
+    // touché. Le trait épais rouge pointillé réglé la veille n'était pas mal
+    // relu : il était DÉTRUIT, sans retour possible. Ce n'est pas une
+    // faiblesse d'épreuve, c'est une perte de travail.
+    //
+    // On reproduit donc la lecture vide, exprès, et l'on exige que les
+    // réglages survivent — avec le geste en cours par-dessus.
+    // ON OUVRE UN CONTEXTE À PART, pour ne pas laisser une lecture truquée
+    // derrière nous : « addInitScript » vaut pour toutes les pages qui
+    // suivent, et le reste du chapitre lirait faux sans le savoir. La leçon
+    // est écrite au chapitre 133, qui l'a payée.
+    const bac = await page.context().browser().newContext({ viewport: { width: 1280, height: 800 } });
+    let survie = { range: null, apres: null };
+    try {
+        const q = await bac.newPage();
+        // 1. on range des réglages reconnaissables
+        await q.goto(APP_URL);
+        await q.waitForFunction(
+            () => document.querySelectorAll('#plugins-grid .btn').length > 20, { timeout: 20000 });
+        await q.evaluate(() => {
+            activeStyle.lineWidth = 7.5; activeStyle.fontSize = 48;
+            activeStyle.strokeOpacity = 0.4; activeStyle.lineDash = 'dashed';
+        });
+        await q.waitForFunction(() => {
+            try {
+                const g = JSON.parse(localStorage.getItem('AuTableau_stylo') || 'null');
+                return !!g && g.lineWidth === 7.5;
+            } catch (e) { return false; }
+        }, null, { timeout: 8000 });
+        survie.range = await q.evaluate(() => localStorage.getItem('AuTableau_stylo'));
+
+        // 2. LA LECTURE VIDE DU DÉMARRAGE, REPRODUITE EXPRÈS. Le premier
+        //    « getItem » du stylo rend null, comme quand la base n'est pas
+        //    encore ouverte — et seulement le premier.
+        await bac.addInitScript(() => {
+            const vrai = localStorage.getItem.bind(localStorage);
+            let premier = true;
+            localStorage.getItem = function (cle) {
+                if (premier && cle === 'AuTableau_stylo') { premier = false; return null; }
+                return vrai(cle);
+            };
+        });
+        await q.goto(APP_URL);
+        await q.waitForFunction(
+            () => document.querySelectorAll('#plugins-grid .btn').length > 20, { timeout: 20000 });
+
+        // 3. et l'on touche UN réglage — c'est ce geste-là qui détruisait
+        //    tout le reste.
+        await q.evaluate(() => { activeStyle.strokeColor = '#123456'; });
+        await q.waitForTimeout(900);
+        survie.apres = await q.evaluate(() => localStorage.getItem('AuTableau_stylo'));
+    } finally {
+        await bac.close();
+    }
+
+    const rangeStylo = JSON.parse(survie.range || 'null');
+    const apresStylo = JSON.parse(survie.apres || 'null');
+    r.verifie('les réglages sont bien rangés avant l\'épreuve',
+        !!rangeStylo && rangeStylo.lineWidth === 7.5, JSON.stringify(rangeStylo));
+    // LE CŒUR DE L'AFFAIRE : une lecture vide au démarrage ne doit RIEN
+    // effacer. C'est une perte de travail, pas une gêne d'affichage.
+    r.egal('une lecture vide au démarrage n\'efface pas l\'épaisseur',
+        apresStylo && apresStylo.lineWidth, 7.5);
+    r.egal('ni la taille du texte', apresStylo && apresStylo.fontSize, 48);
+    r.egal('ni l\'opacité', apresStylo && apresStylo.strokeOpacity, 0.4);
+    r.egal('ni les tirets', apresStylo && apresStylo.lineDash, 'dashed');
+    // ET LE GESTE EN COURS EST GARDÉ : récupérer les anciens réglages ne
+    // doit pas annuler celui qu'on vient de faire.
+    r.egal('et la couleur qu\'on venait de choisir est gardée',
+        apresStylo && apresStylo.strokeColor, '#123456');
 
     r.verifie('aucune erreur de page', erreurs.length === 0, erreurs.join(' | '));
     await context.close();

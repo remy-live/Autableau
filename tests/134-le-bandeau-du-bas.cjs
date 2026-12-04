@@ -263,6 +263,27 @@ module.exports = async function (browser) {
     r.verifie('qui vient de la liste de l\'application',
         epingle.memoire.length === 1, JSON.stringify(epingle.memoire));
 
+    // ET L'ÉPINGLAGE FAIT DEPUIS LA GRILLE ELLE-MÊME ARRIVE AUSSI.
+    //
+    // Un sabotage est resté muet : on pouvait retirer l'observateur qui
+    // regarde « #plugins-grid » sans qu'un contrôle bouge, parce que le
+    // catalogue, lui, prévient la bande explicitement. Mais l'étoile de la
+    // grille s'allume aussi par un appui droit, sans catalogue — et là,
+    // l'observateur est le seul chemin. Un déclencheur qui ne couvre
+    // qu'une partie de ses sources est pire qu'un déclencheur absent.
+    const parLaGrille = await page.evaluate(async () => {
+        const bande = document.getElementById('bande-bas');
+        const avant = bande ? bande.querySelectorAll('.bb-outil').length : -1;
+        const b = [...document.querySelectorAll('#plugins-grid .btn')]
+            .find(x => !x.classList.contains('is-fav'));
+        if (!b) return { avant, apres: -2 };
+        b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        await new Promise(k => setTimeout(k, 500));
+        return { avant, apres: bande ? bande.querySelectorAll('.bb-outil').length : -2 };
+    });
+    r.egal('une étoile allumée depuis la grille arrive aussi dans la bande',
+        parLaGrille.apres, parLaGrille.avant + 1);
+
     // SIX, PAS QUATRE-VINGT-ONZE. Au-delà de six dessins côte à côte on ne
     // reconnaît plus, on relit ; on ne tend plus la main, on CHERCHE. Or
     // chercher est le métier du catalogue, une porte plus loin.
@@ -359,10 +380,17 @@ module.exports = async function (browser) {
         await new Promise(k => setTimeout(k, 200));
         const laReglages = pousser('bb-porte-reglages');
         await new Promise(k => setTimeout(k, 450));
-        return { catalogue, reglages: laReglages && visible('reglages-apparence') };
+        // LA PORTE A CHANGÉ DE DESTINATION, ET C'EST UN PROGRÈS.
+        // Elle ouvrait la seule fenêtre d'apparence — faute de mieux, le
+        // jour où la troisième porte est née. Elle ouvre maintenant le
+        // panneau qui a sauvé les onze réglages emportés avec le tiroir des
+        // plugins. Ce contrôle disait l'ancienne destination ; la suite
+        // complète l'a fait tomber au moment exact où elle a changé.
+        return { catalogue, reglages: laReglages && visible('panneau-reglages') };
     });
     r.verifie('« Tous les outils » ouvre le catalogue', ouvertures.catalogue);
-    r.verifie('« Réglages » ouvre l\'application elle-même', ouvertures.reglages);
+    r.verifie('« Réglages » ouvre le panneau de l\'application elle-même',
+        ouvertures.reglages);
 
     // =====================================================================
     // LA GARANTIE CONTRE LE MÉLANGE
@@ -391,24 +419,28 @@ module.exports = async function (browser) {
     r.egal('ni aucune loupe', melange.loupes, 0);
 
     // =====================================================================
-    // ET LE VIEUX TIROIR NE SE FAIT PAS COUPER
+    // ET LE VIEUX TIROIR N'EST PLUS LÀ DU TOUT
     // =====================================================================
     //
-    // Il porte encore vingt fonctions qui n'ont pas d'autre porte : le faire
-    // disparaître aujourd'hui retirerait des outils au nom d'une mise en page.
-    // Il monte d'une bande en attendant que « Séance » sache les porter.
+    // Ce contrôle a dit trois états successifs, et c'est son histoire qui
+    // vaut d'être lue. Il a d'abord vérifié que le tiroir du bas MONTAIT
+    // d'une bande, le temps que ses trente-neuf boutons trouvent une porte.
+    // Puis, le déménagement fini, qu'il ne se montrait plus. Il dit
+    // maintenant la dernière chose qui reste vraie : il n'occupe plus le
+    // tableau, mais ses boutons sont toujours dans la page — parce que les
+    // panneaux les CLIQUENT, et qu'un bouton réécrit ferait deux vérités.
     const tiroir = await page.evaluate(() => {
         const t = document.getElementById('bottom-drawer');
-        const b = document.getElementById('bande-bas');
-        if (!t || !b) return { bas: -1, hautDeLaBande: -2 };
         return {
-            bas: Math.round(t.getBoundingClientRect().bottom),
-            hautDeLaBande: Math.round(b.getBoundingClientRect().top)
+            dansLaPage: !!t,
+            visible: !!t && t.getBoundingClientRect().width > 0
+                && getComputedStyle(t).display !== 'none',
+            boutons: document.querySelectorAll('#bottom-drawer button').length
         };
     });
-    r.verifie('le vieux tiroir du bas s\'arrête au-dessus de la bande',
-        tiroir.bas <= tiroir.hautDeLaBande,
-        'tiroir=' + tiroir.bas + ' bande=' + tiroir.hautDeLaBande);
+    r.verifie('le vieux tiroir du bas n\'occupe plus le tableau', !tiroir.visible);
+    r.verifie('mais ses boutons répondent toujours, dans la page',
+        tiroir.dansLaPage && tiroir.boutons >= 39, String(tiroir.boutons));
 
     r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
     await context.close();

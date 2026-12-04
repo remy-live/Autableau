@@ -1,0 +1,235 @@
+// L'AUDIT : AUCUNE FONCTION DE L'ANCIENNE DISPOSITION N'EST PERDUE
+//
+//   « Tu n'oublies rien, tu checkes tout, n'oublie aucune fonction. »
+//
+// CE CHAPITRE EXISTE PARCE QUE J'AI OUBLIÉ ONZE FONCTIONS ET QUE LA SUITE
+// EST RESTÉE VERTE.
+//
+// En cachant le tiroir des plugins, j'avais emporté avec lui le panneau des
+// réglages — le nom sous chaque outil, le tableau sombre, l'apparence des
+// fenêtres, la date, l'encre accrochée, le PDF projeté d'emblée, la barre
+// courte, l'astuce du démarrage, « Composer une barre ». Sept mille trois
+// cent dix vérifications sont passées sans broncher : aucune ne les
+// gardait. Je ne l'ai pas vu en relisant mon code ni en regardant l'écran —
+// je l'ai vu en ÉNUMÉRANT la page pour écrire ce chapitre.
+//
+// D'OÙ SA FORME. La liste ne vient pas de ma mémoire : elle est bâtie
+// depuis la page elle-même, drapeau baissé. Tout bouton qui existe dans
+// l'ancienne disposition doit, dans la nouvelle, avoir une ROUTE — ou être
+// déclaré SANS OBJET avec sa raison. Ce qui n'est ni l'un ni l'autre est
+// PERDU, et le contrôle tombe en le nommant.
+//
+// TROIS VERDICTS, ET LE TROISIÈME EST LE SEUL QUI ÉCHOUE :
+//   — relogé : il a une route, et on la nomme ;
+//   — sans objet : ce qu'il gouvernait n'existe plus dans cette
+//     disposition, et on dit pourquoi ;
+//   — perdu : rien. C'est ce que ce chapitre interdit.
+//
+// Un bouton ajouté demain sans route fera tomber ce contrôle, parce que la
+// liste se construit toute seule. C'est la seule façon de tenir la promesse
+// « rien n'est perdu » autrement qu'en l'affirmant.
+const { creerRapport, ouvrirApp, APP_URL } = require('./harness.cjs');
+
+// LA CARTE DES ROUTES. Une entrée par bouton de l'ancienne disposition,
+// avec OÙ il est maintenant. « sansObjet » porte sa justification : ce
+// n'est pas une dérogation, c'est une raison écrite.
+const ROUTES = {
+    // --- le tiroir du bas : vingt derrière « Séance » ---
+    'btn-import-menu': { sansObjet: 'en-tête de menu : le panneau a ses cloisons nommées' },
+    'btn-export-menu': { sansObjet: 'en-tête de menu : le panneau a ses cloisons nommées' },
+    'btn-import-pdf': { ou: 'Séance' }, 'btn-import-doc': { ou: 'Séance' },
+    'btn-drive': { ou: 'Séance' }, 'btn-load': { ou: 'Séance' },
+    'btn-retrouver-images': { ou: 'Séance' }, 'btn-reglages-media': { ou: 'Séance' },
+    'btn-export-page': { ou: 'Séance' }, 'btn-capture': { ou: 'Séance' },
+    'btn-imprimer': { ou: 'Séance' }, 'btn-record-canvas': { ou: 'Séance' },
+    'btn-export-current-board': { ou: 'Séance' }, 'btn-dossier-securite': { ou: 'Séance' },
+    'btn-preparation': { ou: 'Séance' }, 'btn-refaire': { ou: 'Séance' },
+    'btn-trash-now': { ou: 'Séance' }, 'btn-tableaux': { ou: 'Séance' },
+    'btn-visionneuse': { ou: 'Séance' },
+    'btn-classes-menu': { ou: 'Séance' },
+    // --- six instruments dans la colonne ---
+    'btn-magnet': { ou: 'colonne' }, 'btn-aimant-reglages': { ou: 'colonne' },
+    'btn-zoom-toggle': { ou: 'colonne' }, 'btn-voir-tout': { ou: 'colonne' },
+    'btn-loupe': { ou: 'colonne' },
+    // --- neuf outils au catalogue ---
+    'btn-rideau': { ou: 'catalogue' }, 'btn-spot': { ou: 'catalogue' },
+    'btn-toggle-time': { ou: 'catalogue' }, 'btn-toggle-calc': { ou: 'catalogue' },
+    'btn-clavier-ecran': { ou: 'catalogue' }, 'btn-help': { ou: 'catalogue' },
+    'btn-lecture': { ou: 'catalogue' }, 'btn-coller-tableau': { ou: 'catalogue' },
+    'btn-ranger': { ou: 'catalogue' },
+    // --- deux propriétés de page ---
+    'btn-cycle': { ou: 'menu de la page' }, 'btn-axes': { ou: 'menu de la page' },
+    // --- onze réglages derrière « Réglages » ---
+    'btn-explorer-save': { ou: 'Réglages' }, 'btn-composer-barre': { ou: 'Réglages' },
+    'rp-nuit': { ou: 'Réglages' }, 'rp-apparence': { ou: 'Réglages' },
+    'rp-libelles': { ou: 'Réglages' }, 'rp-date': { ou: 'Réglages' },
+    'rp-barre-courte': { ou: 'Réglages' }, 'rp-encre-accrochee': { ou: 'Réglages' },
+    'rp-pdf-en-grand': { ou: 'Réglages' }, 'rp-astuces': { ou: 'Réglages' },
+    'btn-reglages-barre': { sansObjet: 'c’était la porte du panneau : la porte « Réglages » la remplace' },
+    'rp-tiroirs-auto': { sansObjet: 'il refermait les tiroirs, qui n’existent plus ici' },
+    'plugin-search-btn': { sansObjet: 'la loupe ouvrait la recherche : le catalogue a la sienne' },
+    // --- le coin de l'écran, qui reste à sa place ---
+    'btn-ecran-suite': { ou: 'coin' }, 'exit-focus-cross': { ou: 'coin' },
+    'btn-ecran-retour': { ou: 'coin' }, 'ecran-page-rang': { ou: 'coin' },
+    'btn-ecran-presenter': { ou: 'coin' }, 'btn-ecran-plein': { ou: 'coin' },
+    'btn-ecran-page-prec': { ou: 'bande ou coin' },
+    'btn-ecran-page-suiv': { ou: 'bande ou coin' },
+    'btn-ecran-page-plus': { ou: 'bande ou coin' },
+    // --- la classe, rangée dans le bandeau du haut ---
+    'classe-pastille': { ou: 'bandeau du haut' }, 'classe-edt': { ou: 'bandeau du haut' }
+};
+
+module.exports = async function (browser) {
+    const r = creerRapport('L’audit : rien n’est perdu');
+    const { context, page, erreurs } = await ouvrirApp(browser);
+    await page.waitForFunction(
+        () => document.querySelectorAll('#plugins-grid .btn').length > 20,
+        { timeout: 20000 });
+    await page.waitForTimeout(1400);
+
+    // =====================================================================
+    // 1. ON ÉNUMÈRE L'ANCIENNE DISPOSITION — DEPUIS LA PAGE
+    // =====================================================================
+    //
+    // On ne retient que les boutons QUI PORTENT UN IDENTIFIANT : sans lui on
+    // ne saurait pas de quoi l'on parle d'un relevé à l'autre. Et l'on
+    // écarte la grille des plugins, dont les quatre-vingt-onze outils sont
+    // déjà gardés par le chapitre du catalogue, ainsi que la barre de style,
+    // qui est un instrument et reste à sa place.
+    const anciens = await page.evaluate(() => {
+        const meubles = ['#bottom-drawer', '#bar-plugins', '#barre-ecran', '#classe-boite'];
+        const vus = new Map();
+        meubles.forEach(sel => {
+            document.querySelectorAll(sel + ' button[id]').forEach(b => {
+                if (b.closest('#plugins-grid')) return;
+                if (!b.id) return;
+                vus.set(b.id, (b.getAttribute('data-tooltip') || b.title
+                    || b.textContent || b.id).trim().replace(/\s+/g, ' ').slice(0, 44));
+            });
+        });
+        return [...vus.entries()].map(([id, nom]) => ({ id, nom }));
+    });
+    r.verifie('l’ancienne disposition a été énumérée depuis la page',
+        anciens.length >= 45, String(anciens.length));
+
+    // =====================================================================
+    // 2. CHACUN A UNE ROUTE, OU UNE RAISON
+    // =====================================================================
+    //
+    // C'est LE contrôle du chapitre. Il tombe en nommant ce qui n'a ni
+    // route ni raison — c'est-à-dire ce qu'on a perdu sans le savoir.
+    const sansRoute = anciens.filter(a => !ROUTES[a.id])
+        .map(a => a.id + ' (' + a.nom + ')');
+    r.egal('tout ce qui existait a une route ou une raison écrite',
+        sansRoute, []);
+
+    const compte = { relogé: 0, sansObjet: 0 };
+    anciens.forEach(a => {
+        const route = ROUTES[a.id];
+        if (!route) return;
+        if (route.sansObjet) compte.sansObjet++; else compte.relogé++;
+    });
+    r.verifie('la plupart sont relogés, pas déclarés sans objet',
+        compte.relogé > compte.sansObjet * 5,
+        compte.relogé + ' relogés / ' + compte.sansObjet + ' sans objet');
+
+    // =====================================================================
+    // 3. DRAPEAU LEVÉ : CHAQUE ROUTE EXISTE VRAIMENT
+    // =====================================================================
+    await page.goto(APP_URL + '?disposition=nouvelle');
+    await page.waitForFunction(
+        () => document.querySelectorAll('#plugins-grid .btn').length > 20,
+        { timeout: 20000 });
+    await page.waitForTimeout(1800);
+
+    // ON OUVRE CHAQUE PORTE UNE FOIS et l'on relève ce qu'elle commande.
+    // Puis l'on vérifie que chaque bouton relogé est bien commandé par
+    // QUELQUE CHOSE — un panneau, la colonne, la bande, le catalogue.
+    const atteignables = await page.evaluate(async () => {
+        const vus = new Set();
+        const noter = (sel, lire) => {
+            document.querySelectorAll(sel).forEach(el => {
+                const id = lire(el);
+                if (id) vus.add(id);
+            });
+        };
+        // les deux panneaux
+        if (typeof window.ouvrirLaSeance === 'function') {
+            window.ouvrirLaSeance();
+            await new Promise(k => setTimeout(k, 350));
+            noter('#panneau-seance .ps-entree', el => el.dataset.pour);
+            if (typeof window.fermerLaSeance === 'function') window.fermerLaSeance();
+        }
+        if (typeof window.ouvrirLesReglages === 'function') {
+            window.ouvrirLesReglages();
+            await new Promise(k => setTimeout(k, 350));
+            noter('#panneau-reglages .ps-entree', el => el.dataset.pour);
+            if (typeof window.fermerLesReglages === 'function') window.fermerLesReglages();
+        }
+        // la colonne
+        noter('#system-toolbar-main [data-instrument]', el => el.dataset.instrument);
+        // la bande du bas
+        noter('#bande-bas .bb-page', el => el.dataset.source);
+        // le catalogue : les neuf raccordés portent la marque
+        noter('[data-outil-du-tiroir]', el => el.id);
+        // le menu de la page
+        const rang = document.getElementById('ecran-page-rang');
+        if (rang) {
+            rang.click();
+            await new Promise(k => setTimeout(k, 400));
+            const m = document.querySelector('[class*="appui"]');
+            if (m) {
+                [...m.querySelectorAll('button')].forEach(b => {
+                    if (/papier/i.test(b.textContent)) vus.add('btn-cycle');
+                    if (/axes/i.test(b.textContent)) vus.add('btn-axes');
+                });
+            }
+            document.body.click();
+            await new Promise(k => setTimeout(k, 250));
+        }
+        // le coin et le bandeau du haut : ils sont restés eux-mêmes
+        ['btn-ecran-suite', 'exit-focus-cross', 'btn-ecran-retour', 'ecran-page-rang',
+         'btn-ecran-presenter', 'btn-ecran-plein', 'btn-ecran-page-prec',
+         'btn-ecran-page-suiv', 'btn-ecran-page-plus',
+         'classe-pastille', 'classe-edt'].forEach(id => {
+            if (document.getElementById(id)) vus.add(id);
+        });
+        return [...vus];
+    });
+
+    const attendus = Object.keys(ROUTES).filter(id => !ROUTES[id].sansObjet);
+    const presents = anciens.map(a => a.id);
+    const manquants = attendus
+        .filter(id => presents.includes(id))          // il existait vraiment
+        .filter(id => !atteignables.includes(id));
+    // UNE ROUTE ANNONCÉE QUI N'EXISTE PAS EST PIRE QU'UNE ROUTE ABSENTE :
+    // on croit la fonction rangée, et personne ne la cherche.
+    r.egal('chaque route annoncée existe pour de vrai', manquants, []);
+
+    // =====================================================================
+    // 4. ET LES QUATRE-VINGT-ONZE OUTILS SONT TOUJOURS LÀ
+    // =====================================================================
+    const outils = await page.evaluate(async () => {
+        if (typeof window.ouvrirLeCatalogue !== 'function') return { absent: true };
+        window.ouvrirLeCatalogue();
+        await new Promise(k => setTimeout(k, 450));
+        const c = document.getElementById('catalogue');
+        const tout = [...(c ? c.querySelectorAll('.cat-famille') : [])]
+            .find(x => x.dataset.cat === 'tout');
+        const n = tout ? Number((tout.querySelector('.cat-n') || {}).textContent) : -1;
+        if (typeof window.fermerLeCatalogue === 'function') window.fermerLeCatalogue();
+        return { absent: false, catalogue: n,
+                 grille: document.querySelectorAll('#plugins-grid .btn').length,
+                 raccordes: document.querySelectorAll('[data-outil-du-tiroir]').length };
+    });
+    r.verifie('le catalogue est là', !outils.absent);
+    // LE COMPTE SE DÉDUIT, IL N'EST PAS ÉCRIT EN DUR : si un outil
+    // disparaît de la grille un jour, ce contrôle le dira sans avoir à être
+    // retouché.
+    r.egal('il montre tous les outils de la grille, plus les neuf raccordés',
+        outils.catalogue, outils.grille + outils.raccordes);
+
+    r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
+    await context.close();
+    return r.bilan();
+};

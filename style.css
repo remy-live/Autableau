@@ -16277,7 +16277,8 @@ body.disposition-nouvelle #classe-boite * {
    LE PANNEAU « SÉANCE »
    « Supprime les tiroirs. » — supprimer veut dire déménager, pas perdre.
    ========================================================================= */
-#panneau-seance {
+#panneau-seance,
+#panneau-reglages {
     display: none;
     position: fixed;
     left: 50%;
@@ -16299,7 +16300,8 @@ body.disposition-nouvelle #classe-boite * {
     z-index: 100040;
 }
 
-#panneau-seance .ps-corps {
+#panneau-seance .ps-corps,
+#panneau-reglages .ps-corps {
     overflow: auto;
     padding: 16px 4px 10px;
     display: grid;
@@ -16318,7 +16320,8 @@ body.disposition-nouvelle #classe-boite * {
 /* ET LA CLOISON EST UN VRAI TRAIT. Entre les colonnes, le vide seul
    laisserait croire à une liste repliée en plusieurs morceaux ; le filet dit
    que ce sont quatre domaines, et que l'on peut en ignorer trois. */
-#panneau-seance .ps-bloc {
+#panneau-seance .ps-bloc,
+#panneau-reglages .ps-bloc {
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -16332,7 +16335,8 @@ body.disposition-nouvelle #classe-boite * {
 
 /* Le trait qui met le danger à part : il ne se range pas à la suite des
    autres comme s'il était du même ordre. */
-#panneau-seance .ps-trait {
+#panneau-seance .ps-trait,
+#panneau-reglages .ps-trait {
     height: 1px;
     background: var(--border);
     margin: 10px 10px 8px;
@@ -16340,7 +16344,8 @@ body.disposition-nouvelle #classe-boite * {
 
 /* LA LIGNE QUI RASSURE, sous les quatre colonnes. Ce qui inquiète en
    changeant de meuble, c'est de croire qu'on a perdu quelque chose. */
-#panneau-seance .ps-pied {
+#panneau-seance .ps-pied,
+#panneau-reglages .ps-pied {
     grid-column: 1 / -1;
     margin: 12px 14px 0;
     padding-top: 10px;
@@ -16349,7 +16354,8 @@ body.disposition-nouvelle #classe-boite * {
     color: var(--muted);
 }
 
-#panneau-seance .ps-bloc h3 {
+#panneau-seance .ps-bloc h3,
+#panneau-reglages .ps-bloc h3 {
     margin: 0 0 6px;
     font-size: 11.5px;
     letter-spacing: .05em;
@@ -16358,7 +16364,8 @@ body.disposition-nouvelle #classe-boite * {
     font-weight: 700;
 }
 
-#panneau-seance .ps-entree {
+#panneau-seance .ps-entree,
+#panneau-reglages .ps-entree {
     display: block;
     width: 100%;
     text-align: left;
@@ -16372,18 +16379,21 @@ body.disposition-nouvelle #classe-boite * {
     cursor: pointer;
 }
 
-#panneau-seance .ps-entree:hover {
+#panneau-seance .ps-entree:hover,
+#panneau-reglages .ps-entree:hover {
     background: var(--accent-soft);
 }
 
 /* LE PLUS DANGEREUX SE VOIT COMME TEL, et il est au bout. « Tout effacer »
    était à un doigt du tableau dans le tiroir du bas : derrière une porte et
    en fin de panneau, il garde la distance qu'il mérite. */
-#panneau-seance .ps-rouge {
+#panneau-seance .ps-rouge,
+#panneau-reglages .ps-rouge {
     color: var(--red);
 }
 
-#panneau-seance .ps-rouge:hover {
+#panneau-seance .ps-rouge:hover,
+#panneau-reglages .ps-rouge:hover {
     background: color-mix(in srgb, var(--red) 14%, transparent);
 }
 
@@ -16452,4 +16462,17 @@ body.disposition-nouvelle #bande-bas {
    PDF projeté, c'est-à-dire la bande sans ses commandes. */
 body.disposition-nouvelle.bandes-rentrees #board {
     height: 100vh;
+}
+
+/* UN RÉGLAGE ALLUMÉ SE VOIT. Savoir que le tableau sombre est déjà mis
+   évite de l'éteindre en croyant l'allumer, devant la classe. */
+#panneau-reglages .ps-allume {
+    color: var(--accent-ink, #4b3fd0);
+    font-weight: 600;
+}
+
+#panneau-reglages .ps-allume::after {
+    content: " ●";
+    font-size: 9px;
+    vertical-align: middle;
 }

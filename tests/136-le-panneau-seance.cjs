@@ -44,6 +44,7 @@ const DEMENAGEES = [
     { nom: 'Une partie seulement', source: 'btn-capture' },
     { nom: 'Imprimer : feuille blanche, encre lisible', source: 'btn-imprimer' },
     { nom: 'Filmer l’écran', source: 'btn-record-canvas' },
+    { nom: 'La visionneuse', source: 'btn-visionneuse' },
     { nom: 'Tout effacer', source: 'btn-trash-now' }
 ];
 
@@ -222,7 +223,7 @@ module.exports = async function (browser) {
         await new Promise(k => setTimeout(k, 200));
         return { avant, apres, remis: compte() };
     });
-    r.egal('le panneau porte les vingt fonctions déménagées', vitrine.avant, 20);
+    r.egal('le panneau porte les vingt et une fonctions déménagées', vitrine.avant, 21);
     r.egal('un bouton d\'origine disparu emporte son entrée avec lui',
         vitrine.apres, vitrine.avant - 1);
     r.egal('et elle revient quand il revient', vitrine.remis, vitrine.avant);

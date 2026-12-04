@@ -296,14 +296,25 @@ function styleDuRectangle() {
 // Chaque valeur relue doit être du même type que celle d'origine : un réglage
 // abîmé ne doit pas pouvoir casser la barre de style au démarrage.
 const CLE_STYLO = 'AuTableau_stylo';
-try {
-    const garde = JSON.parse(localStorage.getItem(CLE_STYLO) || 'null');
-    if (garde && typeof garde === 'object') {
-        Object.keys(activeStyle).forEach(cle => {
-            if (typeof garde[cle] === typeof activeStyle[cle]) activeStyle[cle] = garde[cle];
-        });
-    }
-} catch (e) { /* stockage refusé ou réglage illisible : on garde les valeurs d'usine */ }
+// LES VALEURS D'USINE, GARDÉES À PART : c'est à elles qu'on compare avant
+// d'écrire, pour ne jamais effacer les réglages de quelqu'un par les siens.
+const STYLO_DUSINE = JSON.stringify(activeStyle);
+const STYLO_USINE_OBJ = JSON.parse(STYLO_DUSINE);
+let styloRelu = false;
+
+function relireLeStylo() {
+    try {
+        const garde = JSON.parse(localStorage.getItem(CLE_STYLO) || 'null');
+        if (garde && typeof garde === 'object') {
+            Object.keys(activeStyle).forEach(cle => {
+                if (typeof garde[cle] === typeof activeStyle[cle]) activeStyle[cle] = garde[cle];
+            });
+            return true;
+        }
+    } catch (e) { /* stockage refusé ou réglage illisible : valeurs d'usine */ }
+    return false;
+}
+styloRelu = relireLeStylo();
 
 // Le stylo se règle depuis cent quatre-vingts endroits : la palette, les
 // curseurs, les plugins, les raccourcis. Plutôt que d'ajouter un appel partout
@@ -315,7 +326,62 @@ activeStyle = new Proxy(activeStyle, {
         cible[cle] = valeur;
         clearTimeout(stylorAEcrire);
         stylorAEcrire = setTimeout(() => {
-            try { localStorage.setItem(CLE_STYLO, JSON.stringify(cible)); } catch (e) { /* stockage plein ou refusé */ }
+            // ON N'ÉCRASE JAMAIS LES RÉGLAGES DE QUELQU'UN PAR LES VALEURS
+            // D'USINE — et ce n'est pas de la prudence, c'est la correction
+            // d'un défaut mesuré.
+            //
+            // AU DÉMARRAGE, LA RELECTURE PEUT RENDRE VIDE SANS LEVER
+            // D'ERREUR. C'est une faiblesse connue des pages ouvertes en
+            // « file:// » : la base du stockage s'ouvre de son côté, et un
+            // script qui lit avant qu'elle soit prête reçoit « null » comme
+            // s'il n'y avait rien. Sur une machine chargée, cela arrive.
+            //
+            // L'application gardait alors ses valeurs d'usine — c'est
+            // normal — PUIS les écrivait par-dessus celles du professeur au
+            // premier réglage touché. Le trait épais rouge pointillé réglé
+            // la veille n'était pas seulement mal relu : il était DÉTRUIT,
+            // et aucun retour en arrière ne le ramenait.
+            //
+            // Trois suites complètes l'ont fait tomber au chapitre 39 en
+            // disant exactement cela : « écriture arrivée ; rangé avant :
+            // 7,5 ; rangé après : 3 ». L'écriture avait lieu, le
+            // rechargement l'effaçait. On accusait l'épreuve d'être
+            // fragile ; elle montrait un vrai défaut.
+            //
+            // Donc : si rien n'a été relu au démarrage, si l'objet est
+            // encore EXACTEMENT celui d'usine, et si le stockage contient
+            // quelque chose, on ne touche pas. On tente même une seconde
+            // relecture : la base a eu le temps de s'ouvrir depuis.
+            try {
+                // ON RÉCUPÈRE AVANT D'ÉCRIRE, ET SANS PERDRE LE GESTE EN COURS.
+                //
+                // Premier essai : ne rien écrire tant que l'objet est
+                // exactement celui d'usine. Il ne mordait pas — dès qu'UN
+                // réglage est touché, l'objet n'est plus celui d'usine, et
+                // l'on écrasait les onze autres avec les valeurs de fabrique.
+                // La mesure l'a dit : « 7,5 → 3 » malgré le garde-fou.
+                //
+                // On reprend donc les réglages rangés pour toutes les clés
+                // encore À LEUR VALEUR D'USINE, et l'on garde celles que la
+                // main vient de changer. Le professeur retrouve son trait
+                // épais ET la couleur qu'il choisit à l'instant.
+                if (!styloRelu) {
+                    const tardif = localStorage.getItem(CLE_STYLO);
+                    if (tardif) {
+                        const garde = JSON.parse(tardif);
+                        if (garde && typeof garde === 'object') {
+                            Object.keys(STYLO_USINE_OBJ).forEach(cle => {
+                                if (cible[cle] === STYLO_USINE_OBJ[cle]
+                                    && typeof garde[cle] === typeof STYLO_USINE_OBJ[cle]) {
+                                    cible[cle] = garde[cle];
+                                }
+                            });
+                        }
+                    }
+                    styloRelu = true;
+                }
+                localStorage.setItem(CLE_STYLO, JSON.stringify(cible));
+            } catch (e) { /* stockage plein ou refusé */ }
         }, 400);
         return true;
     }
@@ -58573,13 +58639,15 @@ window.addEventListener('load', () => {
         reglages.id = 'bb-porte-reglages';
         reglages.textContent = 'Réglages';
         reglages.setAttribute('data-tooltip', 'L\'application elle-même : interfaces, apparence, libellés');
-        // ELLE AUSSI OUVRE CE QUI EXISTE. « ouvrirLApparenceDesFenetres »
-        // tient déjà l'apparence et les réglages de barre ; les interfaces
-        // l'y rejoindront quand le tiroir de droite s'en ira. On ne crée pas
-        // un panneau de réglages vide en attendant : une porte doit ouvrir
-        // sur quelque chose dès le premier jour.
+        // ELLE OUVRE LE PANNEAU QUI A SAUVÉ ONZE RÉGLAGES. Le tiroir des
+        // plugins ne portait pas que la grille des outils : il tenait aussi
+        // le nom sous chaque outil, le tableau sombre, l'apparence des
+        // fenêtres, la date, l'encre accrochée, le PDF projeté d'emblée, la
+        // barre courte, l'astuce du démarrage et « Composer une barre ». En
+        // cachant le meuble je les avais rendus inatteignables, et la suite
+        // complète était restée verte : aucun contrôle ne les gardait.
         reglages.addEventListener('click', () => {
-            if (typeof ouvrirLApparenceDesFenetres === 'function') ouvrirLApparenceDesFenetres();
+            if (typeof window.ouvrirLesReglages === 'function') window.ouvrirLesReglages();
         });
         z.appendChild(reglages);
 
@@ -59013,6 +59081,13 @@ window.addEventListener('load', () => {
                 { id: 'btn-capture', nom: 'Une partie seulement' },
                 { id: 'btn-imprimer', nom: 'Imprimer : feuille blanche, encre lisible' },
                 { id: 'btn-record-canvas', nom: 'Filmer l\u2019écran' },
+                // LA VISIONNEUSE, RETROUVÉE PAR L'AUDIT. Je l'avais dans
+                // l'inventaire et je l'ai laissée tomber en réorganisant le
+                // panneau en quatre colonnes — douzième fonction perdue sans
+                // que rien ne le dise. Elle reste sous « Exporter », là où
+                // elle a toujours été : ce n'est pas un export, mais c'est
+                // là que la main va la chercher depuis des années.
+                { id: 'btn-visionneuse', nom: 'La visionneuse' },
                 { trouve: () => document.querySelector('#bottom-drawer [onclick*="promptExportWorkspace"]'),
                   nom: 'Tous les tableaux (.autableau)' }
             ]
@@ -59405,4 +59480,150 @@ window.addEventListener('load', () => {
     } else {
         lever();
     }
+})();
+
+// =========================================================================
+// LE PANNEAU « RÉGLAGES » — L'APPLICATION ELLE-MÊME
+//
+// « N'oublie aucune fonction. »
+//
+// ET J'EN AVAIS OUBLIÉ ONZE. Le tiroir des plugins que j'ai caché au
+// commit précédent ne portait pas que la grille des quatre-vingt-onze
+// outils : il tenait aussi le panneau des réglages — le nom sous chaque
+// outil, le tableau sombre, l'apparence des fenêtres, la date, l'encre
+// accrochée, le PDF projeté d'emblée, la barre courte, l'astuce du
+// démarrage, et « Composer une barre ». En cachant le meuble, je les ai
+// rendus inatteignables, et la suite complète est restée verte : aucun
+// contrôle ne les gardait.
+//
+// C'est exactement la perte que l'audit doit empêcher, et c'est en
+// l'écrivant que je l'ai trouvée. Il valait déjà son prix avant d'exister.
+//
+// POURQUOI ICI ET PAS AILLEURS. Ces réglages ne sont ni une séance, ni un
+// outil qu'on pose, ni quelque chose qu'on cherche : ils règlent
+// l'APPLICATION — quelles barres, quels libellés, quel thème. C'est la
+// définition même de cette porte, celle qui avait imposé une troisième
+// quand je n'en voulais que deux.
+//
+// ET LES INTERFACES Y ENTRENT POUR DE BON. Elles n'étaient atteignables
+// qu'en passant par « Mes tableaux » puis en changeant d'onglet : un chemin
+// de biais, et le contraire de ce qu'on avait décidé.
+// =========================================================================
+(function () {
+    const ID = 'panneau-reglages';
+
+    const GROUPES = [
+        {
+            titre: 'Les interfaces', entrees: [
+                { nom: 'Mes interfaces enregistrées', fait: () => {
+                    if (typeof switchDrawerTab === 'function') switchDrawerTab('interfaces');
+                    if (typeof toggleRightDrawer === 'function') toggleRightDrawer();
+                }, besoin: 'right-drawer' },
+                { id: 'btn-explorer-save', nom: 'Enregistrer cette interface' },
+                { id: 'btn-composer-barre', nom: 'Composer une barre' }
+            ]
+        },
+        {
+            titre: 'L’écran', entrees: [
+                { id: 'rp-nuit', nom: 'Tableau sombre, craie claire' },
+                { id: 'rp-apparence', nom: 'Apparence des fenêtres…' },
+                { id: 'rp-libelles', nom: 'Le nom sous chaque outil' },
+                { id: 'rp-date', nom: 'Afficher la date' },
+                { id: 'rp-barre-courte', nom: 'Barre d’outils courte' }
+            ]
+        },
+        {
+            titre: 'Le tableau', entrees: [
+                { id: 'rp-encre-accrochee', nom: 'L’encre suit ce qu’elle recouvre' },
+                { id: 'rp-pdf-en-grand', nom: 'Projeter le PDF dès qu’il arrive' }
+            ]
+        },
+        {
+            titre: 'Au démarrage', entrees: [
+                { id: 'rp-astuces', nom: 'Une astuce à l’ouverture' }
+            ]
+        }
+    ];
+
+    function boutonDe(e) {
+        if (e.besoin) return document.getElementById(e.besoin);
+        return document.getElementById(e.id);
+    }
+
+    function construire() {
+        const boite = document.createElement('div');
+        boite.id = ID;
+        boite.className = 'fenetre';
+        boite.setAttribute('data-fenetre-titre', 'Réglages');
+        const corps = document.createElement('div');
+        corps.className = 'ps-corps';
+        boite.appendChild(corps);
+        document.body.appendChild(boite);
+        if (typeof equiperFenetre === 'function') {
+            equiperFenetre(boite, ID, { toujours: true, titre: 'Réglages' });
+        }
+        return boite;
+    }
+
+    function remplir(boite) {
+        const corps = boite.querySelector('.ps-corps');
+        corps.innerHTML = '';
+        GROUPES.forEach(g => {
+            const bloc = document.createElement('div');
+            bloc.className = 'ps-bloc';
+            const h = document.createElement('h3');
+            h.textContent = g.titre;
+            bloc.appendChild(h);
+
+            g.entrees.forEach(e => {
+                const src = boutonDe(e);
+                // UNE ENTRÉE SANS SOURCE NE PARAÎT PAS : un nom qui ne fait
+                // rien est pire qu'un nom absent.
+                if (!src) return;
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'ps-entree';
+                b.dataset.pour = e.id || e.besoin || '';
+                b.textContent = e.nom;
+                // ET L'ÉTAT SE LIT, pour les réglages qui s'allument : savoir
+                // si le tableau sombre est déjà mis évite de l'éteindre en
+                // croyant l'allumer, devant la classe.
+                if (src.getAttribute('aria-pressed') === 'true'
+                    || src.classList.contains('active')
+                    || src.classList.contains('on')) {
+                    b.classList.add('ps-allume');
+                }
+                b.addEventListener('click', () => {
+                    fermer();
+                    if (e.fait) e.fait(); else src.click();
+                });
+                bloc.appendChild(b);
+            });
+
+            if (bloc.querySelectorAll('.ps-entree').length) corps.appendChild(bloc);
+        });
+
+        const pied = document.createElement('p');
+        pied.className = 'ps-pied';
+        pied.textContent = 'Les réglages qui vivaient dans le tiroir des plugins, '
+            + 'plus les interfaces. Aucun n’a été retiré.';
+        corps.appendChild(pied);
+    }
+
+    function ouvrir() {
+        let boite = document.getElementById(ID);
+        if (!boite) boite = construire();
+        remplir(boite);
+        boite.style.display = 'flex';
+        if (typeof passerDevant === 'function') passerDevant(boite);
+        return boite;
+    }
+
+    function fermer() {
+        const boite = document.getElementById(ID);
+        if (boite) boite.style.display = 'none';
+    }
+
+    window.ouvrirLesReglages = ouvrir;
+    window.fermerLesReglages = fermer;
 })();
