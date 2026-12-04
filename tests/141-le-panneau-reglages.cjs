@@ -130,7 +130,29 @@ module.exports = async function (browser) {
                     // noms, et deux domaines qui se ressemblent deviennent
                     // alors impossibles à distinguer.
                     memeGris: i ? getComputedStyle(i).color === getComputedStyle(h).color : false,
-                    surLaLigne: r ? Math.abs((r.top + r.height / 2) - (rh.top + rh.height / 2)) < 2 : false
+                    surLaLigne: r ? Math.abs((r.top + r.height / 2) - (rh.top + rh.height / 2)) < 2 : false,
+                    // L'ÉCART ENTRE L'ICÔNE ET LE MOT, mesuré sur le texte
+                    // lui-même et non sur la boîte du titre.
+                    //
+                    // J'avais d'abord gardé « l'icône est sur la ligne du
+                    // mot ». Le sabotage qui remplaçait la mise en page par
+                    // un simple « display: block » n'a rien fait tomber :
+                    // mesuré, l'icône descend alors de MOINS DE DEUX PIXELS,
+                    // c'est-à-dire d'un rien qu'aucun œil ne voit. Le
+                    // contrôle gardait une propriété invisible.
+                    //
+                    // Ce que la mise en page apporte vraiment, c'est l'ESPACE
+                    // entre le dessin et le mot : sans elle, « gap » ne
+                    // s'applique plus et l'icône vient toucher la lettre.
+                    ecart: (() => {
+                        if (!i) return -1;
+                        const t = [...h.childNodes].find(n => n.nodeType === 3
+                            && n.textContent.trim());
+                        if (!t) return -1;
+                        const g = document.createRange();
+                        g.selectNodeContents(t);
+                        return Math.round(g.getBoundingClientRect().left - r.right);
+                    })()
                 };
             }) : [],
             iconesSurEntrees: pa ? pa.querySelectorAll('.ps-entree .ps-ico, .ps-entree svg').length : -1,
@@ -200,6 +222,8 @@ module.exports = async function (browser) {
         ouverture.icones.filter(i => !i.memeGris).map(i => i.titre), []);
     r.egal('et posée sur la ligne du mot, pas en dessous',
         ouverture.icones.filter(i => !i.surLaLigne).map(i => i.titre), []);
+    r.egal('avec un vrai espace entre le dessin et le mot',
+        ouverture.icones.filter(i => i.ecart < 4).map(i => [i.titre, i.ecart]), []);
     r.egal('chaque icône est carrée', ouverture.icones.filter(i => !i.carree).map(i => i.titre), []);
     r.verifie('il dit lui-même qu\'aucun réglage n\'a été retiré',
         /retiré/i.test(ouverture.pied) && /tiroir/i.test(ouverture.pied), ouverture.pied);

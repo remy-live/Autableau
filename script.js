@@ -59133,17 +59133,20 @@ function fermerLesPanneaux(sauf) {
 }
 
 (function () {
-    // ÉCHAP FERME CELUI QUI EST OUVERT, et rien d'autre : on ne touche pas
-    // aux autres usages de la touche si aucun panneau n'est là.
-    document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
-        const ouvert = panneauOuvert();
-        if (!ouvert) return;
-        e.stopPropagation();
-        ouvert.style.display = 'none';
-    }, true);
+    // ÉCHAP EST DÉJÀ SERVI, ET PAR LE SYSTÈME DE FENÊTRES.
+    //
+    // J'avais écrit ici un écouteur qui fermait le panneau ouvert sur Échap.
+    // Le sabotage qui le neutralisait n'a fait tomber AUCUN contrôle : rejoué
+    // à la main, le chapitre reste vert sans lui. Ces panneaux sont équipés
+    // par « equiperFenetre », donc ce sont des fenêtres, et Échap ferme déjà
+    // la fenêtre de devant. Mon écouteur doublait ce travail — et un second
+    // chemin vers la même fermeture, c'est deux vérités : le jour où l'une
+    // change, l'autre reste.
+    //
+    // Le contrôle du chapitre reste, lui : il garde le COMPORTEMENT, peu
+    // importe qui le rend.
 
-    // ET UN GESTE SUR LE TABLEAU LE FERME — SANS AVALER LE GESTE.
+    // UN GESTE SUR LE TABLEAU FERME LE PANNEAU — SANS AVALER LE GESTE.
     //
     // On ne met pas « preventDefault » : le trait que l'enseignant commence
     // doit se tracer. Fermer le panneau n'est pas une action à la place de la
