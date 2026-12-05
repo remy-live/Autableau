@@ -27,8 +27,16 @@ const { creerRapport, ouvrirApp, APP_URL } = require('./harness.cjs');
 // LES VINGT, NOMMÉES UNE À UNE. Cette liste est le contrat : si quelqu'un
 // retire une entrée du panneau, son contrôle tombe en la nommant.
 const DEMENAGEES = [
-    { nom: 'Garder comme préparation', source: 'btn-preparation' },
-    { nom: 'Refaire avec une autre classe', source: 'btn-refaire' },
+    // LES DEUX ENTRÉES DE LA PRÉPARATION N'EN FONT PLUS QU'UNE.
+    //
+    // « Je ne comprends pas garder une préparation, vraiment... »
+    //
+    // « Garder comme préparation » et « Refaire avec une autre classe »
+    // servaient UN geste en DEUX moments, et il fallait y penser avant,
+    // sinon l'occasion était passée. La boîte de « Refaire » propose
+    // maintenant le geste au lieu de l'expliquer : un seul nom reste, et
+    // c'est le BUT. Le chapitre 147 éprouve cette boîte de bout en bout.
+    { nom: 'Refaire ce cours avec une autre classe', source: 'btn-refaire' },
     { nom: 'Sauvegarde automatique…', source: 'btn-dossier-securite' },
     { nom: 'Enregistrer ce tableau (.prof)', source: 'btn-export-current-board' },
     { nom: 'Mes classes', source: 'btn-classes-menu' },
@@ -242,7 +250,10 @@ module.exports = async function (browser) {
     // Ce compte n'est pas un détail de forme : il tombe si une fonction
     // disparaît sans que personne l'ait décidé, et c'est précisément la
     // perte qu'on a payée deux fois cette semaine.
-    r.egal('le panneau porte les dix-sept fonctions déménagées', vitrine.avant, 17);
+    // SEIZE, et non plus dix-sept : les deux entrées de la préparation n'en
+    // font plus qu'une. Aucune fonction perdue — « Garder comme préparation »
+    // vit dans la boîte de « Refaire », et l'audit garde sa route.
+    r.egal('le panneau porte les seize fonctions déménagées', vitrine.avant, 16);
     r.egal('un bouton d\'origine disparu emporte son entrée avec lui',
         vitrine.apres, vitrine.avant - 1);
     r.egal('et elle revient quand il revient', vitrine.remis, vitrine.avant);

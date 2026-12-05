@@ -43646,12 +43646,59 @@ async function promptReinvestir(id) {
     if (!t) return;
     const data = await localforage.getItem('data_' + id);
     if (!aUnePreparation(data)) {
-        openConfirmModal('Pas de préparation gardée',
-            `« ${t.name} » n'a pas d'état « avant le cours ».\n\n`
-            + 'Ouvrez cette séance, remettez le tableau comme il était avant les élèves, '
-            + 'puis, dans le menu Exporter, « Garder ce tableau comme préparation ».\n\n'
-            + 'Les séances prêtes à être refaites portent un 📌 dans la liste.',
-            false, () => { });
+        // LA BOÎTE PROPOSE, ELLE N'EXPLIQUE PLUS.
+        //
+        // « Je ne comprends pas garder une préparation, vraiment... »
+        //
+        // Elle disait : « ouvrez cette séance, remettez le tableau comme il
+        // était avant les élèves, puis, dans le menu Exporter, Garder ce
+        // tableau comme préparation ». Trois gestes, un modèle en deux temps
+        // à comprendre, et une occasion déjà passée — car si l'on est ici,
+        // c'est que le cours est fait.
+        //
+        // ET L'INSTRUCTION ÉTAIT FAUSSE DEPUIS LE DÉMÉNAGEMENT : il n'y a
+        // plus de « menu Exporter ». On envoyait le professeur à un endroit
+        // qui n'existe plus, ce qui est la seule chose pire que de ne rien
+        // dire.
+        //
+        // Maintenant elle offre le geste. Le seul cas où l'on perd quelque
+        // chose, c'est le tableau déjà couvert d'annotations : on le dit, et
+        // l'on laisse choisir — c'est son tableau, pas le nôtre.
+        const laSeance = (typeof selectedBoardId !== 'undefined') && selectedBoardId === id;
+        if (!laSeance) {
+            // On ne peut marquer que la séance OUVERTE : « marquerLaPreparation »
+            // travaille sur les pages à l'écran. Pour une autre, on dit où aller
+            // — et l'on nomme la porte qui existe aujourd'hui.
+            openConfirmModal('Ce cours n\u2019a pas encore de point de départ',
+                `« ${t.name} » n'a pas d'état « avant le cours », et ce n'est pas `
+                + `la séance ouverte.\n\n`
+                + 'Ouvrez-la, remettez le tableau comme il était avant les élèves, '
+                + 'puis « Séance » \u2192 « Refaire ce cours avec une autre classe ».\n\n'
+                + 'Les cours prêts à être refaits portent un 📌 dans la liste.',
+                false, () => { });
+            return;
+        }
+        openConfirmModal('Refaire ce cours avec une autre classe',
+            'Pour refaire ce cours, il faut un point de départ : le tableau tel '
+            + 'qu\'il était avant les élèves.\n\n'
+            + 'Je peux prendre le tableau TEL QU\'IL EST MAINTENANT. Ce que vous '
+            + 'écrirez ensuite devant la classe ne touchera pas à ce point de '
+            + 'départ.\n\n'
+            + 'Si le tableau porte déjà les annotations du cours, effacez-les '
+            + 'd\'abord : c\'est elles qui partiraient avec la classe suivante.',
+            false, async () => {
+                if (typeof marquerLaPreparation === 'function') marquerLaPreparation();
+                // ET L'ON ENCHAÎNE SUR LE CHOIX DE LA CLASSE, puisque c'est ce
+                // qu'on était venu faire. S'arrêter là obligerait à rappeler
+                // la même porte, et le professeur conclurait que le bouton
+                // n'a « rien fait ».
+                await new Promise(k => setTimeout(k, 80));
+                promptReinvestir(id);
+            });
+        // Le libellé dit le geste, et non « Confirmer » : devant une classe,
+        // on lit le bouton, pas la question.
+        const oui = document.getElementById('confirm-yes-btn');
+        if (oui) oui.textContent = 'Prendre le tableau tel qu\u2019il est';
         return;
     }
     let classes = [];
@@ -59359,8 +59406,27 @@ function equilibrerLesCloisons(corps) {
             titre: 'La séance', icone: 'seance', entrees: [
                 { id: 'btn-tableaux', nom: 'Mes tableaux' },
                 { id: 'btn-export-current-board', nom: 'Enregistrer ce tableau (.prof)' },
-                { id: 'btn-preparation', nom: 'Garder comme préparation' },
-                { id: 'btn-refaire', nom: 'Refaire avec une autre classe' },
+                // UNE SEULE ENTRÉE POUR UNE FONCTION EN DEUX MOMENTS.
+                //
+                // « Je ne comprends pas garder une préparation,
+                //   vraiment... »
+                //
+                // La fonction est bonne : elle retient le tableau tel
+                // qu'il était AVANT le cours, pour que ce qu'on écrit
+                // devant les élèves ne l'abîme pas, et que le même cours
+                // se refasse avec la classe suivante. Un professeur qui a
+                // quatre sixièmes prépare une fois et enseigne quatre
+                // fois.
+                //
+                // LE DÉFAUT N'ÉTAIT PAS LE NOM, C'ÉTAIT LE CUL-DE-SAC.
+                // Deux boutons éloignés servaient un seul geste en deux
+                // temps — garder AVANT, refaire APRÈS —, et il fallait y
+                // penser avant, sinon l'occasion était passée. Aucun nom
+                // ne rattrape cela : c'est la BOÎTE qui devait changer, et
+                // elle propose maintenant le geste au lieu de l'expliquer.
+                //
+                // Il ne reste donc qu'un nom, et c'est le BUT.
+                { id: 'btn-refaire', nom: 'Refaire ce cours avec une autre classe' },
                 { id: 'btn-dossier-securite', nom: 'Sauvegarde automatique…' }
             ]
         },

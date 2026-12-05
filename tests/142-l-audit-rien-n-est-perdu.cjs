@@ -54,9 +54,9 @@ const ROUTES = {
     //      trois formes du .json. Une porte unique qui trie mal ne
     //      simplifie rien : elle efface l'année en demandant moins de
     //      clics.
-    'btn-import-pdf': { parLAiguilleur: true },
-    'btn-import-doc': { parLAiguilleur: true },
-    'btn-load': { parLAiguilleur: true },
+    'btn-import-pdf': { parUneAutreEntree: 'ouvrir-un-fichier' },
+    'btn-import-doc': { parUneAutreEntree: 'ouvrir-un-fichier' },
+    'btn-load': { parUneAutreEntree: 'ouvrir-un-fichier' },
     'btn-drive': { ou: 'Séance' },
     'btn-retrouver-images': { ou: 'Séance' },
     // PARTI DANS RÉGLAGES, où il devait être : il dit COMMENT un document se
@@ -65,7 +65,10 @@ const ROUTES = {
     'btn-export-page': { ou: 'Séance' }, 'btn-capture': { ou: 'Séance' },
     'btn-imprimer': { ou: 'Séance' }, 'btn-record-canvas': { ou: 'Séance' },
     'btn-export-current-board': { ou: 'Séance' }, 'btn-dossier-securite': { ou: 'Séance' },
-    'btn-preparation': { ou: 'Séance' }, 'btn-refaire': { ou: 'Séance' },
+    // SERVI PAR LA BOÎTE DE « REFAIRE ». Il n'a plus d'entrée à son nom : le
+    // mot « préparation » a disparu du panneau, et c'est la boîte de « Refaire
+    // ce cours avec une autre classe » qui propose le geste quand il manque.
+    'btn-preparation': { parUneAutreEntree: 'btn-refaire' }, 'btn-refaire': { ou: 'Séance' },
     'btn-trash-now': { ou: 'Séance' }, 'btn-tableaux': { ou: 'Séance' },
     'btn-visionneuse': { ou: 'Séance' },
     'btn-classes-menu': { ou: 'Séance' },
@@ -219,22 +222,37 @@ module.exports = async function (browser) {
         return [...vus];
     });
 
-    // L'AIGUILLEUR EST UNE ROUTE, PAS UNE EXCUSE.
+    // ÊTRE SERVI PAR UNE AUTRE ENTRÉE EST UNE ROUTE, PAS UNE EXCUSE.
     //
-    // Les boutons marqués « parLAiguilleur » n'ont plus d'entrée à leur nom :
-    // « Ouvrir un fichier… » les sert tous. Leur route existe donc si et
-    // seulement si cette entrée-là existe — et c'est la porte qu'on regarde,
-    // non la déclaration. Si elle disparaît du panneau, les trois tombent
-    // ensemble et nommément, ce qui est exactement ce qu'on veut : on n'aura
-    // pas perdu trois fonctions en silence.
-    const laPorteUnique = atteignables.includes('ouvrir-un-fichier');
+    // Certains boutons n'ont plus d'entrée à leur nom : une autre les sert.
+    // « Ouvrir un fichier… » sert les trois formats de fichier ; « Refaire ce
+    // cours avec une autre classe » sert aussi « Garder comme préparation »,
+    // puisque sa boîte propose le geste. Leur route existe donc si et
+    // seulement si CETTE entrée-là existe — et c'est la porte qu'on regarde,
+    // non la déclaration. Si elle disparaît du panneau, tous ceux qu'elle
+    // servait tombent ensemble et nommément : on n'aura pas perdu de fonction
+    // en silence.
+    //
+    // UNE SEULE MÉCANIQUE, QUI NOMME SA CIBLE. J'avais d'abord écrit un
+    // drapeau « parLAiguilleur », vrai ou faux. Il aurait fallu un second
+    // drapeau pour la boîte de « Refaire », puis un troisième au prochain
+    // regroupement — et trois mécaniques parallèles finissent par ne plus
+    // dire la même chose. C'est la faute que ces deux panneaux ont commise
+    // deux fois en un jour.
     const attendus = Object.keys(ROUTES).filter(id => !ROUTES[id].sansObjet);
     const presents = anciens.map(a => a.id);
     const manquants = attendus
         .filter(id => presents.includes(id))          // il existait vraiment
-        .filter(id => ROUTES[id].parLAiguilleur ? !laPorteUnique
-                                                : !atteignables.includes(id));
-    r.egal('« Ouvrir un fichier… » est bien dans le panneau', laPorteUnique, true);
+        .filter(id => {
+            const par = ROUTES[id].parUneAutreEntree;
+            return par ? !atteignables.includes(par) : !atteignables.includes(id);
+        });
+    // Et l'on nomme chaque entrée qui en sert d'autres : si l'une manque, on
+    // sait laquelle avant même de lire la liste des perdus.
+    const servantes = [...new Set(Object.values(ROUTES)
+        .map(x => x.parUneAutreEntree).filter(Boolean))];
+    r.egal('chaque entrée qui en sert d\'autres est bien dans un panneau',
+        servantes.filter(m => !atteignables.includes(m)), []);
     // UNE ROUTE ANNONCÉE QUI N'EXISTE PAS EST PIRE QU'UNE ROUTE ABSENTE :
     // on croit la fonction rangée, et personne ne la cherche.
     r.egal('chaque route annoncée existe pour de vrai', manquants, []);
