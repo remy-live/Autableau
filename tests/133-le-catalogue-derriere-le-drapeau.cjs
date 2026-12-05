@@ -101,6 +101,33 @@ module.exports = async function (browser) {
         classe: document.body.classList.contains('disposition-nouvelle'),
         memoire: localStorage.getItem('au_tableau_disposition')
     }));
+    // ET UNE LECTURE NULLE FORTUITE NE DOIT PLUS FAIRE BASCULER LA SÉANCE.
+    //
+    // Ce chapitre tombait une fois sur quatre en suite complète : juste après
+    // une ouverture, « getItem » rend NULL sans rien lever, alors que la clé
+    // est bien écrite. L'application retombait alors sur l'ancienne
+    // disposition — pour toute la séance, et sans rien dire. L'enseignant qui
+    // a choisi une fois retrouvait son ancien tableau un matin sur quatre.
+    //
+    // ON NE L'ATTEND PAS, ON LA PROVOQUE. Quatre passages verts ne prouvent
+    // rien quand le défaut sort une fois sur quatre : la chance les donne une
+    // fois sur trois. On remplace donc « getItem » le temps d'une lecture, et
+    // l'on regarde si la disposition tient.
+    const nullFortuit = await page.evaluate(() => {
+        const vrai = Storage.prototype.getItem;
+        let avale = 1;
+        Storage.prototype.getItem = function (cle) {
+            if (cle === 'au_tableau_disposition' && avale > 0) { avale--; return null; }
+            return vrai.call(this, cle);
+        };
+        const pendant = window.dispositionNouvelle();
+        Storage.prototype.getItem = vrai;
+        return { pendant, apres: window.dispositionNouvelle() };
+    });
+    r.egal('une lecture nulle fortuite ne fait pas basculer la disposition',
+        nullFortuit.pendant, true);
+    r.egal('et la suivante la retrouve', nullFortuit.apres, true);
+
     r.egal('le drapeau est resté écrit dans la mémoire du navigateur',
         apresLaPorte.memoire, 'nouvelle');
     r.verifie('et l\'application le relit à l\'ouverture suivante',

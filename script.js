@@ -35,6 +35,10 @@
 // pas, et personne d'autre ne l'a.
 const CLE_DISPOSITION = 'au_tableau_disposition';
 
+// LA DERNIÈRE VALEUR VRAIMENT LUE. Elle sert de garde-fou contre les
+// lectures nulles fortuites — voir « lireLaDisposition » plus bas.
+let dispositionConnue = null;
+
 function lireLaDisposition() {
     // L'ADRESSE PRIME SUR LA MÉMOIRE, le temps d'un lancement : c'est ce qui
     // fait qu'un favori suffit sur un poste qu'on n'a jamais ouvert, et qu'on
@@ -52,12 +56,51 @@ function lireLaDisposition() {
     if (demande === 'nouvelle' || demande === 'ancienne') {
         try { localStorage.setItem(CLE_DISPOSITION, demande); }
         catch (e) { /* ce poste n'enregistre rien : l'adresse suffira */ }
+        dispositionConnue = demande;
         return demande;
     }
     try {
-        return localStorage.getItem(CLE_DISPOSITION) === 'nouvelle' ? 'nouvelle' : 'ancienne';
-    } catch (e) { return 'ancienne'; }
+        const brut = localStorage.getItem(CLE_DISPOSITION);
+        if (brut === 'nouvelle' || brut === 'ancienne') {
+            dispositionConnue = brut;
+            return brut;
+        }
+        // UN « JE NE SAIS PAS » NE CONTREDIT PAS CE QU'ON SAVAIT.
+        //
+        // La suite complète l'a attrapé une fois sur quatre : juste après une
+        // ouverture, « getItem » rend NULL sans rien lever, alors que la clé
+        // est bien écrite. On retombait alors sur l'ancienne disposition —
+        // pour toute la séance, et sans rien dire. L'enseignant qui a choisi
+        // une fois retrouvait son ancien tableau un matin sur quatre.
+        //
+        // C'est la même intermittence que celle du stylo, soignée ici de la
+        // même façon : null n'est pas une réponse, c'est une absence de
+        // réponse. On rend ce qu'on a déjà lu plutôt que de basculer.
+        if (dispositionConnue) return dispositionConnue;
+        return 'ancienne';
+    } catch (e) { return dispositionConnue || 'ancienne'; }
 }
+
+// ET L'ON REPOSE LA QUESTION UN INSTANT PLUS TARD.
+//
+// Au tout premier appel, on n'a encore rien lu : un null fortuit n'a aucune
+// mémoire pour le rattraper, et la séance entière part sur l'ancienne
+// disposition. On redemande donc une fois, peu après le chargement — si la
+// mémoire répond cette fois, la disposition se remet avant que l'enseignant
+// n'ait fini de poser son cartable.
+function rattraperLaDisposition() {
+    if (dispositionConnue) return;
+    setTimeout(() => {
+        try {
+            const brut = localStorage.getItem(CLE_DISPOSITION);
+            if ((brut === 'nouvelle' || brut === 'ancienne') && brut !== dispositionConnue) {
+                dispositionConnue = brut;
+                poserLaDisposition();
+            }
+        } catch (e) { /* poste verrouillé : rien à rattraper */ }
+    }, 300);
+}
+window.rattraperLaDisposition = rattraperLaDisposition;
 
 function poserLaDisposition() {
     const d = lireLaDisposition();
@@ -76,6 +119,7 @@ window.choisirLaDisposition = choisirLaDisposition;
 window.poserLaDisposition = poserLaDisposition;
 if (document.body) poserLaDisposition();
 else document.addEventListener('DOMContentLoaded', poserLaDisposition);
+rattraperLaDisposition();
 
 const AUTO_SAVE_KEY = 'AuTableau_AutoSave';
 let pages = [];

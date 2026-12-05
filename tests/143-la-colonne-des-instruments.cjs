@@ -167,13 +167,31 @@ module.exports = async function (browser) {
 
     // Le nom RENDU, et non l'attribut : « content: attr(...) » peut être
     // écrit sans que rien ne s'affiche si la règle ne s'applique pas.
+    //
+    // ET LE PREMIER BOUTON VISIBLE, NON LE PREMIER TOUT COURT.
+    //
+    // Ce contrôle prenait « .cwrap > button » en tête de liste, et mesurait
+    // sa largeur. Depuis qu'« annuler » et « refaire » sont descendus dans la
+    // bande, les deux premiers de la colonne sont MASQUÉS — ils y vivent
+    // encore, ce sont les originaux que la bande appelle, mais ils ne
+    // s'affichent plus. Le contrôle mesurait donc une largeur de zéro et
+    // accusait le dépliage de ne pas faire la place du nom.
+    //
+    // Un contrôle qui prend « le premier » prend ce que la mise en page lui
+    // donne ; celui-ci doit prendre le premier qu'on VOIT, puisque c'est de
+    // ce qu'on voit qu'il parle.
     const nomRendu = await page.evaluate(() => {
-        const b = document.querySelector('#system-toolbar-main .cwrap > button');
+        const b = [...document.querySelectorAll('#system-toolbar-main .cwrap > button')]
+            .find(x => getComputedStyle(x).display !== 'none'
+                && x.getBoundingClientRect().width > 2);
+        if (!b) return { contenu: '(aucun bouton visible)', largeurBouton: -1, nom: '' };
         const ap = getComputedStyle(b, '::after');
-        return { contenu: ap.content, largeurBouton: Math.round(b.getBoundingClientRect().width) };
+        return { contenu: ap.content, nom: b.dataset.nomColonne || '',
+                 largeurBouton: Math.round(b.getBoundingClientRect().width) };
     });
     r.verifie('le nom est bel et bien dessiné à côté de l\'icône',
-        nomRendu.contenu.indexOf('Annuler') >= 0, nomRendu.contenu);
+        nomRendu.nom !== '' && nomRendu.contenu.indexOf(nomRendu.nom) >= 0,
+        nomRendu.nom + ' / ' + nomRendu.contenu);
     r.verifie('et le bouton fait la place du nom',
         nomRendu.largeurBouton > 120, 'bouton=' + nomRendu.largeurBouton);
 
