@@ -219,6 +219,154 @@ module.exports = async function (browser) {
         pages.coinIntact, 3);
 
     // =====================================================================
+    // ANNULER ET REFAIRE SONT DESCENDUS — ET JAMAIS NULLE PART
+    // =====================================================================
+    //
+    // QUATRE CONTRÔLES MANQUANTS, trouvés par quatre sabotages muets. J'ai
+    // fait descendre les deux commandes les plus utilisées du tableau sans
+    // écrire une seule ligne pour garder qu'elles soient là, qu'elles
+    // répondent, et surtout qu'il y en ait TOUJOURS UNE quelque part. C'est
+    // la deuxième fois en deux jours que je déplace des boutons sans leur
+    // garde ; le sabotage me l'a dit les deux fois.
+    //
+    // POURQUOI ELLES DESCENDENT : ce sont les deux commandes les plus
+    // utilisées d'un tableau — on efface un trait raté bien plus souvent
+    // qu'on ne change d'outil — et elles vivaient tout en HAUT de la
+    // colonne, c'est-à-dire au point le plus éloigné de l'endroit où la main
+    // écrit. Devant un tableau de deux mètres, c'est un pas de côté à chaque
+    // trait raté, devant la classe.
+    const defaire = await page.evaluate(async () => {
+        const zone = document.querySelector('#bande-bas .bb-defaire');
+        // UN CONTRÔLE DOIT TOMBER, PAS PLANTER.
+        if (!zone) return { zone: false, copies: [], arrive: {}, colonne: {} };
+        // IL FAUT QUELQUE CHOSE À ANNULER, SINON LE BOUTON EST GRISÉ.
+        //
+        // Mon premier essai testait sur un tableau vierge : les deux clics
+        // n'arrivaient pas, et le code avait raison — « annuler » se grise
+        // quand il n'y a rien à défaire, et la copie suit son grisé. C'est
+        // la même leçon que « projeter » la veille : un contrôle qui exige
+        // une réponse d'un bouton légitimement éteint accuse le code à sa
+        // place. On pose donc un trait d'abord.
+        freehands.push({ id: nextId++, points: [{ x: 200, y: 200 },
+            { x: 260, y: 200 }, { x: 260, y: 240 }], color: '#000', size: 3 });
+        if (typeof saveState === 'function') saveState();
+        if (typeof draw === 'function') draw();
+        await new Promise(k => setTimeout(k, 250));
+        if (typeof window.rafraichirLeBandeauDuBas === 'function') {
+            window.rafraichirLeBandeauDuBas();
+            await new Promise(k => setTimeout(k, 250));
+        }
+        const copies = [...zone.querySelectorAll('.bb-copie')].map(b => b.dataset.source);
+        // ON MESURE L'EFFET, PAS L'ÉVÉNEMENT — et ce n'est pas un détour.
+        //
+        // Mon mouchard sur « btn-undo » ne se déclenchait jamais, et j'ai cru
+        // le bouton muet. La page contient DEUX éléments portant cet
+        // identifiant : la colonne clone les boutons EN GARDANT LEUR ID.
+        // « getElementById » en renvoie un, mon mouchard était posé sur
+        // l'autre, et le clic arrivait très bien — au mauvais endroit pour
+        // moi. Un contrôle qui surveille un identifiant en double surveille
+        // le hasard.
+        //
+        // Mesurer l'effet évite toute cette question : on compte les traits
+        // avant et après. C'est d'ailleurs ce que l'enseignant mesure, lui.
+        const arrive = {};
+        const nb = () => freehands.length;
+        const avantUndo = nb();
+        zone.querySelector('.bb-copie[data-source="btn-undo"]').click();
+        await new Promise(k => setTimeout(k, 350));
+        arrive['btn-undo'] = nb() < avantUndo;
+        const avantRedo = nb();
+        zone.querySelector('.bb-copie[data-source="btn-redo"]').click();
+        await new Promise(k => setTimeout(k, 350));
+        arrive['btn-redo'] = nb() > avantRedo;
+        const vu = (id) => {
+            const e = document.getElementById(id);
+            if (!e) return false;
+            const r = e.getBoundingClientRect();
+            return getComputedStyle(e).display !== 'none' && r.width > 2 && r.height > 2;
+        };
+        return { zone: true, copies, arrive,
+                 grise: {
+                     original: !!document.getElementById('btn-undo').disabled,
+                     copie: !!zone.querySelector('.bb-copie[data-source="btn-undo"]').disabled
+                 },
+                 colonne: { undo: vu('btn-undo'), redo: vu('btn-redo') } };
+    });
+    r.egal('la bande porte la zone « défaire »', defaire.zone, true);
+    r.egal('avec annuler et refaire', defaire.copies, ['btn-undo', 'btn-redo']);
+    r.egal('un trait posé, « annuler » n\'est plus grisé',
+        [defaire.grise.original, defaire.grise.copie], [false, false]);
+    r.egal('« annuler » de la bande ÔTE vraiment le trait',
+        defaire.arrive['btn-undo'], true);
+    r.egal('et « refaire » le REMET', defaire.arrive['btn-redo'], true);
+    // ET LA COLONNE NE LES GARDE PLUS EN DOUBLE. Dans la colonne vivent les
+    // ORIGINAUX : on les y masque, et la copie de la bande les appelle — un
+    // bouton caché qu'on commande reste une seule vérité.
+    r.egal('et la colonne ne les montre plus en double',
+        [defaire.colonne.undo, defaire.colonne.redo], [false, false]);
+
+    // JAMAIS SANS « ANNULER » NULLE PART.
+    //
+    // C'EST LE CONTRÔLE QUI COMPTE, et il manquait. Hier, la même faute sur
+    // les flèches de page avait failli livrer un tableau où l'on ne peut
+    // plus tourner la page devant trente élèves : j'avais masqué le coin sur
+    // le mauvais état. Ici la condition est la bonne — « bandes rentrées »
+    // et non « plein écran » —, mais rien ne le gardait.
+    //
+    // Bandes LÀ : la bande porte annuler, la colonne le cache.
+    // Bandes RENTRÉES : la bande est partie, la colonne le reprend.
+    // Jamais zéro.
+    const jamaisZero = await page.evaluate(async () => {
+        const vu = (sel) => {
+            const e = typeof sel === 'string' ? document.querySelector(sel) : sel;
+            if (!e) return false;
+            const r = e.getBoundingClientRect();
+            return getComputedStyle(e).display !== 'none' && r.width > 2
+                && r.bottom > 0 && r.top < window.innerHeight;
+        };
+        const etat = () => ({
+            bande: vu('#bande-bas .bb-copie[data-source="btn-undo"]')
+                && !document.body.classList.contains('bandes-rentrees'),
+            colonne: vu('#system-toolbar-main #btn-undo')
+        });
+        const rendues = etat();
+        window.rentrerLesBandes(true);
+        await new Promise(k => setTimeout(k, 400));
+        const rentrees = etat();
+        window.rentrerLesBandes(false);
+        await new Promise(k => setTimeout(k, 400));
+        return { rendues, rentrees, revenues: etat() };
+    });
+    r.egal('bandes là : annuler est dans la bande, pas dans la colonne',
+        [jamaisZero.rendues.bande, jamaisZero.rendues.colonne], [true, false]);
+    r.egal('bandes rentrées : la colonne le reprend',
+        [jamaisZero.rentrees.bande, jamaisZero.rentrees.colonne], [false, true]);
+    r.verifie('À AUCUN MOMENT ON NE SE RETROUVE SANS « ANNULER »',
+        (jamaisZero.rendues.bande || jamaisZero.rendues.colonne)
+        && (jamaisZero.rentrees.bande || jamaisZero.rentrees.colonne)
+        && (jamaisZero.revenues.bande || jamaisZero.revenues.colonne),
+        JSON.stringify(jamaisZero));
+
+    // ET LES ZONES RESTENT SÉPARÉES PAR DU VIDE.
+    //
+    // « À deux mètres, la main doit tomber dans la bonne zone sans lire : un
+    // intervalle large fait ce travail, un filet gris ne le fait pas. »
+    // L'intervalle est passé de quarante à vingt-huit pour rendre de la place
+    // aux épingles — mais il ne doit pas disparaître, et rien ne le gardait.
+    const intervalles = await page.evaluate(() => {
+        const z = [...document.querySelectorAll('#bande-bas .bb-zone')]
+            .map(x => x.getBoundingClientRect())
+            .filter(r => r.width > 0)
+            .sort((a, b) => a.left - b.left);
+        const ecarts = [];
+        for (let i = 1; i < z.length; i++) ecarts.push(Math.round(z[i].left - z[i - 1].right));
+        return ecarts;
+    });
+    r.verifie('les zones restent séparées par un vrai intervalle',
+        intervalles.length > 0 && intervalles.every(e => e >= 20),
+        intervalles.join(' · '));
+
+    // =====================================================================
     // LE RANG EST VIVANT : SA COPIE DOIT SUIVRE
     // =====================================================================
     //
