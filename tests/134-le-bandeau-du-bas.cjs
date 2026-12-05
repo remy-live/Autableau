@@ -219,6 +219,120 @@ module.exports = async function (browser) {
         pages.coinIntact, 3);
 
     // =====================================================================
+    // LE RANG EST VIVANT : SA COPIE DOIT SUIVRE
+    // =====================================================================
+    //
+    // CONTRÔLE MANQUANT, trouvé par un sabotage muet.
+    //
+    // Le rang « 1/1 » est descendu entre ses flèches. C'est le SEUL bouton
+    // de la bande dont le texte change : il devient « 2/3 » quand on tourne
+    // la page. Une copie qui garderait le premier rang mentirait à chaque
+    // changement de page — et c'est une des rares choses de cette bande que
+    // la classe entière lit.
+    const leRang = await page.evaluate(async () => {
+        const lu = () => {
+            const b = document.querySelector('#bande-bas .bb-page[data-source="ecran-page-rang"]');
+            return b ? b.textContent.trim() : '(absent)';
+        };
+        const plus = document.querySelector('#bande-bas .bb-page[data-source="btn-ecran-page-plus"]');
+        const suiv = document.querySelector('#bande-bas .bb-page[data-source="btn-ecran-page-suiv"]');
+        const prec = document.querySelector('#bande-bas .bb-page[data-source="btn-ecran-page-prec"]');
+        if (!plus || !suiv || !prec) return { absent: true };
+        const depart = lu();
+        plus.click(); await new Promise(k => setTimeout(k, 450));
+        const apresAjout = lu();
+        prec.click(); await new Promise(k => setTimeout(k, 450));
+        const apresRetour = lu();
+        suiv.click(); await new Promise(k => setTimeout(k, 450));
+        return { absent: false, depart, apresAjout, apresRetour, apresSuiv: lu() };
+    });
+    // ON MESURE LE MOUVEMENT, PAS DES NOMBRES ÉCRITS D'AVANCE.
+    //
+    // Mon premier essai attendait « 1/1 » au départ : il est tombé sur
+    // « 1/2 », parce qu'un contrôle plus haut dans ce chapitre a déjà ajouté
+    // une page. Le rang suivait parfaitement ; c'est mon attente qui était
+    // fausse. Un contrôle qui écrit les nombres en dur se casse au premier
+    // voisin qui bouge, et il accuse le code à sa place.
+    const nb = (t) => (t || '').split('/').map(x => parseInt(x, 10));
+    r.egal('le rang est bien dans la bande', !leRang.absent, true);
+    r.verifie('il dit un rang sur un total', nb(leRang.depart).length === 2
+        && !isNaN(nb(leRang.depart)[0]), leRang.depart);
+    r.egal('ajouter une page avance le rang ET le total',
+        [nb(leRang.apresAjout)[0] - nb(leRang.depart)[0],
+         nb(leRang.apresAjout)[1] - nb(leRang.depart)[1]], [1, 1]);
+    r.egal('revenir en arrière recule le rang et laisse le total',
+        [nb(leRang.apresRetour)[0] - nb(leRang.apresAjout)[0],
+         nb(leRang.apresRetour)[1] - nb(leRang.apresAjout)[1]], [-1, 0]);
+    r.egal('et le pas suivant le ramène',
+        leRang.apresSuiv, leRang.apresAjout);
+
+    // =====================================================================
+    // PROJETER ET LE PLEIN ÉCRAN SONT DESCENDUS, ET ILS RÉPONDENT
+    // =====================================================================
+    //
+    // DEUX CONTRÔLES MANQUANTS, trouvés par deux sabotages muets : j'avais
+    // déplacé ces deux boutons sans rien pour garder qu'ils soient là, ni
+    // que leur clic arrive. Un bouton déplacé qui ne fait plus rien est pire
+    // qu'un bouton resté en place.
+    const ecran = await page.evaluate(async () => {
+        const zone = document.querySelector('#bande-bas .bb-ecran');
+        // UN CONTRÔLE DOIT TOMBER, PAS PLANTER. Le sabotage qui retirait
+        // cette zone de la bande faisait s'écraser le chapitre entier sur un
+        // accès à rien : cinquante-quatre mesures perdues pour en manquer
+        // une. On rend des valeurs complètes, et les contrôles qui suivent
+        // tombent proprement en nommant ce qui manque.
+        if (!zone) {
+            return { zone: false, copies: [], arrive: {},
+                     griseCopie: null, griseOriginal: null, pages: -1 };
+        }
+        const copies = [...zone.querySelectorAll('.bb-copie')].map(b => b.dataset.source);
+        // LE MOUCHARD : on veut savoir que le clic ARRIVE à l'original, pas
+        // déclencher un vrai plein écran au milieu d'une suite de tests.
+        const arrive = {};
+        for (const src of copies) {
+            const o = document.getElementById(src);
+            if (!o) { arrive[src] = 'original absent'; continue; }
+            let touche = false;
+            const espion = (e) => { touche = true; e.stopPropagation(); e.preventDefault(); };
+            o.addEventListener('click', espion, true);
+            zone.querySelector('.bb-copie[data-source="' + src + '"]').click();
+            await new Promise(k => setTimeout(k, 120));
+            o.removeEventListener('click', espion, true);
+            arrive[src] = touche;
+        }
+        const cp = zone.querySelector('.bb-copie[data-source="btn-ecran-presenter"]');
+        const og = document.getElementById('btn-ecran-presenter');
+        return {
+            zone: true, copies, arrive,
+            griseCopie: !!(cp && cp.disabled),
+            griseOriginal: !!(og && og.disabled),
+            // ET CE NE SONT PAS DES PAGES : un contrôle plus haut compte les
+            // gestes de page, et il en trouverait six si ces deux-là
+            // portaient la même marque.
+            pages: zone.querySelectorAll('.bb-page').length
+        };
+    });
+    r.egal('la bande porte la zone de l\'état de l\'écran', ecran.zone, true);
+    r.egal('avec projeter et le plein écran', ecran.copies,
+        ['btn-ecran-presenter', 'btn-ecran-plein']);
+    // ET LA COPIE SUIT LE GRISÉ DE SON ORIGINAL.
+    //
+    // Mon premier contrôle exigeait que « projeter » réponde. Il est tombé,
+    // et le code avait raison : sans document ouvert, l'original est GRISÉ
+    // — « Rien à projeter : ouvrez d'abord un document ou une image ». La
+    // copie l'est donc aussi, et son clic ne part pas.
+    //
+    // C'est la garantie qu'il fallait écrire, et elle vaut mieux que la
+    // mienne : une copie vive là où l'original est grisé ferait appuyer sur
+    // un bouton actif pour que rien ne se passe.
+    r.egal('sans document, « projeter » est grisé comme son original',
+        [ecran.griseCopie, ecran.griseOriginal], [true, true]);
+    r.egal('et son clic ne part pas', ecran.arrive['btn-ecran-presenter'], false);
+    r.egal('« plein écran », lui, répond : il ne dépend d\'aucun document',
+        ecran.arrive['btn-ecran-plein'], true);
+    r.egal('et aucun des deux n\'est compté comme une page', ecran.pages, 0);
+
+    // =====================================================================
     // LES OUTILS ÉPINGLÉS
     // =====================================================================
     const vide = await page.evaluate(() => {
