@@ -15965,7 +15965,16 @@ body.disposition-nouvelle .bb-groupe {
        TRENTE PIXELS NE SUFFISAIENT PAS — la capture l'a dit : à côté de
        boutons de cinquante-six pixels portant de petits dessins, l'intervalle
        disparaissait et les trois zones n'en faisaient plus qu'une. */
-    gap: 40px;
+    /* VINGT-HUIT, ET NON PLUS QUARANTE. L'intervalle large séparait bien
+       les zones — « à deux mètres, la main doit tomber dans la bonne zone
+       sans lire ». Il tient à vingt-huit, qui reste au-dessus des trente
+       pixels jugés insuffisants autrefois AVEC des boutons de cinquante-six ;
+       les nôtres en font quarante-huit, et la zone de l'état de l'écran
+       s'achève sur du vide, ce qui sépare autant qu'un intervalle.
+       Les douze pixels rendus par chacun des quatre intervalles font
+       quarante-huit — presque une épingle, prise sur du vide plutôt que sur
+       un outil. */
+    gap: 28px;
     margin-left: var(--bb-depart, 14px);
     /* ET PAS DE LARGEUR MAXIMALE DU TOUT — DEUX ESSAIS POUR LE COMPRENDRE.
        J'avais écrit « 820 px, une envergure de bras » : faux, et faux d'une
@@ -16096,6 +16105,19 @@ body.disposition-nouvelle:not(.bandes-rentrees) #system-toolbar-main #btn-redo {
    nus à sa droite. */
 body.disposition-nouvelle .bb-ecran {
     padding-right: 14px;
+}
+
+/* LA PASTILLE DU RESTE : un nombre, pas une phrase.
+   Elle vit dans une bande où l'on vient de compter des épingles — « +3 » s'y
+   lit sans glose, et le mot entier attend dans l'infobulle. Cent dix pixels
+   rendus, soit deux épingles de plus réellement montrées. */
+body.disposition-nouvelle .bb-reste {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    padding: 0 6px;
+    border-radius: 8px;
+    border: 1px dashed var(--border);
+    color: var(--muted);
 }
 
 body.disposition-nouvelle .bb-epingles {

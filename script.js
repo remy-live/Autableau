@@ -58722,7 +58722,13 @@ window.addEventListener('load', () => {
             // seule phrase de l'application qui enseigne le catalogue.
             const mot = document.createElement('span');
             mot.className = 'bb-vide';
-            mot.textContent = 'Épinglez vos outils depuis « Tous les outils »';
+            // ELLE RACCOURCIT, PARCE QU'ELLE NE TENAIT PLUS. Deux cent
+            // cinquante pixels pour une phrase, dans une bande où « annuler »
+            // et « refaire » viennent de prendre leur place : elle sortait de
+            // l'écran, et mon rajustement l'effaçait — c'est-à-dire qu'un
+            // bandeau vide redevenait muet, ce qu'un contrôle interdit.
+            // Elle enseigne toujours le catalogue, en quatre mots de moins.
+            mot.textContent = 'Épinglez depuis « Tous les outils »';
             z.appendChild(mot);
             return;
         }
@@ -58753,9 +58759,16 @@ window.addEventListener('load', () => {
         // outil, il n'aurait paru nulle part, et l'on aurait cru l'étoile
         // cassée. Un plafond qu'on ne voit pas est indiscernable d'un bogue.
         if (ids.length > 6) {
+            // UNE PASTILLE, PLUS UNE PHRASE. « +3 dans Favoris » coûtait cent
+            // dix pixels — deux épingles — pour dire ce que « +3 » dit aussi
+            // bien dans une bande où l'on vient justement de compter des
+            // épingles. Le mot entier reste dans l'infobulle, pour qui
+            // s'arrête dessus.
             const reste = document.createElement('span');
-            reste.className = 'bb-vide';
-            reste.textContent = '+' + (ids.length - 6) + ' dans Favoris';
+            reste.className = 'bb-vide bb-reste';
+            reste.textContent = '+' + (ids.length - 6);
+            reste.setAttribute('data-tooltip',
+                (ids.length - 6) + ' autres outils épinglés, dans « Favoris » au catalogue');
             z.appendChild(reste);
         }
     }
@@ -58924,18 +58937,26 @@ window.addEventListener('load', () => {
             let mot = z.querySelector('.bb-vide');
             if (!mot) {
                 mot = document.createElement('span');
-                mot.className = 'bb-vide';
+                mot.className = 'bb-vide bb-reste';
                 z.appendChild(mot);
             }
-            mot.textContent = '+' + reste + ' dans Favoris';
+            mot.classList.add('bb-reste');
+            mot.textContent = '+' + reste;
+            mot.setAttribute('data-tooltip',
+                reste + ' autres outils épinglés, dans « Favoris » au catalogue');
         }
-        // ET SI MÊME LA PHRASE NE TIENT PAS, elle s'efface aussi. Un texte
-        // qui déborde de l'écran ne dit rien à personne et pousse les portes
-        // dehors avec lui.
-        if (deTrop()) {
-            const mot = z.querySelector('.bb-vide');
-            if (mot) mot.remove();
-        }
+        // ET LA PASTILLE, ELLE, NE S'EFFACE JAMAIS.
+        //
+        // Je l'effaçais quand elle débordait encore. Mesuré sur un
+        // vidéoprojecteur de 1024 : toutes les épingles retirées, la garder
+        // ne laissait que soixante-seize pixels d'appui-main au lieu de cent
+        // — et je la supprimais pour ces vingt-quatre pixels. Le bandeau
+        // redevenait MUET : neuf outils épinglés, et rien à l'écran pour le
+        // dire. C'est exactement ce qu'un contrôle interdit — « un plafond
+        // qu'on ne voit pas est indiscernable d'un bogue ».
+        //
+        // Quarante pixels pour ne pas mentir valent mieux que vingt-quatre
+        // pixels d'appui. On garde la pastille.
     }
 
     function rafraichir() {

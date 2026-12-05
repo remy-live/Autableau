@@ -446,10 +446,23 @@ module.exports = async function (browser) {
         plafond.montres <= 6, String(plafond.montres));
     r.verifie('et la bande garde son appui-main malgré elles',
         plafond.libre >= 100, plafond.libre + ' px libres à droite');
-    // ET LE RESTE EST ANNONCÉ, IL NE DISPARAÎT PAS EN SILENCE : on doit savoir
-    // que les trois autres existent, et où elles sont.
-    r.verifie('et les trois autres sont annoncées, pas escamotées',
-        /\+3/.test(plafond.reste) && /Favoris/i.test(plafond.reste), plafond.reste.trim());
+    // ET CE QUI RESTE EST ANNONCÉ, IL NE DISPARAÎT PAS EN SILENCE.
+    //
+    // Le nombre n'est plus écrit d'avance, et c'est volontaire : combien
+    // d'épingles tiennent dépend de la largeur de l'écran, et le contrôle
+    // tombait en accusant le code chaque fois qu'un bouton descendait dans
+    // la bande. Ce qu'il faut garder, c'est la PROMESSE : le compte annoncé
+    // est exactement celui des épingles qu'on ne voit pas.
+    //
+    // C'est aussi devenu une pastille — « +5 » et non « +5 dans Favoris » —
+    // parce que la phrase coûtait cent dix pixels, soit deux épingles
+    // réellement montrées, pour dire ce qu'un nombre dit aussi bien dans une
+    // bande où l'on vient de compter des épingles. Le mot entier attend dans
+    // l'infobulle.
+    r.verifie('et celles qui ne tiennent pas sont annoncées, pas escamotées',
+        plafond.reste.indexOf('+' + (plafond.demandes - plafond.montres)) >= 0,
+        'montrées ' + plafond.montres + ' sur ' + plafond.demandes
+            + ', la bande dit « ' + plafond.reste.trim() + ' »');
 
     // =====================================================================
     // LES TROIS PORTES
