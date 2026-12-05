@@ -16311,17 +16311,24 @@ body.disposition-nouvelle #classe-boite * {
    d'objet. Le coin ne garde donc que ce qui se LIT sans se cliquer :
    l'état d'enregistrement, la date, l'heure.
 
-   ET SEULEMENT AU REPOS — c'est la mesure qui l'impose. En projection, cette
-   même barre devient le SEUL meuble qui porte la SORTIE (la croix) et la
-   pagination, puisque les deux bandes sont rentrées. La cacher là
-   enfermerait l'enseignant devant sa classe, sans moyen de sortir ni de
-   tourner la page. Elle reste donc entière tant que la rangée du document
-   n'existe pas pour accueillir cette sortie.
+   ET SEULEMENT TANT QUE LES BANDES SONT LÀ — c'est la mesure qui l'impose,
+   et ma première condition était fausse.
 
-   « focus-mode » est la classe que porte le corps en projection comme au
-   tableau nu : c'est exactement l'état où la barre doit survivre.
+   J'avais écrit « :not(.focus-mode) » : cacher le coin partout sauf en
+   projection. Le chapitre 139 l'a attrapé, et c'est exactement le piège pour
+   lequel il avait été écrit. Les bandes se rentrent AUSSI par la poignée,
+   par le bord de l'écran et par Échap — sans focus-mode. Dans cet état, les
+   bandes sont parties, le coin était caché, et IL NE RESTAIT AUCUNE FLÈCHE
+   NULLE PART : « la moitié de la règle qui coûterait le plus cher, puisqu'elle
+   se paierait en plein cours, devant la classe ».
+
+   La bonne condition était déjà là, dans la passation que ce chapitre garde :
+   le coin se cache quand les BANDES SONT LÀ, et il reprend la main dès
+   qu'elles partent, pour quelque raison que ce soit — poignée, bord, Échap,
+   plein écran du navigateur ou projection. Une seule classe, un seul
+   basculement, et aucun état où personne ne porte les pages.
    ========================================================================= */
-body.disposition-nouvelle:not(.focus-mode) #barre-ecran {
+body.disposition-nouvelle:not(.bandes-rentrees) #barre-ecran {
     display: none !important;
 }
 

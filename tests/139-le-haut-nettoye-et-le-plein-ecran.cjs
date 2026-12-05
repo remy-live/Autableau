@@ -165,7 +165,16 @@ module.exports = async function (browser) {
             coin: ['btn-ecran-page-prec', 'btn-ecran-page-suiv', 'btn-ecran-page-plus']
                 .filter(vu).length,
             bande: document.querySelectorAll('#bande-bas .bb-page').length,
-            rang: vu('ecran-page-rang'),
+            // LE RANG A DEUX MAISONS DEPUIS QU'IL EST DESCENDU.
+            //
+            // « La pagination peut disparaître et aller en bas. » Il vit
+            // maintenant dans la bande, entre ses flèches ; et quand les
+            // bandes se rentrent, c'est le coin qui le reprend avec elles.
+            // La garantie n'est donc plus « il est dans le coin » mais
+            // « il est QUELQUE PART » — c'est par lui qu'on jette une page.
+            rang: vu('ecran-page-rang')
+                || !!document.querySelector('#bande-bas .bb-page[data-source="ecran-page-rang"]'),
+            rangDuCoin: vu('ecran-page-rang'),
             tableau: Math.round(document.getElementById('board').getBoundingClientRect().height),
             ecran: window.innerHeight
         });
@@ -225,8 +234,9 @@ module.exports = async function (browser) {
     r.verifie('la rentrée des bandes existe', !passation.absent);
     r.egal('bandes rendues, le coin ne montre aucune flèche',
         passation.rendues.coin, 0);
-    r.egal('et la bande du bas les porte toutes les trois',
-        passation.rendues.bande, 3);
+    // QUATRE : le rang a rejoint ses flèches, il ne vit plus dans le coin.
+    r.egal('et la bande du bas les porte toutes les quatre',
+        passation.rendues.bande, 4);
     r.egal('bandes rentrées, le coin les reprend',
         passation.rentrees.coin, 3);
     // JAMAIS ZÉRO : c'est la moitié de la règle qui coûterait le plus cher,
@@ -235,8 +245,13 @@ module.exports = async function (browser) {
         passation.rendues.coin + passation.rendues.bande > 0
             && passation.rentrees.coin > 0,
         JSON.stringify([passation.rendues, passation.rentrees]));
-    r.egal('le rang reste là dans les deux cas : c\'est par lui qu\'on jette une page',
+    r.egal('le rang reste joignable dans les deux cas : c\'est par lui qu\'on jette une page',
         [passation.rendues.rang, passation.rentrees.rang], [true, true]);
+    // ET IL N'EST JAMAIS EN DOUBLE. Deux rangs à l'écran, c'est deux
+    // réponses à « quelle page suis-je », et le jour où l'un se trompe on ne
+    // sait plus lequel croire.
+    r.egal('et jamais aux deux endroits à la fois',
+        [passation.rendues.rangDuCoin, passation.rentrees.rangDuCoin], [false, true]);
     // ET LE TABLEAU REPREND LA PLACE RENDUE. Sans quoi la bande partirait en
     // laissant son trou : cinquante-deux pixels de blanc sous un PDF
     // projeté, c'est-à-dire la bande sans ses commandes.
@@ -256,7 +271,7 @@ module.exports = async function (browser) {
         passation.apresLeMilieu, true);
 
     r.egal('le bord de l\'écran rappelle les bandes', passation.apresLeBord.coin, 0);
-    r.egal('et la bande reprend sa place', passation.apresLeBord.bande, 3);
+    r.egal('et la bande reprend sa place', passation.apresLeBord.bande, 4);
     r.egal('Échap les rend aussi', [passation.avantEchap, passation.rentreesEncore],
         [true, false]);
 
