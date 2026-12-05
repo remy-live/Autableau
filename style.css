@@ -16060,6 +16060,29 @@ body.disposition-nouvelle .bb-outil {
    retrouve sans chercher.
    Et le groupe garde sa marge de droite : une cible collée au bord de
    l'écran se rate, au doigt comme au stylet. */
+/* ANNULER ET REFAIRE NE SONT PLUS DANS LA COLONNE TANT QUE LA BANDE EST LÀ.
+   
+   Dans la colonne vivent les ORIGINAUX, pas des copies : la masquer ici ne
+   casse rien, puisque la copie de la bande appelle l'original — un bouton
+   caché qu'on commande reste une seule vérité.
+   
+   ET C'EST LA MÊME CONDITION QUE LE COIN HAUT-DROIT, apprise une heure plus
+   tôt à mes dépens : « :not(.bandes-rentrees) », et non « :not(.focus-mode) ».
+   Les bandes se rentrent par quatre chemins ; trois ne passent pas par le
+   mode plein écran. Masquer sur le mauvais état laisserait l'enseignant
+   sans « annuler » nulle part — exactement le trou qu'on vient de boucher
+   pour les pages.
+   
+   RESTE UN TROU CONNU, ET JE L'ÉCRIS PLUTÔT QUE DE LE TAIRE : en projection,
+   la colonne entière disparaît ET les bandes sont rentrées. Il n'y a donc
+   pas d'« annuler » à l'écran — mais ce n'était DÉJÀ PAS le cas avant ce
+   changement, la barre du document n'en portant aucun. C'est la colonne qui
+   reste en projection, demandée séparément, qui le comblera. */
+body.disposition-nouvelle:not(.bandes-rentrees) #system-toolbar-main #btn-undo,
+body.disposition-nouvelle:not(.bandes-rentrees) #system-toolbar-main #btn-redo {
+    display: none !important;
+}
+
 /* L'ÉTAT DE L'ÉCRAN EST LA DERNIÈRE ZONE, ET IL S'ARRÊTE LÀ.
    
    J'avais voulu le pousser contre le bord droit — « c'est là qu'il était en

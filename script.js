@@ -58561,6 +58561,22 @@ window.addEventListener('load', () => {
         { source: 'btn-ecran-page-plus', nom: 'Ajouter une page vierge' }
     ];
 
+    // ANNULER ET REFAIRE DESCENDENT, ET C'EST LE PLUS LONG TRAJET DE
+    // L'APPLICATION QU'ON SUPPRIME.
+    //
+    // Ce sont les deux commandes les plus utilisées d'un tableau — on efface
+    // un trait raté bien plus souvent qu'on ne change d'outil — et elles
+    // vivaient tout en HAUT de la colonne, c'est-à-dire au point le plus
+    // éloigné de l'endroit où la main écrit. Devant un tableau de deux
+    // mètres, ce n'est pas un détail de pixels : c'est un pas de côté, à
+    // chaque trait raté, devant la classe.
+    //
+    // Elles prennent donc la tête de la bande, où la main revient déjà.
+    const DEFAIRE = [
+        { source: 'btn-undo', nom: 'Annuler' },
+        { source: 'btn-redo', nom: 'Refaire' }
+    ];
+
     // ET L'ÉTAT DE L'ÉCRAN PREND LE BORD DROIT.
     //
     // Projeter et le plein écran sont des gestes de DÉBUT DE COURS, faits
@@ -58579,6 +58595,7 @@ window.addEventListener('load', () => {
         const groupe = document.createElement('div');
         groupe.className = 'bb-groupe';
 
+        groupe.appendChild(zoneDeDefaire());
         groupe.appendChild(zoneDesPages());
         groupe.appendChild(zoneDesEpingles());
         groupe.appendChild(zoneDesPortes());
@@ -58606,6 +58623,29 @@ window.addEventListener('load', () => {
             // LE CLIC APPELLE L'ORIGINAL. Pas une seconde implémentation de
             // « tourner la page » : celle du coin sait déjà prévenir, mettre
             // le rang à jour et refuser de sortir des bornes.
+            b.addEventListener('click', () => src.click());
+            z.appendChild(b);
+        });
+        return z;
+    }
+
+    // --- ANNULER ET REFAIRE : deux copies, en tête ---
+    function zoneDeDefaire() {
+        const z = document.createElement('div');
+        z.className = 'bb-zone bb-defaire';
+        DEFAIRE.forEach(({ source, nom }) => {
+            const src = document.getElementById(source);
+            if (!src) return;
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'bb-btn bb-copie bb-defaire-btn';
+            b.dataset.source = source;
+            b.innerHTML = src.innerHTML;
+            b.setAttribute('aria-label', nom);
+            b.setAttribute('data-tooltip', nom);
+            // MÊME RÈGLE QUE PARTOUT DANS CETTE BANDE : le clic appelle
+            // l'original. « undo » sait déjà ce qu'il peut défaire et
+            // jusqu'où remonter ; le recalculer ici ferait deux vérités.
             b.addEventListener('click', () => src.click());
             z.appendChild(b);
         });
@@ -58828,15 +58868,96 @@ window.addEventListener('load', () => {
         bande.style.setProperty('--bb-depart', depart + 'px');
     }
 
+    // SIX ÉPINGLES, ET MOINS SI ÇA NE TIENT PAS.
+    //
+    // Le plafond de six est un NOMBRE, et il se justifie : au-delà, on ne
+    // reconnaît plus, on cherche. Mais six n'est un plafond que si la bande
+    // peut les porter — et le jour où « annuler » et « refaire » sont
+    // descendus, elle ne le pouvait plus.
+    //
+    // Mesuré avant qu'aucun contrôle ne le dise : avec six épingles, la
+    // bande finissait à 1284 pixels. Quatre de trop sur un portable, et DEUX
+    // CENT SOIXANTE de trop sur un vidéoprojecteur de 1024 — « projeter » et
+    // « plein écran » tombaient hors de l'écran, invisibles et inatteignables.
+    //
+    // ON MESURE AU LIEU DE CALCULER. J'aurais pu soustraire les largeurs des
+    // quatre autres zones, les quatre intervalles et les deux marges : six
+    // nombres à tenir à jour, dont chacun se démentira au premier bouton
+    // ajouté. On retire donc la dernière épingle tant que la bande déborde,
+    // et le « +N dans Favoris » qui existait déjà dit combien sont restées
+    // au vestiaire. Cinq tours au maximum, sur la vraie mise en page.
+    function ajusterLesEpingles() {
+        const bande = document.getElementById(ID);
+        const groupe = bande && bande.querySelector('.bb-groupe');
+        const z = bande && bande.querySelector('.bb-epingles');
+        if (!groupe || !z) return;
+        const total = (typeof getFavoriteToolIds === 'function')
+            ? getFavoriteToolIds().length : 0;
+        // CENT PIXELS, ET CE N'EST PAS UNE MARGE DE CONFORT.
+        //
+        // Un chapitre garde que le bord droit de la bande reste libre :
+        // « c'est là qu'un élève écrit, et là que la main se pose sans rien
+        // déclencher ». J'avais d'abord écrit huit pixels — la bande tenait
+        // dans l'écran et mangeait l'appui-main. La règle de mise en page
+        // doit connaître la même limite que le contrôle qui la garde, sinon
+        // elle la défait à chaque calcul.
+        const APPUI_MAIN = 100;
+        const deTrop = () => groupe.getBoundingClientRect().right
+            > window.innerWidth - APPUI_MAIN;
+        // JUSQU'À ZÉRO S'IL LE FAUT, ET C'EST LE BON ARBITRAGE.
+        //
+        // Ma première borne s'arrêtait à une épingle : sur un
+        // vidéoprojecteur de 1024, la bande débordait encore de
+        // quatre-vingt-six pixels. Quelque chose doit céder sur un petit
+        // écran, et ce sont les épingles — pas les pages, pas les portes.
+        // Une épingle est une COMMODITÉ ; une porte est le seul chemin vers
+        // ce qu'elle ouvre. On ne sacrifie pas un chemin pour un raccourci.
+        //
+        // Et rien ne se perd en silence : le « +N dans Favoris » dit combien
+        // attendent, et le catalogue est à une porte de là.
+        let garde = 8;   // une boucle de mise en page ne tourne jamais sans borne
+        while (deTrop() && z.querySelectorAll('.bb-outil').length > 0 && garde-- > 0) {
+            const dernier = [...z.querySelectorAll('.bb-outil')].pop();
+            if (!dernier) break;
+            dernier.remove();
+            const reste = total - z.querySelectorAll('.bb-outil').length;
+            let mot = z.querySelector('.bb-vide');
+            if (!mot) {
+                mot = document.createElement('span');
+                mot.className = 'bb-vide';
+                z.appendChild(mot);
+            }
+            mot.textContent = '+' + reste + ' dans Favoris';
+        }
+        // ET SI MÊME LA PHRASE NE TIENT PAS, elle s'efface aussi. Un texte
+        // qui déborde de l'écran ne dit rien à personne et pousse les portes
+        // dehors avec lui.
+        if (deTrop()) {
+            const mot = z.querySelector('.bb-vide');
+            if (mot) mot.remove();
+        }
+    }
+
     function rafraichir() {
         const bande = document.getElementById(ID);
         if (!bande) return;
         const z = bande.querySelector('.bb-epingles');
         if (z) remplirLesEpingles(z);
         suivreLEtatDesPages();
+        ajusterLesEpingles();
         poserLeDepart();
     }
     window.rafraichirLeBandeauDuBas = rafraichir;
+    window.ajusterLesEpingles = ajusterLesEpingles;
+
+    // ET L'ÉCRAN PEUT CHANGER DE LARGEUR SANS QU'ON TOUCHE AUX FAVORIS :
+    // on branche un vidéoprojecteur, on tourne une tablette, on réduit la
+    // fenêtre. Les épingles qui ne tiennent plus se retirent alors, et
+    // celles qui tiennent de nouveau reviennent — « rafraichir » les
+    // repose toutes avant de rajuster.
+    window.addEventListener('resize', () => {
+        if (window.dispositionNouvelle && window.dispositionNouvelle()) rafraichir();
+    });
 
     function lever() {
         if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;

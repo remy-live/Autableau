@@ -421,11 +421,31 @@ module.exports = async function (browser) {
         return {
             demandes: ids.length,
             montres: z ? z.querySelectorAll('.bb-outil').length : -1,
-            reste: z ? (z.textContent || '') : ''
+            reste: z ? (z.textContent || '') : '',
+            libre: (() => {
+                const g = document.querySelector('#bande-bas .bb-groupe');
+                return g ? Math.round(window.innerWidth - g.getBoundingClientRect().right) : -1;
+            })()
         };
     });
+    // AU PLUS SIX, ET MOINS SI LA BANDE NE PEUT PAS LES PORTER.
+    //
+    // Le plafond de six reste un NOMBRE, et sa raison tient : au-delà, on ne
+    // reconnaît plus, on cherche. Mais six n'est un plafond que si la bande
+    // a la place — et le jour où « annuler » et « refaire » sont descendus,
+    // elle ne l'avait plus. Mesuré : la bande finissait à 1284 pixels, soit
+    // quatre de trop sur un portable et DEUX CENT SOIXANTE sur un
+    // vidéoprojecteur de 1024, où « projeter » tombait hors de l'écran.
+    //
+    // La règle est donc : au plus six, et moins si les garder mangerait
+    // l'appui-main du bord droit. Une épingle est une COMMODITÉ ; une porte
+    // est le seul chemin vers ce qu'elle ouvre, et une page le seul moyen
+    // d'avancer. On ne sacrifie pas un chemin pour un raccourci.
     r.egal('neuf épingles demandées', plafond.demandes, 9);
-    r.egal('six seulement sont posées dans la bande', plafond.montres, 6);
+    r.verifie('au plus six sont posées dans la bande',
+        plafond.montres <= 6, String(plafond.montres));
+    r.verifie('et la bande garde son appui-main malgré elles',
+        plafond.libre >= 100, plafond.libre + ' px libres à droite');
     // ET LE RESTE EST ANNONCÉ, IL NE DISPARAÎT PAS EN SILENCE : on doit savoir
     // que les trois autres existent, et où elles sont.
     r.verifie('et les trois autres sont annoncées, pas escamotées',
