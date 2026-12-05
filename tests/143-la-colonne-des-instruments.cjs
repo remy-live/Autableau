@@ -375,6 +375,133 @@ module.exports = async function (browser) {
     r.egal('la barre porte bien deux colonnes par défaut',
         String(nombreRepliee.colsAvant), '2');
 
+    // =====================================================================
+    // ET LA COLONNE N'EST QU'UNE BARRE PARMI LES AUTRES
+    // =====================================================================
+    //
+    // « Qu'en est-il de la barre d'outil à gauche et des barres d'outil
+    //   personnalisées ? »
+    //
+    // C'est une seule chose : la colonne de gauche EST une barre
+    // personnalisée — « system-toolbar-main », rangée dans
+    // « board_floating_toolbars » comme les autres, avec son propre
+    // engrenage. « Composer une barre » en crée d'autres.
+    //
+    // J'AVAIS POURTANT VISÉ LA COLONNE PAR SON NOM, et c'était une faute de
+    // portée. Mesuré sur une seconde barre composée : elle n'héritait de
+    // RIEN — ni des noms, ni du reste.
+    //
+    // ET LES DEUX ÉTATS NE SE GÉNÉRALISENT PAS DE LA MÊME FAÇON :
+    //
+    //   — LES NOMS, OUI. C'est une aide à la LECTURE, et elle vaut pour
+    //     n'importe quel outil. Elle vaut même davantage pour un outil
+    //     choisi à la main : il est plus rare, donc moins devinable.
+    //
+    //   — LE PASSAGE À DROITE, NON. Une barre qu'on a posée à six cents
+    //     pixels, on l'a posée là exprès ; la déplacer serait écraser un
+    //     choix. La colonne principale, elle, n'a pas été posée : elle est au
+    //     bord depuis le début, et c'est ce bord que le réglage change.
+    await page.goto(APP_URL + '?disposition=nouvelle');
+    await page.waitForFunction(
+        () => document.querySelectorAll('#plugins-grid .btn').length > 20,
+        { timeout: 20000 });
+    await page.waitForTimeout(1400);
+
+    const plusieurs = await page.evaluate(async () => {
+        if (typeof createFloatingToolbar !== 'function') return { absent: true };
+        const ids = [...document.querySelectorAll('#plugins-grid .btn')].slice(0, 4)
+            .map(b => b.dataset.pluginKey || b.id).filter(Boolean);
+        createFloatingToolbar(600, 200, ids);
+        // ET UNE AU BORD DROIT, exprès : c'est le cas qui débordait.
+        createFloatingToolbar(1230, 420, ids);
+        if (typeof renderFloatingToolbars === 'function') renderFloatingToolbars();
+        await new Promise(k => setTimeout(k, 550));
+        const lire = () => [...document.querySelectorAll('#custom-bars-container .custom-toolbar')]
+            .map(t => {
+                const btn = t.querySelector('.cwrap > button');
+                const ap = btn ? getComputedStyle(btn, '::after') : null;
+                const r = t.getBoundingClientRect();
+                return {
+                    principale: t.id === 'system-toolbar-main',
+                    nomDessine: ap ? (ap.content.indexOf('attr(') < 0
+                        && ap.content !== 'none' && ap.content !== '""') : false,
+                    g: Math.round(r.left), d: Math.round(r.right),
+                    dehors: r.right > window.innerWidth + 1 || r.left < -1,
+                    // LE NOMBRE DE COLONNES RENDU, pour chaque barre.
+                    colonnes: (() => {
+                        const w = t.querySelector('.cwrap');
+                        return w ? getComputedStyle(w).gridTemplateColumns.split(' ').length : 0;
+                    })()
+                };
+            });
+        const avant = lire();
+        window.basculerLaColonneDepliee();
+        await new Promise(k => setTimeout(k, 450));
+        const depliee = lire();
+        window.basculerLaColonneADroite();
+        await new Promise(k => setTimeout(k, 450));
+        const aDroite = lire();
+        return { absent: false, avant, depliee, aDroite, ecran: window.innerWidth };
+    });
+    r.egal('on sait composer des barres', !plusieurs.absent, true);
+    r.verifie('il y a bien trois barres : la colonne et deux composées',
+        plusieurs.avant.length === 3, String(plusieurs.avant.length));
+
+    // LES NOMS VALENT POUR TOUTES.
+    r.egal('replié, aucune barre ne montre de nom',
+        plusieurs.avant.filter(b => b.nomDessine).length, 0);
+    r.egal('déplié, TOUTES les barres montrent leurs noms',
+        plusieurs.depliee.filter(b => !b.nomDessine).length, 0);
+
+    // LE PASSAGE À DROITE NE BOUGE QUE LA COLONNE.
+    const composeesAvant = plusieurs.depliee.filter(b => !b.principale).map(b => b.g);
+    const composeesApres = plusieurs.aDroite.filter(b => !b.principale).map(b => b.g);
+    // ON MESURE « NE SUIT PAS », ET NON UNE ÉGALITÉ AU PIXEL.
+    //
+    // Mesuré : la barre posée au bord droit bouge de QUATRE pixels quand la
+    // colonne part à droite. Elle ne suit pas pour autant — la colonne, elle,
+    // traverse mille pixels. Ces quatre-là viennent de la borne de l'écran,
+    // qui se repose après que les noms ont élargi la barre, et la place se
+    // fixe ensuite (vérifié sur dix passages, sans dérive).
+    //
+    // Exiger l'égalité au pixel ferait tomber le contrôle sur un détail de
+    // cadrage au lieu de garder la promesse. « Ne suit pas » veut dire : reste
+    // à sa place à moins d'un bouton près.
+    r.verifie('les barres composées ne suivent pas le passage à droite',
+        composeesApres.every((x, i) => Math.abs(x - composeesAvant[i]) <= 10),
+        composeesAvant.join(',') + ' \u2192 ' + composeesApres.join(','));
+    const princAvant = plusieurs.depliee.find(b => b.principale).g;
+    const princApres = plusieurs.aDroite.find(b => b.principale).g;
+    r.verifie('mais la colonne principale, elle, y va',
+        princApres > princAvant + 200, princAvant + ' → ' + princApres);
+
+    // ET AUCUNE NE SORT DE L'ÉCRAN, À AUCUN MOMENT.
+    //
+    // Défaut PRÉEXISTANT, trouvé en éprouvant les noms : une barre composée à
+    // 1230 pixels débordait déjà avant tout changement — son bord droit
+    // tombait à 1298 pour un écran de 1280. « createFloatingToolbar » borne le
+    // minimum et jamais le maximum. Les noms, qui élargissent de cent pixels,
+    // portaient le débordement à 1402.
+    // UNE SEULE COLONNE QUAND LES NOMS SONT LÀ — POUR TOUTES LES BARRES.
+    //
+    // CONTRÔLE MANQUANT, trouvé par un sabotage muet : la règle qui force une
+    // colonne unique ne visait que la colonne principale, et rien ne le
+    // disait. Une barre composée dépliée gardait donc ses deux colonnes de
+    // NOMS — c'est-à-dire la largeur exacte que cette règle existe pour
+    // éviter : deux colonnes de noms font une barre plus large que le tableau
+    // n'est haut.
+    r.egal('replié, les barres gardent leurs deux colonnes d\'icônes',
+        plusieurs.avant.filter(b => b.colonnes !== 2).length, 0);
+    r.egal('déplié, TOUTES n\'en ont plus qu\'une',
+        plusieurs.depliee.filter(b => b.colonnes !== 1).length, 0);
+
+    r.egal('replié, aucune barre ne sort de l\'écran',
+        plusieurs.avant.filter(b => b.dehors).length, 0);
+    r.egal('déplié non plus, malgré les cent pixels de plus',
+        plusieurs.depliee.filter(b => b.dehors).length, 0);
+    r.egal('et la colonne partie à droite non plus',
+        plusieurs.aDroite.filter(b => b.dehors).length, 0);
+
     r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
     await context.close();
     return r.bilan();

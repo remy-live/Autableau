@@ -16590,17 +16590,25 @@ body.disposition-nouvelle.bandes-rentrees #board {
 }
 
 /* =========================================================================
+   LES NOMS VALENT POUR TOUTES LES BARRES, PAS SEULEMENT LA COLONNE.
+   J'avais écrit « #system-toolbar-main » : mesuré, une seconde barre composée
+   par l'enseignant n'héritait d'aucun nom. C'est la même aide à la lecture,
+   pour la même raison — et un outil choisi à la main est MOINS devinable
+   qu'un outil d'origine, puisqu'il est rare. Le passage à droite, lui, reste
+   propre à la colonne principale : une barre posée à six cents pixels l'a été
+   exprès.
+
    LA COLONNE DÉPLIÉE : CHAQUE INSTRUMENT PORTE SON NOM
    L'état des premières semaines, et celui d'un collègue à qui l'on prête
    le tableau. On le replie quand les dessins suffisent.
    ========================================================================= */
-body.disposition-nouvelle.colonne-depliee #system-toolbar-main .cwrap {
+body.disposition-nouvelle.colonne-depliee .custom-toolbar .cwrap {
     /* UNE SEULE COLONNE QUAND LES NOMS SONT LÀ. Deux colonnes de noms
        feraient une barre plus large que le tableau n'est haut. */
     grid-template-columns: 1fr !important;
 }
 
-body.disposition-nouvelle.colonne-depliee #system-toolbar-main .cwrap > button {
+body.disposition-nouvelle.colonne-depliee .custom-toolbar .cwrap > button {
     display: grid !important;
     grid-template-columns: 22px 1fr;
     align-items: center;
@@ -16611,7 +16619,7 @@ body.disposition-nouvelle.colonne-depliee #system-toolbar-main .cwrap > button {
     padding: 0 8px;
 }
 
-body.disposition-nouvelle.colonne-depliee #system-toolbar-main .cwrap > button::after {
+body.disposition-nouvelle.colonne-depliee .custom-toolbar .cwrap > button::after {
     content: attr(data-nom-colonne);
     font-size: 12.5px;
     color: var(--ink);
@@ -16630,7 +16638,7 @@ body.disposition-nouvelle.colonne-depliee #system-toolbar-main .cwrap > button::
 /* LE TRAIT DES INSTRUMENTS VENUS DU TIROIR GARDE SA PLACE : il sépare ce
    qui fait une marque de ce qui règle comment elle se fait, et cette
    frontière ne dépend pas de la taille des boutons. */
-body.disposition-nouvelle.colonne-depliee #system-toolbar-main .ci-trait {
+body.disposition-nouvelle.colonne-depliee .custom-toolbar .ci-trait {
     grid-column: 1 / -1;
 }
 

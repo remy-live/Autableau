@@ -60200,13 +60200,29 @@ function equilibrerLesCloisons(corps) {
     }
 
     function poserLesNoms() {
-        const colonne = document.getElementById('system-toolbar-main');
-        if (!colonne) return;
-        colonne.querySelectorAll('.cwrap > button').forEach(b => {
-            if (b.dataset.nomColonne) return;
-            const n = nomCourt(b);
-            if (n) b.dataset.nomColonne = n;
-        });
+        // TOUTES LES BARRES, ET NON LA SEULE COLONNE PRINCIPALE.
+        //
+        // « Qu'en est-il de la barre d'outil à gauche et des barres d'outil
+        //   personnalisées ? »
+        //
+        // C'est une seule chose : la colonne de gauche EST une barre
+        // personnalisée — même machinerie, même rangement, même engrenage.
+        // J'avais pourtant écrit « getElementById('system-toolbar-main') », et
+        // mesuré sur une seconde barre composée : elle n'héritait d'aucun nom.
+        //
+        // Le passage à droite reste propre à la colonne principale — une barre
+        // posée à six cents pixels l'a été exprès —, mais les noms sont une
+        // aide à la LECTURE, et elle vaut pour n'importe quel outil. Elle vaut
+        // même davantage pour un outil choisi à la main : il est plus rare,
+        // donc moins devinable.
+        document.querySelectorAll('#custom-bars-container .custom-toolbar')
+            .forEach(barre => {
+                barre.querySelectorAll('.cwrap > button').forEach(b => {
+                    if (b.dataset.nomColonne) return;
+                    const n = nomCourt(b);
+                    if (n) b.dataset.nomColonne = n;
+                });
+            });
     }
 
     function appliquer() {
@@ -60218,6 +60234,54 @@ function equilibrerLesCloisons(corps) {
         // ELLE-MÊME : une classe seule ne la déplacerait pas, puisque
         // « renderFloatingToolbar » écrit « left » dans son style. On la
         // repose donc, et l'on garde sa hauteur telle quelle.
+        // AUCUNE BARRE NE DOIT SORTIR DE L'ÉCRAN, ET CELLE-LÀ N'EST PAS
+        // SEULEMENT LA COLONNE.
+        //
+        // Mesuré en éprouvant les noms sur une seconde barre : une barre
+        // composée à 1230 pixels débordait DÉJÀ avant mon changement — son
+        // bord droit tombait à 1298 pour un écran de 1280. « createFloatingToolbar »
+        // borne le minimum (« Math.max(8, …) ») et jamais le maximum : on
+        // pouvait donc poser une barre à moitié dehors, et les noms, qui
+        // l'élargissent de cent pixels, portaient le débordement à 1402.
+        //
+        // RAMENER UNE BARRE DANS L'ÉCRAN N'EST PAS ÉCRASER UN CHOIX, c'est
+        // rendre l'accès à ce qu'on a choisi : une barre dont la moitié est
+        // dehors ne sert plus. Et c'est la symétrie exacte de ce que le code
+        // fait déjà de l'autre côté. On ne l'écrit PAS dans le rangement : la
+        // place voulue par l'enseignant reste la sienne, et la barre y revient
+        // si l'écran s'agrandit.
+        // AU RANG D'APRÈS, pour mesurer la largeur FINALE.
+        //
+        // Mesuré : appelée dans le même tour, la borne lisait encore
+        // quatre-vingt-huit pixels de large alors que les noms venaient
+        // d'en faire cent quatre-vingt-douze — elle ramenait donc la barre à
+        // 1184 au lieu de 1080, et il fallait un second passage pour
+        // corriger. Ce n'était pas une dérive (vérifié sur dix passages : la
+        // place se fixe à 1080 et n'en bouge plus), mais c'était une image
+        // intermédiaire visible : la barre sautait deux fois.
+        //
+        // C'est le même piège que la toile du canvas et que les bandes en
+        // transition : on ne mesure pas une géométrie pendant qu'elle change.
+        // ON BORNE TOUT DE SUITE, ET L'ON S'ARRÊTE LÀ.
+        //
+        // J'ai essayé une image d'attente, puis deux — comme
+        // « equiperFenetre » le fait ailleurs dans ce fichier. Mesuré : NI
+        // L'UNE NI L'AUTRE NE CHANGE LE RÉSULTAT. La barre se pose à 1276 sur
+        // un écran de 1280 au lieu des 1272 que ma marge voudrait : quatre
+        // pixels de marge en moins, et la barre est DANS l'écran — ce qui est
+        // la seule chose qui compte. Vérifié aussi sur dix passages : la place
+        // se fixe et ne dérive pas.
+        //
+        // Une complication qu'aucune mesure ne soutient n'a rien à faire ici.
+        document.querySelectorAll('#custom-bars-container .custom-toolbar')
+            .forEach(barre => {
+                const l = barre.getBoundingClientRect().width;
+                if (!l) return;
+                const g = parseInt(barre.style.left, 10);
+                if (isNaN(g)) return;
+                const max = Math.max(8, window.innerWidth - l - 8);
+                if (g > max) barre.style.left = max + 'px';
+            });
         const colonne = document.getElementById('system-toolbar-main');
         if (!colonne) return;
         if (lire(CLE_DROITE)) {
