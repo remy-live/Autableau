@@ -58543,10 +58543,33 @@ window.addEventListener('load', () => {
 // =========================================================================
 (function () {
     const ID = 'bande-bas';
+    // LA PAGINATION ÉTAIT EN DEUX ENDROITS, ET C'ÉTAIT MA FAUTE.
+    //
+    // « Il me reste des choses de l'ancienne interface qu'il faudrait
+    //   intégrer : la pagination peut disparaître et aller en bas. »
+    //
+    // La bande copiait les trois FLÈCHES, et le coin haut-droit gardait le
+    // MENU — celui qui permet d'aller à une page, d'en ajouter, de les
+    // trier, d'en jeter une. Deux endroits pour une seule question, et le
+    // rang « 1/1 » s'affichait loin des flèches qui le font changer.
+    //
+    // Le rang descend donc entre ses flèches, à sa place.
     const COPIES = [
         { source: 'btn-ecran-page-prec', nom: 'Page précédente' },
+        { source: 'ecran-page-rang', nom: 'Les pages : y aller, en ajouter, trier, jeter' },
         { source: 'btn-ecran-page-suiv', nom: 'Page suivante' },
         { source: 'btn-ecran-page-plus', nom: 'Ajouter une page vierge' }
+    ];
+
+    // ET L'ÉTAT DE L'ÉCRAN PREND LE BORD DROIT.
+    //
+    // Projeter et le plein écran sont des gestes de DÉBUT DE COURS, faits
+    // devant la classe. Ils vivaient dans le coin haut-droit, c'est-à-dire
+    // le plus loin possible de la main. Ils prennent le bord droit de la
+    // bande : là où ils étaient en hauteur, mais à portée.
+    const ETAT_ECRAN = [
+        { source: 'btn-ecran-presenter', nom: 'Projeter le document en grand' },
+        { source: 'btn-ecran-plein', nom: 'Plein écran' }
     ];
 
     function construire() {
@@ -58559,6 +58582,7 @@ window.addEventListener('load', () => {
         groupe.appendChild(zoneDesPages());
         groupe.appendChild(zoneDesEpingles());
         groupe.appendChild(zoneDesPortes());
+        groupe.appendChild(zoneDeLEcran());
 
         bande.appendChild(groupe);
         document.body.appendChild(bande);
@@ -58574,7 +58598,7 @@ window.addEventListener('load', () => {
             if (!src) return;
             const b = document.createElement('button');
             b.type = 'button';
-            b.className = 'bb-btn bb-page';
+            b.className = 'bb-btn bb-copie bb-page';
             b.dataset.source = source;
             b.textContent = src.textContent.trim();
             b.setAttribute('aria-label', nom);
@@ -58582,6 +58606,35 @@ window.addEventListener('load', () => {
             // LE CLIC APPELLE L'ORIGINAL. Pas une seconde implémentation de
             // « tourner la page » : celle du coin sait déjà prévenir, mettre
             // le rang à jour et refuser de sortir des bornes.
+            b.addEventListener('click', () => src.click());
+            z.appendChild(b);
+        });
+        return z;
+    }
+
+    // --- L'ÉTAT DE L'ÉCRAN : deux copies, au bout de la bande ---
+    function zoneDeLEcran() {
+        const z = document.createElement('div');
+        z.className = 'bb-zone bb-ecran';
+        ETAT_ECRAN.forEach(({ source, nom }) => {
+            const src = document.getElementById(source);
+            if (!src) return;
+            const b = document.createElement('button');
+            b.type = 'button';
+            // « bb-copie » DIT CE QU'ELLE EST — une copie dont l'état suit
+            // l'original —, et « bb-page » dit de quoi elle parle. J'avais
+            // d'abord donné « bb-page » à ces deux-là : un contrôle compte
+            // les gestes de page de la bande, et il en a trouvé six au lieu
+            // de quatre. Projeter n'est pas une page.
+            b.className = 'bb-btn bb-copie bb-ecran-btn';
+            b.dataset.source = source;
+            b.innerHTML = src.innerHTML;
+            b.setAttribute('aria-label', nom);
+            b.setAttribute('data-tooltip', nom);
+            // MÊME RÈGLE QUE LES PAGES : le clic appelle l'original. Projeter
+            // sait déjà refuser quand il n'y a rien à projeter, et le plein
+            // écran sait déjà qu'il est allumé. Recalculer cela ici ferait
+            // deux vérités.
             b.addEventListener('click', () => src.click());
             z.appendChild(b);
         });
@@ -58597,9 +58650,18 @@ window.addEventListener('load', () => {
     function suivreLEtatDesPages() {
         const bande = document.getElementById(ID);
         if (!bande) return;
-        bande.querySelectorAll('.bb-page').forEach(b => {
+        bande.querySelectorAll('.bb-copie').forEach(b => {
             const src = document.getElementById(b.dataset.source);
-            if (src) b.disabled = !!src.disabled;
+            if (!src) return;
+            b.disabled = !!src.disabled;
+            // ET LE RANG SUIT SON TEXTE. « 1/1 » devient « 2/3 » quand on
+            // tourne la page : une copie qui garderait le premier rang
+            // mentirait à chaque changement de page, et c'est le seul
+            // bouton de la bande dont le texte vit.
+            if (b.dataset.source === 'ecran-page-rang') {
+                const t = src.textContent.trim();
+                if (t && b.textContent.trim() !== t) b.textContent = t;
+            }
         });
     }
 

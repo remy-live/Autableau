@@ -439,6 +439,70 @@ module.exports = async function (browser) {
     r.egal('et rien n\'est au bord droit pour lui non plus', couche.auBordDroit, []);
     r.egal('le cadre utile lui laisse tout l\'écran', couche.cadre.L, couche.ecran.L);
 
+    // =====================================================================
+    // ON NE DOIT JAMAIS ÊTRE ENFERMÉ EN PROJECTION
+    // =====================================================================
+    //
+    // LE CONTRÔLE LE PLUS IMPORTANT DE CE CHAPITRE, et il est né d'une erreur
+    // que j'ai failli commettre.
+    //
+    // « Il me reste des choses de l'ancienne interface qu'il faudrait
+    //   intégrer (plein écran, la pagination peut disparaître et aller en
+    //   bas). »
+    //
+    // J'allais cacher le coin haut-droit entièrement : quatre boutons de
+    // moins, et ils étaient descendus dans la bande. Mesuré juste avant de
+    // le faire : EN PROJECTION, ce coin n'affiche pas les mêmes boutons
+    // qu'au repos. Il porte alors la CROIX QUI FAIT SORTIR et la pagination
+    // — et les deux bandes, elles, sont rentrées.
+    //
+    // Le cacher aurait enfermé l'enseignant devant sa classe, sans moyen de
+    // sortir ni de tourner la page, et aucun contrôle ne l'aurait dit. Le
+    // coin ne se vide donc qu'AU REPOS, et ce contrôle garde la sortie.
+    await page.goto(APP_URL + '?disposition=nouvelle');
+    await poserLePdf(page, pdfA4);
+    await page.evaluate(() => basculerLePleinEcranDuDocument());
+    await page.waitForTimeout(900);
+    const enferme = await page.evaluate(() => {
+        const visible = (el) => {
+            if (!el) return false;
+            const r = el.getBoundingClientRect();
+            const cs = getComputedStyle(el);
+            return cs.display !== 'none' && cs.visibility !== 'hidden'
+                && parseFloat(cs.opacity) > 0.1
+                && r.width > 2 && r.height > 2
+                && r.bottom > 0 && r.top < window.innerHeight
+                && r.right > 0 && r.left < window.innerWidth;
+        };
+        return {
+            projection: etatDuPleinEcran(),
+            bandesRentrees: document.body.classList.contains('bandes-rentrees'),
+            // LA SORTIE : la croix du coin.
+            sortie: visible(document.getElementById('exit-focus-cross')),
+            // ET DE QUOI TOURNER LA PAGE SANS SORTIR.
+            pagePrec: visible(document.getElementById('btn-ecran-page-prec')),
+            pageSuiv: visible(document.getElementById('btn-ecran-page-suiv')),
+            // La poignée rend les bandes à qui n'a qu'un doigt.
+            poignee: visible(document.getElementById('bandes-poignee'))
+        };
+    });
+    r.egal('on est bien en projection, bandes rentrées',
+        [enferme.projection > 0, enferme.bandesRentrees], [true, true]);
+    r.egal('LA SORTIE EST VISIBLE : on n\'est pas enfermé', enferme.sortie, true);
+    r.egal('et l\'on peut tourner la page sans sortir',
+        [enferme.pagePrec, enferme.pageSuiv], [true, true]);
+    r.egal('la poignée est là pour ceux qui n\'ont qu\'un doigt',
+        enferme.poignee, true);
+
+    // ET ÉCHAP EST LA SECONDE SORTIE. Une seule sortie, c'est une sortie
+    // qu'on peut perdre ; celle-ci ne dépend d'aucun pixel.
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(600);
+    const apresEchap = await page.evaluate(() => ({
+        rentrees: document.body.classList.contains('bandes-rentrees')
+    }));
+    r.egal('Échap rend les bandes', apresEchap.rentrees, false);
+
     r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
     await context.close();
     return r.bilan();

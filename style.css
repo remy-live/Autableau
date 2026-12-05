@@ -16053,6 +16053,28 @@ body.disposition-nouvelle .bb-outil {
     border-radius: var(--arrondi);
 }
 
+/* L'ÉTAT DE L'ÉCRAN PREND LE BORD DROIT, ET LE PREND SEUL.
+   « margin-left: auto » pousse cette zone au bout : projeter et le plein
+   écran restent donc du côté où ils ont toujours été — en bas au lieu
+   d'en haut, mais au même bord, pour que la main qui les connaît les
+   retrouve sans chercher.
+   Et le groupe garde sa marge de droite : une cible collée au bord de
+   l'écran se rate, au doigt comme au stylet. */
+/* L'ÉTAT DE L'ÉCRAN EST LA DERNIÈRE ZONE, ET IL S'ARRÊTE LÀ.
+   
+   J'avais voulu le pousser contre le bord droit — « c'est là qu'il était en
+   haut, la main l'y retrouvera ». Un contrôle m'a repris, et sa raison vaut
+   mieux que la mienne : le bord droit de la bande RESTE LIBRE, « c'est là
+   qu'un élève écrit, et là que la main se pose sans rien déclencher ».
+   
+   Un endroit où poser la main sans rien déclencher vaut mieux qu'une
+   mémoire musculaire. La zone reste donc dans le fil des autres, séparée
+   par le même intervalle, et quelque deux cents pixels de bande restent
+   nus à sa droite. */
+body.disposition-nouvelle .bb-ecran {
+    padding-right: 14px;
+}
+
 body.disposition-nouvelle .bb-epingles {
     min-height: 48px;
 }
@@ -16277,6 +16299,32 @@ body.disposition-nouvelle #classe-boite * {
    LE PANNEAU « SÉANCE »
    « Supprime les tiroirs. » — supprimer veut dire déménager, pas perdre.
    ========================================================================= */
+/* =========================================================================
+   LE COIN HAUT-DROIT SE VIDE — MAIS SEULEMENT AU REPOS
+
+   « Il me reste des choses de l'ancienne interface qu'il faudrait intégrer
+     (plein écran, la pagination peut disparaître et aller en bas). »
+
+   Le coin portait quatre boutons : « un appui range les tiroirs » (qui range
+   des meubles supprimés), le menu des pages, projeter, et le plein écran.
+   Les trois derniers sont descendus dans la bande ; le premier n'a plus
+   d'objet. Le coin ne garde donc que ce qui se LIT sans se cliquer :
+   l'état d'enregistrement, la date, l'heure.
+
+   ET SEULEMENT AU REPOS — c'est la mesure qui l'impose. En projection, cette
+   même barre devient le SEUL meuble qui porte la SORTIE (la croix) et la
+   pagination, puisque les deux bandes sont rentrées. La cacher là
+   enfermerait l'enseignant devant sa classe, sans moyen de sortir ni de
+   tourner la page. Elle reste donc entière tant que la rangée du document
+   n'existe pas pour accueillir cette sortie.
+
+   « focus-mode » est la classe que porte le corps en projection comme au
+   tableau nu : c'est exactement l'état où la barre doit survivre.
+   ========================================================================= */
+body.disposition-nouvelle:not(.focus-mode) #barre-ecran {
+    display: none !important;
+}
+
 /* =========================================================================
    LA POIGNÉE QUI REND LES BANDES
    Un doigt ne survole rien : il touche ou il n'est pas là. Sans survol, la

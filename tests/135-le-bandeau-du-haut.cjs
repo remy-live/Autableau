@@ -176,21 +176,33 @@ module.exports = async function (browser) {
                 return Math.round(b.getBoundingClientRect().left)
                     >= Math.round(n.getBoundingClientRect().right);
             })(),
-            // et le coin de l'écran, lui, reste saisissable par-dessus elle
-            cliquable: (() => {
-                const c = document.getElementById('btn-ecran-plein');
-                if (!c) return null;
-                const rc = c.getBoundingClientRect();
-                const sur = document.elementFromPoint(
-                    Math.round(rc.left + rc.width / 2), Math.round(rc.top + rc.height / 2));
-                return !!(sur && c.contains(sur));
-            })()
+            // LE COIN DE L'ÉCRAN EST VIDE AU REPOS — c'était la demande.
+            //
+            // Ce contrôle gardait autrefois l'inverse : « le coin reste
+            // saisissable par-dessus la bande », parce que la bande du haut
+            // ne doit pas lui voler ses clics. La règle sur les clics n'a pas
+            // changé — c'est le coin qui n'est plus là.
+            //
+            // Ses quatre boutons sont descendus dans la bande du bas, et le
+            // cinquième, « un appui range les tiroirs », n'a plus d'objet :
+            // il rangeait des meubles supprimés.
+            coinVu: (() => {
+                const b = document.getElementById('barre-ecran');
+                if (!b) return null;
+                const r = b.getBoundingClientRect();
+                return getComputedStyle(b).display !== 'none' && r.width > 2;
+            })(),
+            // ET CE QUI S'Y LISAIT RESTE : l'état d'enregistrement, la date,
+            // l'heure. Le coin ne garde que ce qui se LIT sans se cliquer.
+            seLit: [...document.querySelectorAll('#bande-haut .bh-etat, '
+                + '#bande-haut .bh-date, #bande-haut .bh-heure')]
+                .filter(e => e.getBoundingClientRect().width > 2).length
         };
     });
     r.egal('la bande laisse passer le doigt jusqu\'au tableau',
         traverse.dessous, 'board');
-    r.egal('mais le coin de l\'écran reste saisissable par-dessus elle',
-        traverse.cliquable, true);
+    r.egal('et le coin de l\'écran est vide au repos', traverse.coinVu, false);
+    r.egal('il ne garde que ce qui se lit : état, date, heure', traverse.seLit, 3);
 
     // LA CLASSE ET L'EMPLOI DU TEMPS SONT RANGÉS DANS LA BANDE.
     //
@@ -301,20 +313,37 @@ module.exports = async function (browser) {
     r.egal('quand il tourne, elle le dit', chrono.enMarche, '00:04:12');
     r.egal('et quand il s\'arrête, elle se tait de nouveau', chrono.revenuAuRepos, '');
 
-    // SON CONTENU S'ARRÊTE OÙ LE COIN COMMENCE. Le coin porte le rang des
-    // pages et les deux bascules de mode ; se chevaucher ferait illisible la
-    // seule ligne que la salle entière lit.
+    // SON CONTENU TIENT DANS L'ÉCRAN — ET LE COIN NE LE SERRE PLUS.
+    //
+    // Ce contrôle disait autrefois « il s'arrête où le coin commence » : le
+    // coin portait le rang des pages et deux bascules, et se chevaucher
+    // aurait rendu illisible la seule ligne que la salle entière lit.
+    //
+    // Le coin est parti — ses commandes sont descendues dans la bande du
+    // bas. La raison de ce contrôle s'est donc dissoute, et ce qu'il faut
+    // garder a changé : non plus « ne touche pas le coin », mais « tient
+    // dans l'écran ». L'état, la date et l'heure peuvent maintenant
+    // respirer jusqu'au bord.
     const place = await page.evaluate(() => {
         const h = document.getElementById('bande-haut');
+        if (!h) return { fin: -1, ecran: 0, coinVu: null };
         const coin = document.getElementById('barre-ecran');
-        if (!h || !coin) return { fin: -1, coin: -2 };
         return {
             fin: Math.round(h.querySelector('.bh-droite').getBoundingClientRect().right),
-            coin: Math.round(coin.getBoundingClientRect().left)
+            ecran: window.innerWidth,
+            // ET S'IL REVENAIT, il faudrait qu'ils ne se chevauchent pas.
+            // Au repos il n'est pas là ; en projection, c'est la bande du
+            // haut qui s'en va. Les deux ne sont jamais à l'écran ensemble,
+            // et c'est ce qu'on mesure.
+            coinVu: coin ? (getComputedStyle(coin).display !== 'none'
+                && coin.getBoundingClientRect().width > 2) : null
         };
     });
-    r.verifie('le contenu de la bande s\'arrête avant le coin de l\'écran',
-        place.fin <= place.coin, 'fin=' + place.fin + ' coin=' + place.coin);
+    r.egal('au repos, le coin n\'est pas là pour serrer la bande',
+        place.coinVu, false);
+    r.verifie('et son contenu lisible tient dans l\'écran',
+        place.fin > 0 && place.fin <= place.ecran - 4,
+        'fin=' + place.fin + ' sur ' + place.ecran);
 
     // =====================================================================
     // UNE BARRE, MAIS BASSE

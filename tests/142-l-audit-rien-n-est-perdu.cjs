@@ -94,9 +94,26 @@ const ROUTES = {
     'rp-tiroirs-auto': { sansObjet: 'il refermait les tiroirs, qui n’existent plus ici' },
     'plugin-search-btn': { sansObjet: 'la loupe ouvrait la recherche : le catalogue a la sienne' },
     // --- le coin de l'écran, qui reste à sa place ---
-    'btn-ecran-suite': { ou: 'coin' }, 'exit-focus-cross': { ou: 'coin' },
-    'btn-ecran-retour': { ou: 'coin' }, 'ecran-page-rang': { ou: 'coin' },
-    'btn-ecran-presenter': { ou: 'coin' }, 'btn-ecran-plein': { ou: 'coin' },
+    // LE COIN S'EST VIDÉ AU REPOS, ET CHACUN A SUIVI SON SENS.
+    //
+    // « Il me reste des choses de l'ancienne interface qu'il faudrait
+    //   intégrer (plein écran, la pagination peut disparaître et aller en
+    //   bas). »
+    //
+    // « Un appui range les tiroirs » rangeait le tiroir du bas et celui des
+    // plugins. Les deux ont disparu de cette disposition : le bouton range
+    // des meubles qui n'existent plus. Ce n'est pas une perte, c'est une
+    // question qui ne se pose plus.
+    'btn-ecran-suite': { sansObjet: 'il rangeait les tiroirs, qui n\'existent plus' },
+    // Les trois autres sont descendus dans la bande du bas, où la main est.
+    'ecran-page-rang': { ou: 'bande' },
+    'btn-ecran-presenter': { ou: 'bande' },
+    'btn-ecran-plein': { ou: 'bande' },
+    // ET LES DEUX SORTIES RESTENT DANS LE COIN, exprès. En projection, les
+    // deux bandes sont rentrées et le coin redevient le SEUL meuble à
+    // l'écran : il porte alors la croix qui fait sortir. La cacher là
+    // enfermerait l'enseignant devant sa classe.
+    'exit-focus-cross': { ou: 'coin' }, 'btn-ecran-retour': { ou: 'coin' },
     'btn-ecran-page-prec': { ou: 'bande ou coin' },
     'btn-ecran-page-suiv': { ou: 'bande ou coin' },
     'btn-ecran-page-plus': { ou: 'bande ou coin' },
@@ -194,7 +211,9 @@ module.exports = async function (browser) {
         // la colonne
         noter('#system-toolbar-main [data-instrument]', el => el.dataset.instrument);
         // la bande du bas
-        noter('#bande-bas .bb-page', el => el.dataset.source);
+        // TOUTES LES COPIES DE LA BANDE, pas seulement les pages : l'état de
+        // l'écran y est descendu aussi, et il porte la même marque.
+        noter('#bande-bas .bb-copie', el => el.dataset.source);
         // le catalogue : les neuf raccordés portent la marque
         noter('[data-outil-du-tiroir]', el => el.id);
         // le menu de la page

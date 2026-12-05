@@ -196,7 +196,15 @@ module.exports = async function (browser) {
                 + ' #ecran-pages #btn-ecran-page-plus').length
         };
     });
-    r.egal('la bande porte les trois gestes de page', pages.copies, 3);
+    // QUATRE, ET NON PLUS TROIS : LE RANG A REJOINT SES FLÈCHES.
+    //
+    // « La pagination peut disparaître et aller en bas. »
+    //
+    // La bande copiait les trois flèches ; le coin haut-droit gardait le
+    // MENU — celui qui permet d'aller à une page, d'en ajouter, de les
+    // trier, d'en jeter une — et affichait le rang « 1/1 » loin des flèches
+    // qui le font changer. Deux endroits pour une seule question.
+    r.egal('la bande porte les quatre gestes de page', pages.copies, 4);
     r.egal('le « ＋ » ajoute une page, et le rang du coin le dit',
         [pages.rangAvant, pages.rangApres], ['1/1', '2/2']);
     r.egal('sur la première page, « précédente » est grisée', pages.precAvant, true);
