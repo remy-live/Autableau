@@ -444,140 +444,103 @@ const FLOAT_TOOLBAR_PADDING = 12;
 let mode = 'pointer'; let selectedItems = []; let hoveredObj = null;
 
 // ==========================================
-// QUADTREE POUR OPTIMISATION DU RENDU
+// NE DESSINER QUE CE QUI EST À L'ÉCRAN — ET TOUT CE QUI Y EST
+//
+// Tout repeindre coûte en proportion des traits : mille deux cents traits
+// font trois images par seconde. On écarte donc, avant de peindre, les
+// traits de crayon qui sont hors de la vue.
+//
+// ─────────────────────────────────────────────────────────────────────────
+// « MALGRÉ AVOIR ACTUALISÉ LA PAGE, LE BUG S'EST MALHEUREUSEMENT REPRODUIT »
+//
+// Deux vidéos. Un tableau couvert d'écriture ; on le déplace, et il se vide :
+// des lettres entières partent, les « + » perdent leur barre horizontale et
+// gardent la verticale, il ne reste que quelques traits épars et les
+// DERNIERS écrits. On déplace encore : tout revient. Rien n'est perdu, mais
+// devant la classe le tableau a l'air de s'effacer seul.
+//
+// J'ai cherché du côté de l'encre accrochée aux pages de PDF, à tort, et
+// réclamé le fichier de la séance. C'est une phrase qui a donné la piste :
+// « placer une image, écrire beaucoup, essayer de déplacer un peu l'écran et
+// voir si ça disparaît ».
+//
+// LA CAUSE ÉTAIT ICI. Ce tri était un arbre de quadrants — l'écran coupé en
+// quatre, chaque quart recoupé s'il se remplit. Un trait qui tient dans un
+// quart y descend ; un trait à cheval sur une ligne de coupe reste à
+// l'étage. Et l'étage se découpait « dès qu'il porte plus de seize objets »…
+// y compris quand il l'était DÉJÀ. Au dix-septième trait à cheval, il
+// refaisait quatre quarts NEUFS par-dessus les anciens, et tout ce qu'ils
+// contenaient partait avec eux, sans une erreur. Restaient les traits à
+// cheval, et ceux rangés après le dernier redécoupage : les derniers écrits.
+//
+// Une rangée d'écriture qui passe sur le milieu de l'écran suffisait.
+// Mesuré : seize « + » à mi-hauteur, tout est là ; dix-sept, les dix-sept
+// barres horizontales manquent, et l'image posée à côté avec elles. Quarante
+// pixels de déplacement, la ligne de coupe est ailleurs : tout revient.
+// Recharger la page n'y pouvait rien — ce n'est pas un état qui se
+// corrompt, c'est un calcul refait à chaque image, faux de la même façon.
+//
+// ET L'ARBRE NE CONNAISSAIT PAS LES FORMES. Il lisait les polygones, les
+// courbes et les arcs comme des traits de crayon — une liste de coordonnées —
+// alors qu'ils portent des numéros de points, ou un centre et un rayon. Leur
+// boîte sortait infinie, les comparaisons faussées les envoyaient au dernier
+// quart du coin, hors de la vue : vingt polygones, plus un seul à l'écran.
+// Une droite n'existait pour lui qu'entre ses deux points. Un paragraphe
+// avait la hauteur d'une ligne.
+//
+// ─────────────────────────────────────────────────────────────────────────
+// JE NE L'AI PAS RÉPARÉ, JE L'AI RETIRÉ
+//
+// J'ai d'abord corrigé l'arbre. Puis un contrôle — « mille traits loin de
+// l'écran, aucun n'est retenu » — a montré ce qu'il valait une fois ses
+// boîtes devenues honnêtes : neuf cent quarante-six retenus sur mille. Un
+// arbre de quadrants ne peut écarter que ce qui tient dans une de ses cases,
+// et un trait avec son épaisseur n'y tient plus. Il était de toute façon
+// reconstruit en entier à chaque image : il coûtait une boucle sur tous les
+// objets, plus lui-même.
+//
+// Reste la boucle. Pour chaque trait : sa boîte touche-t-elle la vue ? C'est
+// exact, c'est plus rapide, et il n'y a plus de ligne de coupe sur laquelle
+// un trait puisse tomber.
+//
+// DANS LE DOUTE, ON DESSINE. Seuls les traits de crayon sont écartés : ce
+// sont les seuls à se compter par milliers, et les seuls dont on connaisse
+// vraiment l'étendue. Images, textes, points, segments, droites, cercles,
+// polygones, courbes, arcs se dessinent toujours — quelques dizaines
+// d'objets que l'écran recadre sans peine, et dont l'étendue réserve des
+// surprises : une droite traverse tout, une bulle tire sa flèche au loin, un
+// texte ne connaît sa hauteur qu'une fois peint. En dessiner un de trop
+// coûte une fraction de milliseconde ; en oublier un fait douter de tout le
+// tableau.
 // ==========================================
-class Quadtree {
-    constructor(x, y, w, h, maxDepth = 4, maxObjects = 16) {
-        this.x = x; this.y = y; this.w = w; this.h = h;
-        this.maxDepth = maxDepth; this.maxObjects = maxObjects;
-        this.depth = 0;
-        this.objects = [];
-        this.nodes = [];
+
+// Ce qu'on laisse autour de la vue. Un trait a une épaisseur, que la
+// pression double et que le mode vidéoprojecteur grossit, et il peut porter
+// une flèche : sa boîte, elle, ne connaît que ses points. Cent de marge
+// couvrent le plus épais des surligneurs.
+const MARGE_DU_TRI = 100;
+
+// Ce que le dernier dessin a retenu. Le dessin ne s'en sert pas : c'est ce
+// que les contrôles viennent lire, pour savoir si un trait hors de l'écran a
+// été écarté — ce qu'aucun pixel ne peut dire.
+let objetsRetenus = [];
+
+function leTraitToucheLaVue(o, minX, maxX, minY, maxY) {
+    const pts = o.points || [];
+    let g = Infinity, d = -Infinity, h = Infinity, b = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (!p) continue;
+        if (p.x < g) g = p.x;
+        if (p.x > d) d = p.x;
+        if (p.y < h) h = p.y;
+        if (p.y > b) b = p.y;
     }
-
-    insert(obj) {
-        if (this.nodes.length > 0) {
-            const idx = this.getIndex(obj);
-            if (idx !== -1) {
-                this.nodes[idx].insert(obj);
-                return;
-            }
-        }
-
-        this.objects.push(obj);
-
-        if (this.objects.length > this.maxObjects && this.depth < this.maxDepth) {
-            this.split();
-        }
-    }
-
-    split() {
-        const subW = this.w / 2;
-        const subH = this.h / 2;
-        const x = this.x;
-        const y = this.y;
-
-        this.nodes[0] = new Quadtree(x + subW, y, subW, subH, this.maxDepth, this.maxObjects);
-        this.nodes[1] = new Quadtree(x, y, subW, subH, this.maxDepth, this.maxObjects);
-        this.nodes[2] = new Quadtree(x, y + subH, subW, subH, this.maxDepth, this.maxObjects);
-        this.nodes[3] = new Quadtree(x + subW, y + subH, subW, subH, this.maxDepth, this.maxObjects);
-
-        this.nodes.forEach(node => node.depth = this.depth + 1);
-
-        for (let i = this.objects.length - 1; i >= 0; i--) {
-            const idx = this.getIndex(this.objects[i]);
-            if (idx !== -1) {
-                this.nodes[idx].insert(this.objects[i]);
-                this.objects.splice(i, 1);
-            }
-        }
-    }
-
-    getIndex(obj) {
-        const verticalMidpoint = this.x + this.w / 2;
-        const horizontalMidpoint = this.y + this.h / 2;
-
-        const objBounds = this.getObjectBounds(obj);
-        const inTop = objBounds.y + objBounds.h < horizontalMidpoint;
-        const inBottom = objBounds.y >= horizontalMidpoint;
-        const inLeft = objBounds.x + objBounds.w < verticalMidpoint;
-        const inRight = objBounds.x >= verticalMidpoint;
-
-        if (inRight && inTop) return 0;
-        if (inLeft && inTop) return 1;
-        if (inLeft && inBottom) return 2;
-        if (inRight && inBottom) return 3;
-        return -1;
-    }
-
-    getObjectBounds(obj) {
-        if (obj.type === 'point') return { x: obj.x - 3, y: obj.y - 3, w: 6, h: 6 };
-        if (obj.type === 'circle') return { x: obj.x - obj.r, y: obj.y - obj.r, w: obj.r * 2, h: obj.r * 2 };
-        if (obj.type === 'segment' || obj.type === 'freehand' || obj.type === 'curve' || obj.type === 'polygon') {
-            const bounds = this.getBoundsForPoints(obj.points || (obj.p1_id ? [] : []));
-            if (obj.type === 'segment' && obj.p1_id) {
-                const p1 = points.find(p => p.id === obj.p1_id);
-                const p2 = points.find(p => p.id === obj.p2_id);
-                if (p1 && p2) return this.getBoundsForPoints([p1, p2]);
-            }
-            return bounds;
-        }
-        if (obj.type === 'rectangle') return { x: obj.x, y: obj.y, w: obj.w, h: obj.h };
-        if (obj.type === 'image') return { x: obj.x, y: obj.y, w: obj.w, h: obj.h };
-        if (obj.type === 'text') return { x: obj.x, y: obj.y, w: obj.width || 100, h: obj.fontSize || 24 };
-        if (obj.type === 'arc') {
-            const bounds = this.getBoundsForPoints([obj.start, obj.mid, obj.end]);
-            return bounds;
-        }
-        return { x: obj.x || 0, y: obj.y || 0, w: 10, h: 10 };
-    }
-
-    getBoundsForPoints(pts) {
-        if (!pts || pts.length === 0) return { x: 0, y: 0, w: 0, h: 0 };
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        pts.forEach(p => {
-            if (p && typeof p.x !== 'undefined' && typeof p.y !== 'undefined') {
-                minX = Math.min(minX, p.x);
-                minY = Math.min(minY, p.y);
-                maxX = Math.max(maxX, p.x);
-                maxY = Math.max(maxY, p.y);
-            }
-        });
-        return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
-    }
-
-    retrieve(rect) {
-        let result = [];
-        this.retrieveHelper(rect, result);
-        return result;
-    }
-
-    retrieveHelper(rect, result) {
-        if (this.objects.length > 0) {
-            result.push(...this.objects);
-        }
-
-        if (this.nodes.length === 0) return;
-
-        for (let node of this.nodes) {
-            if (this.isRectOverlapping(rect, { x: node.x, y: node.y, w: node.w, h: node.h })) {
-                node.retrieveHelper(rect, result);
-            }
-        }
-    }
-
-    isRectOverlapping(r1, r2) {
-        return !(r1.x + r1.w < r2.x || r1.x > r2.x + r2.w ||
-                 r1.y + r1.h < r2.y || r1.y > r2.y + r2.h);
-    }
-
-    clear() {
-        this.objects = [];
-        this.nodes = [];
-    }
+    // Un trait sans un seul point lisible n'a rien à peindre : ses bornes
+    // restent infinies, les quatre comparaisons échouent, il est écarté.
+    return d >= minX - MARGE_DU_TRI && g <= maxX + MARGE_DU_TRI
+        && b >= minY - MARGE_DU_TRI && h <= maxY + MARGE_DU_TRI;
 }
-
-let renderQuadtree = null;
 
 function getGroupMembers(groupId) {
     if (!groupId) return [];
@@ -16739,20 +16702,30 @@ const btnAxes = document.getElementById('btn-axes'); btnAxes.onclick = () => {
     draw();
 };
 
-function buildRenderQuadtree(minX, maxX, minY, maxY) {
-    const padding = 100;
-    renderQuadtree = new Quadtree(minX - padding, minY - padding, (maxX - minX) + padding * 2, (maxY - minY) + padding * 2);
-
-    images.forEach(o => renderQuadtree.insert({ ...o, type: 'image' }));
-    polygons.forEach(o => renderQuadtree.insert({ ...o, type: 'polygon' }));
-    curves.forEach(o => renderQuadtree.insert({ ...o, type: 'curve' }));
-    circles.forEach(o => renderQuadtree.insert({ ...o, type: 'circle' }));
-    arcs.forEach(o => renderQuadtree.insert({ ...o, type: 'arc' }));
-    rectangles.forEach(o => renderQuadtree.insert({ ...o, type: 'rectangle' }));
-    segments.forEach(o => renderQuadtree.insert({ ...o, type: 'segment' }));
-    freehands.forEach(o => renderQuadtree.insert({ ...o, type: 'freehand' }));
-    points.forEach(o => renderQuadtree.insert({ ...o, type: 'point' }));
-    texts.forEach(o => renderQuadtree.insert({ ...o, type: 'text' }));
+// CE QU'ON VA PEINDRE, DANS L'ORDRE OÙ L'ARBRE LE RENDAIT quand il n'était
+// pas découpé — c'est-à-dire sur tous les tableaux ordinaires : les images,
+// puis les formes, les traits, les points, les textes. Deux objets de même
+// rang gardent ainsi l'ordre qu'on leur a toujours vu, et cet ordre ne
+// dépend plus de l'endroit qu'on regarde.
+//
+// Ce sont des COPIES, comme avant : le dessin écrit sur ce qu'il peint (les
+// mesures d'un texte), et il le recopie lui-même sur l'original.
+function objetsDansLaVue(minX, maxX, minY, maxY) {
+    const liste = [];
+    images.forEach(o => liste.push({ ...o, type: 'image' }));
+    polygons.forEach(o => liste.push({ ...o, type: 'polygon' }));
+    curves.forEach(o => liste.push({ ...o, type: 'curve' }));
+    circles.forEach(o => liste.push({ ...o, type: 'circle' }));
+    arcs.forEach(o => liste.push({ ...o, type: 'arc' }));
+    rectangles.forEach(o => liste.push({ ...o, type: 'rectangle' }));
+    segments.forEach(o => liste.push({ ...o, type: 'segment' }));
+    freehands.forEach(o => {
+        if (leTraitToucheLaVue(o, minX, maxX, minY, maxY)) liste.push({ ...o, type: 'freehand' });
+    });
+    points.forEach(o => liste.push({ ...o, type: 'point' }));
+    texts.forEach(o => liste.push({ ...o, type: 'text' }));
+    objetsRetenus = liste;
+    return liste;
 }
 
 // ===================================================
@@ -17199,9 +17172,7 @@ function draw() {
             }
         }
 
-        buildRenderQuadtree(minX, maxX, minY, maxY);
-        const viewportRect = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
-        const visibleObjects = renderQuadtree.retrieve(viewportRect);
+        const visibleObjects = objetsDansLaVue(minX, maxX, minY, maxY);
 
         let displayList = [];
         visibleObjects.forEach(o => {
@@ -17691,7 +17662,7 @@ function draw() {
                 }
 
                 obj._cachedW = w; obj._cachedH = h; obj._cachedStartX = startX;
-                // Le quadtree de rendu travaille sur des COPIES : on réécrit les métriques
+                // Le dessin travaille sur des COPIES : on réécrit les métriques
                 // sur l'objet d'origine, sinon le hit-test et la sélection lisent du vide
                 const origText = getObjectById('text', obj.id);
                 if (origText) { origText._cachedW = w; origText._cachedH = h; origText._cachedStartX = startX; }
@@ -18057,8 +18028,8 @@ function draw() {
                         // le seul endroit où l'on connaît la place exacte de
                         // chaque mot ; les recalculer ailleurs, c'est se
                         // condamner à deux mises en page qui divergent.
-                        // Le quadtree de rendu travaille sur des COPIES : on
-                        // écrit sur l'objet d'origine, comme les mesures.
+                        // Le dessin travaille sur des COPIES : on écrit sur
+                        // l'objet d'origine, comme les mesures.
                         const porteurDesLiens = (typeof getObjectById === 'function')
                             ? (getObjectById('text', obj.id) || obj) : obj;
                         porteurDesLiens.__liens = [];
