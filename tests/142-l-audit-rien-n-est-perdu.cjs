@@ -105,10 +105,19 @@ const ROUTES = {
     // des meubles qui n'existent plus. Ce n'est pas une perte, c'est une
     // question qui ne se pose plus.
     'btn-ecran-suite': { sansObjet: 'il rangeait les tiroirs, qui n\'existent plus' },
-    // Les trois autres sont descendus dans la bande du bas, où la main est.
+    // Deux autres sont descendus dans la bande du bas, où la main est.
     'ecran-page-rang': { ou: 'bande' },
     'btn-ecran-presenter': { ou: 'bande' },
-    'btn-ecran-plein': { ou: 'bande' },
+    // LE PLEIN ÉCRAN, LUI, EST REMONTÉ — « le plein écran c'est pas mieux en
+    // haut à droite ? ». Si : c'est là que tous les logiciels le mettent, et
+    // surtout il CHANGEAIT DE PLACE. Dans la bande du bas tant qu'elle était
+    // là, dans le coin dès qu'elle rentrait : le même bouton à deux endroits
+    // selon l'état de l'écran. Il reste dans le coin, au même pixel.
+    'btn-ecran-plein': { ou: 'coin' },
+    // Et l'icône du tiroir des morceaux découpés l'y rejoint. Elle n'avait
+    // AUCUN bouton dans cette disposition : son onglet vivait sur le rail,
+    // qui n'existe plus.
+    'btn-ecran-morceaux': { ou: 'coin' },
     // ET LES DEUX SORTIES RESTENT DANS LE COIN, exprès. En projection, les
     // deux bandes sont rentrées et le coin redevient le SEUL meuble à
     // l'écran : il porte alors la croix qui fait sortir. La cacher là
@@ -233,7 +242,8 @@ module.exports = async function (browser) {
         }
         // le coin et le bandeau du haut : ils sont restés eux-mêmes
         ['btn-ecran-suite', 'exit-focus-cross', 'btn-ecran-retour', 'ecran-page-rang',
-         'btn-ecran-presenter', 'btn-ecran-plein', 'btn-ecran-page-prec',
+         'btn-ecran-presenter', 'btn-ecran-plein', 'btn-ecran-morceaux',
+         'btn-ecran-page-prec',
          'btn-ecran-page-suiv', 'btn-ecran-page-plus',
          'classe-pastille', 'classe-edt'].forEach(id => {
             if (document.getElementById(id)) vus.add(id);

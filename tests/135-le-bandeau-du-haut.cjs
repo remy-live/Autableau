@@ -176,21 +176,24 @@ module.exports = async function (browser) {
                 return Math.round(b.getBoundingClientRect().left)
                     >= Math.round(n.getBoundingClientRect().right);
             })(),
-            // LE COIN DE L'ÉCRAN EST VIDE AU REPOS — c'était la demande.
+            // AU REPOS, LE COIN NE PORTE QUE LE PLEIN ÉCRAN.
             //
-            // Ce contrôle gardait autrefois l'inverse : « le coin reste
-            // saisissable par-dessus la bande », parce que la bande du haut
-            // ne doit pas lui voler ses clics. La règle sur les clics n'a pas
-            // changé — c'est le coin qui n'est plus là.
+            // Ce contrôle a dit trois choses. D'abord « le coin reste
+            // saisissable par-dessus la bande ». Puis « le coin est vide au
+            // repos », quand ses boutons sont descendus dans la bande du bas.
+            // Puis la question est venue : « le plein écran c'est pas mieux
+            // en haut à droite ? » — si, et surtout il changeait de place
+            // selon que les bandes étaient là ou non.
             //
-            // Ses quatre boutons sont descendus dans la bande du bas, et le
-            // cinquième, « un appui range les tiroirs », n'a plus d'objet :
-            // il rangeait des meubles supprimés.
+            // Il reste donc, seul. Le rang des pages et « projeter » sont en
+            // bas ; « un appui range les tiroirs » n'a plus d'objet ; la
+            // croix n'a rien à quitter au repos.
             coinVu: (() => {
                 const b = document.getElementById('barre-ecran');
                 if (!b) return null;
-                const r = b.getBoundingClientRect();
-                return getComputedStyle(b).display !== 'none' && r.width > 2;
+                return [...b.querySelectorAll('button')]
+                    .filter(x => x.getBoundingClientRect().width > 2)
+                    .map(x => x.id);
             })(),
             // ET CE QUI S'Y LISAIT RESTE : l'état d'enregistrement, la date,
             // l'heure. Le coin ne garde que ce qui se LIT sans se cliquer.
@@ -201,7 +204,8 @@ module.exports = async function (browser) {
     });
     r.egal('la bande laisse passer le doigt jusqu\'au tableau',
         traverse.dessous, 'board');
-    r.egal('et le coin de l\'écran est vide au repos', traverse.coinVu, false);
+    r.egal('et le coin de l\'écran ne porte que le plein écran au repos',
+        traverse.coinVu, ['btn-ecran-plein']);
     r.egal('il ne garde que ce qui se lit : état, date, heure', traverse.seLit, 3);
 
     // LA CLASSE ET L'EMPLOI DU TEMPS SONT RANGÉS DANS LA BANDE.
@@ -319,28 +323,29 @@ module.exports = async function (browser) {
     // coin portait le rang des pages et deux bascules, et se chevaucher
     // aurait rendu illisible la seule ligne que la salle entière lit.
     //
-    // Le coin est parti — ses commandes sont descendues dans la bande du
-    // bas. La raison de ce contrôle s'est donc dissoute, et ce qu'il faut
-    // garder a changé : non plus « ne touche pas le coin », mais « tient
-    // dans l'écran ». L'état, la date et l'heure peuvent maintenant
-    // respirer jusqu'au bord.
+    // Le coin s'était vidé, et ce contrôle s'était relâché en « tient dans
+    // l'écran ». Le plein écran y est revenu — « c'est pas mieux en haut à
+    // droite ? » — et la première raison revient avec lui : l'heure ne doit
+    // pas passer SOUS le bouton. La bande mesure le coin et s'arrête avant.
     const place = await page.evaluate(() => {
         const h = document.getElementById('bande-haut');
-        if (!h) return { fin: -1, ecran: 0, coinVu: null };
-        const coin = document.getElementById('barre-ecran');
+        if (!h) return { fin: -1, ecran: 0, plein: null, dedans: null };
+        const b = document.getElementById('btn-ecran-plein');
+        const c = b ? b.getBoundingClientRect() : null;
+        const bande = h.getBoundingClientRect();
         return {
             fin: Math.round(h.querySelector('.bh-droite').getBoundingClientRect().right),
             ecran: window.innerWidth,
-            // ET S'IL REVENAIT, il faudrait qu'ils ne se chevauchent pas.
-            // Au repos il n'est pas là ; en projection, c'est la bande du
-            // haut qui s'en va. Les deux ne sont jamais à l'écran ensemble,
-            // et c'est ce qu'on mesure.
-            coinVu: coin ? (getComputedStyle(coin).display !== 'none'
-                && coin.getBoundingClientRect().width > 2) : null
+            plein: c && c.width > 2 ? Math.round(c.left) : null,
+            // ET LE BOUTON TIENT DANS LA HAUTEUR DE LA BANDE : un bouton qui
+            // dépasse d'un pixel sous une barre se voit comme une bavure.
+            dedans: c ? (c.top >= bande.top && c.bottom <= bande.bottom) : null
         };
     });
-    r.egal('au repos, le coin n\'est pas là pour serrer la bande',
-        place.coinVu, false);
+    r.verifie('au repos, la bande s\'arrête avant le plein écran',
+        place.plein !== null && place.fin > 0 && place.fin <= place.plein,
+        'fin=' + place.fin + ' plein=' + place.plein);
+    r.egal('qui tient dans la hauteur de la bande', place.dedans, true);
     r.verifie('et son contenu lisible tient dans l\'écran',
         place.fin > 0 && place.fin <= place.ecran - 4,
         'fin=' + place.fin + ' sur ' + place.ecran);

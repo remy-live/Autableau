@@ -431,7 +431,8 @@ module.exports = async function (browser) {
         // tombent proprement en nommant ce qui manque.
         if (!zone) {
             return { zone: false, copies: [], arrive: {},
-                     griseCopie: null, griseOriginal: null, pages: -1 };
+                     griseCopie: null, griseOriginal: null, pages: -1,
+                     pleinDansLeCoin: 'zone absente' };
         }
         const copies = [...zone.querySelectorAll('.bb-copie')].map(b => b.dataset.source);
         // LE MOUCHARD : on veut savoir que le clic ARRIVE à l'original, pas
@@ -457,12 +458,31 @@ module.exports = async function (browser) {
             // ET CE NE SONT PAS DES PAGES : un contrôle plus haut compte les
             // gestes de page, et il en trouverait six si ces deux-là
             // portaient la même marque.
-            pages: zone.querySelectorAll('.bb-page').length
+            pages: zone.querySelectorAll('.bb-page').length,
+            // LE PLEIN ÉCRAN N'EST PLUS ICI : il est dans le coin, et c'est
+            // un VRAI bouton — celui qu'on trouve sous le pointeur à son
+            // centre, pas une copie qui transmet.
+            pleinDansLeCoin: (() => {
+                const b = document.getElementById('btn-ecran-plein');
+                if (!b) return 'absent';
+                const c = b.getBoundingClientRect();
+                if (c.width < 10) return 'caché';
+                const dessous = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
+                return dessous && dessous.closest('#btn-ecran-plein') ? 'sous le doigt' : 'couvert';
+            })()
         };
     });
     r.egal('la bande porte la zone de l\'état de l\'écran', ecran.zone, true);
-    r.egal('avec projeter et le plein écran', ecran.copies,
-        ['btn-ecran-presenter', 'btn-ecran-plein']);
+    // ELLE NE PORTE PLUS QUE « PROJETER ».
+    //
+    // « Le plein écran c'est pas mieux en haut à droite ? » Il y était déjà
+    // — mais seulement quand les bandes étaient rentrées. Bandes sorties, il
+    // descendait ici ; rentrées, il remontait dans le coin. Un bouton qui
+    // change de place selon l'état de l'écran se cherche à chaque fois. Il
+    // reste en haut à droite, et la bande n'en garde pas de copie : deux
+    // boutons pour le même geste, c'est un de trop.
+    r.egal('avec « projeter », et lui seul', ecran.copies,
+        ['btn-ecran-presenter']);
     // ET LA COPIE SUIT LE GRISÉ DE SON ORIGINAL.
     //
     // Mon premier contrôle exigeait que « projeter » réponde. Il est tombé,
@@ -476,9 +496,9 @@ module.exports = async function (browser) {
     r.egal('sans document, « projeter » est grisé comme son original',
         [ecran.griseCopie, ecran.griseOriginal], [true, true]);
     r.egal('et son clic ne part pas', ecran.arrive['btn-ecran-presenter'], false);
-    r.egal('« plein écran », lui, répond : il ne dépend d\'aucun document',
-        ecran.arrive['btn-ecran-plein'], true);
-    r.egal('et aucun des deux n\'est compté comme une page', ecran.pages, 0);
+    r.egal('« plein écran », lui, est en haut à droite, sous le doigt',
+        ecran.pleinDansLeCoin, 'sous le doigt');
+    r.egal('et la zone ne compte aucune page', ecran.pages, 0);
 
     // =====================================================================
     // LES OUTILS ÉPINGLÉS

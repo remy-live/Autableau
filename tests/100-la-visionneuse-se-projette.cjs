@@ -162,6 +162,17 @@ module.exports = async function (browser) {
         const v = document.getElementById('vis-flux');
         return !!(v && v.videoWidth > 0);
     }, null, { timeout: 15000 });
+    // ON LAISSE LE MOT S'EFFACER AVANT DE LE LIRE. Ce contrôle est tombé une
+    // fois sur 7682, dans une suite complète et jamais seul : l'image a une
+    // largeur dès que le flux est branché, le mot d'attente ne s'efface
+    // qu'au pas suivant, quand « allumerLaCamera » rend la main. Lire entre
+    // les deux mesurait la vitesse de la machine, pas l'application.
+    // S'il ne s'efface JAMAIS, l'attente expire sans bruit et le contrôle
+    // tombe comme avant, en disant le mot resté.
+    await page.waitForFunction(() => {
+        const m = document.getElementById('vis-mot');
+        return !m || !(m.textContent || '').trim();
+    }, null, { timeout: 4000 }).catch(() => { /* le contrôle le dira */ });
     const ouverte = await etat();
     r.egal('le plein écran s\'ouvre et la caméra donne une image',
         { ouverte: ouverte.ouverte, flux: ouverte.flux, aUneImage: ouverte.largeur > 0 },

@@ -2028,6 +2028,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-ecran-plein')?.addEventListener('click', () => {
         if (typeof basculerPleinEcran === 'function') basculerPleinEcran();
     });
+    document.getElementById('btn-ecran-morceaux')?.addEventListener('click', () => {
+        if (typeof basculerLeTiroirDesMorceaux === 'function') basculerLeTiroirDesMorceaux();
+    });
     document.getElementById('btn-ecran-presenter')?.addEventListener('click', () => {
         if (typeof presenterCeQuOnRegarde === 'function') presenterCeQuOnRegarde();
     });
@@ -3340,9 +3343,18 @@ function poserLeTiroirDesMorceaux() {
     // passage, « top: 50% » était déjà là — le rail l'y avait mis —, on le
     // rangeait comme un réglage de l'usager, et l'on restituait au retour un
     // tiroir collé à mi-hauteur hors de l'écran, mesuré à moins trois cent dix.
+    // ET SOUS SON BOUTON, DANS LA DISPOSITION QUI N'A PAS DE RAIL. Pendant la
+    // projection il n'a pas davantage le droit de venir par le bas : il
+    // descend du coin, là où l'on vient d'appuyer pour l'appeler. C'est le
+    // même placement « par le bord » — mêmes styles mis de côté, même retour
+    // — avec une autre ancre.
+    const auCoin = !auRail
+        && typeof leTiroirDesMorceauxSeCommandeDuCoin === 'function' && leTiroirDesMorceauxSeCommandeDuCoin()
+        && typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0;
+    const auBord = auRail || auCoin;
     const etaitContreLeRail = bande.classList.contains('contre-le-rail');
-    bande.classList.toggle('contre-le-rail', auRail);
-    if (auRail) {
+    bande.classList.toggle('contre-le-rail', auBord);
+    if (auBord) {
         // ET LA PLACE QU'ON LUI AVAIT DONNÉE À LA MAIN L'ATTEND AU RETOUR. Le
         // tiroir se déplace à la poignée, et cette place vit dans ses styles en
         // ligne — ceux-là mêmes qu'on écrase pour le coller au rail. On les met
@@ -3365,6 +3377,14 @@ function poserLeTiroirDesMorceaux() {
         bande.style.left = 'auto';
         bande.style.right = 'auto';
         bande.style.bottom = 'auto';
+        if (auCoin) {
+            const coin = document.getElementById('barre-ecran');
+            const sous = coin ? Math.round(coin.getBoundingClientRect().bottom) : 40;
+            bande.style.top = (Math.max(40, sous) + 6) + 'px';
+            bande.style.right = '8px';
+            bande.style.transform = 'none';
+            return;
+        }
         bande.style.top = '50%';
         bande.style.transform = 'translateY(-50%)';
         if (typeof bordDuRail === 'function' && bordDuRail() === 'gauche') {
@@ -3421,6 +3441,18 @@ function poserLeTiroirDesMorceaux() {
         bas = Math.max(bas, Math.round(window.innerHeight - r.top) + 10);
     };
     sIlGene(document.getElementById('bottom-drawer'));
+    // LA BANDE DU BAS COMPTE AUSSI. Elle n'était pas dans cette liste : le
+    // tiroir se posait à douze pixels du bas, c'est-à-dire SUR elle, et
+    // couvrait les pages et les épingles.
+    //
+    // ON DEMANDE SON ÉTAT, ON NE LA MESURE PAS. Premier essai : la mesurer
+    // comme les autres meubles. Au retour de projection elle est encore en
+    // train de GLISSER vers sa place — mesurée à ce moment-là, elle était
+    // quarante pixels trop bas, et le tiroir se posait dessus pour de bon.
+    // « basPrisParLaBande » dit où elle SERA, pas où elle passe.
+    if (typeof basPrisParLaBande === 'function' && basPrisParLaBande()) {
+        bas = Math.max(bas, basPrisParLaBande() + 10);
+    }
     sIlGene(document.getElementById('bar-document'));
     // La barre de style descend avec celle du document : elle compte aussi.
     sIlGene(document.getElementById('bar-style'));
@@ -10408,6 +10440,7 @@ window.basPrisParLaBande = basPrisParLaBande;
 // La bande vient de partir ou de revenir : ce qui se gare au bord du bas se
 // repose. On ne touche pas à la visibilité — on replace, on ne montre pas.
 function replacerCeQuiVitEnBas() {
+    if (typeof poserLeTiroirDesMorceaux === 'function') poserLeTiroirDesMorceaux();
     if (typeof placerLaBarreDuDocument === 'function') placerLaBarreDuDocument();
     if (typeof placerLaBarreStyle === 'function') placerLaBarreStyle();
     if (typeof rangerLesDeuxBarres === 'function') rangerLesDeuxBarres();
@@ -22125,18 +22158,82 @@ function repererLesExercices() {
 // ------------------------------------------------------------------
 let morceauxEnAttente = [];
 
+// =========================================================================
+// LE TIROIR DES MORCEAUX SE COMMANDE DU COIN
+//
+// « Et on pourrait y mettre l'icône pour les tiroirs des bouts de pdf, non ? »
+//
+// Dans l'ancienne disposition, le rail de la projection porte son onglet et
+// son rond. La nouvelle n'a pas de rail — et le tiroir y était donc resté
+// SANS AUCUNE COMMANDE : il surgissait au bas de la page dès qu'un morceau
+// attendait, projection comprise, et rien ne le renvoyait. C'est la plainte
+// d'origine revenue par la fenêtre : « quand je découpe un pdf, ça se met
+// dans une barre qui cache un bout du pdf ».
+//
+// Le bouton du coin le commande, et son rond dit combien attendent.
+//
+// TROIS ÉTATS, DONT UN SEUL EST UNE DÉCISION. Tant qu'on n'a touché à rien,
+// le tiroir fait ce qu'il a toujours fait : il se montre au tableau, où l'on
+// découpe pour poser aussitôt, et il attend fermé pendant la projection, où
+// il couvrirait la page. Dès qu'on appuie sur le bouton, c'est la main qui
+// décide — ouvert ou fermé —, jusqu'à ce que le tiroir soit vide.
+// =========================================================================
+let tiroirDesMorceauxVoulu = null;
+
+function leTiroirDesMorceauxSeCommandeDuCoin() {
+    return !!(window.dispositionNouvelle && window.dispositionNouvelle());
+}
+
+function leTiroirDesMorceauxEstOuvert() {
+    if (tiroirDesMorceauxVoulu !== null) return tiroirDesMorceauxVoulu;
+    return !(typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0);
+}
+window.leTiroirDesMorceauxEstOuvert = leTiroirDesMorceauxEstOuvert;
+
+function basculerLeTiroirDesMorceaux(force) {
+    if (!leTiroirDesMorceauxSeCommandeDuCoin()) return false;
+    tiroirDesMorceauxVoulu = (force === undefined) ? !leTiroirDesMorceauxEstOuvert() : !!force;
+    majLeTiroirDesMorceaux();
+    return tiroirDesMorceauxVoulu;
+}
+window.basculerLeTiroirDesMorceaux = basculerLeTiroirDesMorceaux;
+
+function majLeBoutonDesMorceaux() {
+    const bouton = document.getElementById('btn-ecran-morceaux');
+    if (!bouton) return;
+    const combien = morceauxEnAttente.length;
+    // IL NE PARAÎT QUE S'IL A QUELQUE CHOSE. Un bouton « ✂ 0 » apprend à ne
+    // plus regarder le coin — c'est la règle de l'onglet du rail, reprise.
+    const la = leTiroirDesMorceauxSeCommandeDuCoin() && combien > 0;
+    if (bouton.hidden === la) bouton.hidden = !la;
+    const rond = document.getElementById('ecran-morceaux-rond');
+    if (rond && rond.textContent !== String(combien)) rond.textContent = String(combien);
+    const ouvert = la && leTiroirDesMorceauxEstOuvert();
+    bouton.setAttribute('aria-pressed', ouvert ? 'true' : 'false');
+    bouton.setAttribute('data-tooltip', (combien > 1
+        ? combien + ' morceaux découpés attendent'
+        : 'Un morceau découpé attend') + (ouvert ? ' — fermer le tiroir' : ' — ouvrir le tiroir'));
+}
+
 function majLeTiroirDesMorceaux() {
     const bande = document.getElementById('bande-morceaux');
     if (!bande) return;
+    // LE TIROIR VIDE REND LA MAIN. Ce qu'on avait décidé valait pour ces
+    // morceaux-là ; les prochains retrouvent le tiroir qui s'ouvre de
+    // lui-même au tableau.
+    if (morceauxEnAttente.length === 0) tiroirDesMorceauxVoulu = null;
     // EN PROJECTION, LE TIROIR NE S'OUVRE PLUS TOUT SEUL. « Quand je découpe un
     // PDF, ça se met dans une barre qui cache un bout du PDF » : il paraissait
     // de lui-même, six cent dix-neuf pixels au bas de la page projetée, pour
     // annoncer un rangement dont on n'avait pas besoin sur le moment. C'est le
     // rond de l'onglet qui le dit maintenant, et c'est l'onglet qui l'ouvre.
     const parLeRail = (typeof leRailEstEnPlace === 'function') && leRailEstEnPlace();
+    const parLeCoin = leTiroirDesMorceauxSeCommandeDuCoin();
     bande.hidden = morceauxEnAttente.length === 0
-        || (parLeRail && !(typeof leTiroirDuRailEstOuvert === 'function' && leTiroirDuRailEstOuvert()));
+        || (parLeRail && !(typeof leTiroirDuRailEstOuvert === 'function' && leTiroirDuRailEstOuvert()))
+        || (parLeCoin && !leTiroirDesMorceauxEstOuvert());
     if (typeof majLeRondDuRail === 'function') majLeRondDuRail();
+    majLeBoutonDesMorceaux();
     // Il vient de paraître, ou de changer de taille : il se repose au plus bas.
     if (typeof poserLeTiroirDesMorceaux === 'function') poserLeTiroirDesMorceaux();
     // La bande occupe le bas de l'écran ; la barre de la visite aussi.
@@ -59036,15 +59133,21 @@ window.addEventListener('load', () => {
         { source: 'btn-redo', nom: 'Refaire' }
     ];
 
-    // ET L'ÉTAT DE L'ÉCRAN PREND LE BORD DROIT.
+    // « PROJETER » PREND LE BORD DROIT — ET LE PLEIN ÉCRAN EST REMONTÉ.
     //
-    // Projeter et le plein écran sont des gestes de DÉBUT DE COURS, faits
-    // devant la classe. Ils vivaient dans le coin haut-droit, c'est-à-dire
-    // le plus loin possible de la main. Ils prennent le bord droit de la
-    // bande : là où ils étaient en hauteur, mais à portée.
+    // J'avais descendu les deux ici : des gestes de début de cours, que le
+    // coin haut-droit tenait le plus loin possible de la main.
+    //
+    //   « Le plein écran, c'est pas mieux en haut à droite ? »
+    //
+    // Si. Le coin le reprenait dès que les bandes se rentraient : le même
+    // bouton était en bas tant qu'on voyait les bandes, en haut dès qu'on ne
+    // les voyait plus. Il reste donc dans le coin, au même pixel dans les
+    // deux états (voir la feuille de style), et il rend sa place aux
+    // épingles. « Projeter », lui, ouvre un document de la leçon : il reste
+    // à hauteur de main.
     const ETAT_ECRAN = [
-        { source: 'btn-ecran-presenter', nom: 'Projeter le document en grand' },
-        { source: 'btn-ecran-plein', nom: 'Plein écran' }
+        { source: 'btn-ecran-presenter', nom: 'Projeter le document en grand' }
     ];
 
     function construire() {
@@ -59812,7 +59915,15 @@ window.addEventListener('load', () => {
         const coin = document.getElementById('barre-ecran');
         if (coin) {
             new MutationObserver(poserLaFin).observe(coin, {
-                childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class']
+                // « childList » EST CE QUI FAIT RECULER L'HEURE devant
+                // l'icône des morceaux. Elle paraît et s'efface par
+                // « hidden », que cette écoute ne regarde pas — mais jamais
+                // sans que son NOMBRE change, et c'est lui, récrit dans le
+                // coin, qui la réveille. J'avais ajouté « hidden » au filtre
+                // par précaution : le sabotage qui l'en retirait est resté
+                // muet, il ne servait à rien.
+                childList: true, subtree: true, attributes: true,
+                attributeFilter: ['style', 'class']
             });
         }
 

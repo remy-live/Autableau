@@ -134,9 +134,13 @@ module.exports = async function (browser) {
         // Et le « ＋ » depuis qu'ajouter une page ne se cache plus dans le
         // menu du rang — « j'aimerais bien un petit + au niveau des pages » :
         // il est du même groupe, il suit le même sort.
+        // Et l'icône des morceaux découpés : elle ne paraît que dans la
+        // nouvelle disposition, et seulement s'il y a des morceaux à poser.
+        // Ici, ni l'un ni l'autre.
         const CONDITIONNELS = ['btn-ecran-presenter', 'btn-ecran-retour',
                                'btn-ecran-page-prec', 'btn-ecran-page-suiv',
-                               'ecran-page-rang', 'btn-ecran-page-plus'];
+                               'ecran-page-rang', 'btn-ecran-page-plus',
+                               'btn-ecran-morceaux'];
         return [...b.querySelectorAll('button')]
             .filter(x => !CONDITIONNELS.includes(x.id))
             .map(x => ({ id: x.id, atteignable: x.getBoundingClientRect().width > 10 }));

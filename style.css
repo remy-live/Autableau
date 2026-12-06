@@ -16303,6 +16303,12 @@ body.disposition-nouvelle #project-name-wrapper {
 body.disposition-nouvelle #barre-ecran {
     height: 38px;
     align-items: center;
+    /* TRENTE-HUIT PIXELS, MARGES COMPRISES. Sans cela la hauteur s'ajoutait
+       aux quatre pixels de marge du coin : ses boutons se centraient sur
+       quarante-six et dépassaient d'un pixel sous le filet de la bande. On
+       ne le voyait pas tant que le coin se cachait quand la bande était là ;
+       le plein écran y reste maintenant, et il doit tenir DEDANS. */
+    box-sizing: border-box;
 }
 
 /* LA CLASSE ET L'EMPLOI DU TEMPS ENTRENT DANS LA BANDE, ILS N'Y SONT PAS
@@ -16374,8 +16380,68 @@ body.disposition-nouvelle #classe-boite * {
    plein écran du navigateur ou projection. Une seule classe, un seul
    basculement, et aucun état où personne ne porte les pages.
    ========================================================================= */
-body.disposition-nouvelle:not(.bandes-rentrees) #barre-ecran {
+body.disposition-nouvelle:not(.bandes-rentrees) #barre-ecran > :not(#btn-ecran-plein):not(#btn-ecran-morceaux) {
     display: none !important;
+}
+
+/* =========================================================================
+   LE PLEIN ÉCRAN RESTE EN HAUT À DROITE, ET IL NE BOUGE PLUS
+
+   « Le plein écran, c'est pas mieux en haut à droite ? »
+
+   Si, et pour une raison qui se mesure : je l'avais descendu dans la bande
+   du bas, mais le coin le reprenait dès que les bandes se rentraient. Le
+   même bouton était donc EN BAS tant qu'on voyait les bandes et EN HAUT
+   dès qu'on ne les voyait plus — c'est-à-dire qu'il changeait de place au
+   moment précis où l'on venait de s'en servir. Un bouton qu'on retrouve
+   toujours au même pixel vaut mieux qu'un bouton à portée de main une fois
+   sur deux.
+
+   La passation ci-dessus garde donc sa règle pour tout le reste — les
+   pages, la sortie, « projeter » vivent en bas quand les bandes sont là —
+   et fait deux exceptions, pour ce qui dit L'ÉTAT DE L'ÉCRAN et non ce
+   qu'on fait de la leçon : le plein écran, et le tiroir des morceaux.
+
+   Et la bande du bas y gagne quarante-quatre pixels, qu'elle rend aux
+   épingles : sur un vidéoprojecteur de 1024, elle n'en montrait plus une.
+   ========================================================================= */
+
+/* « hidden » DOIT GAGNER. « #barre-ecran button » pose « display: flex »,
+   qui bat l'attribut : c'est la faute qui laissait un jour le rail au bord
+   d'un tableau. */
+#barre-ecran button[hidden] {
+    display: none !important;
+}
+
+/* LE ROND DES MORCEAUX. Le même que sur le rail : c'est le seul témoin de ce
+   qui attend quand le tiroir est fermé. */
+#btn-ecran-morceaux {
+    position: relative;
+}
+
+#btn-ecran-morceaux .ecran-rond {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 16px;
+    text-align: center;
+    pointer-events: none;
+}
+
+/* OUVERT, IL SE VOIT OUVERT : sans cela on appuierait pour ouvrir un tiroir
+   déjà là, et il se refermerait. */
+#btn-ecran-morceaux[aria-pressed="true"] {
+    color: var(--accent);
+    border-color: var(--accent);
 }
 
 /* =========================================================================
