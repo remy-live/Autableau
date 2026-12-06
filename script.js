@@ -1285,6 +1285,40 @@ function initPages() {
     loadPage(0);
 }
 
+// UN TABLEAU SUR LEQUEL ON ÉCRIT A TOUJOURS UNE PAGE.
+//
+// Le dessin lit les tableaux vivants — « freehands », « texts »… — et n'a pas
+// besoin de « pages » pour peindre. L'export et l'enregistrement, eux, ne
+// lisent QUE « pages ». Tant que les deux disent la même chose, personne ne
+// voit la couture ; le jour où « pages » est vide, on écrit une heure sur un
+// tableau qui a l'air parfaitement normal, et le fichier part avec
+// « pages: [] ». C'est arrivé : la fenêtre « Sauvegarde trouvée » se fermait
+// par une croix qui ne choisissait rien.
+//
+// La croix est retirée, mais on ne laisse pas une heure de cours dépendre de
+// ce qu'aucun autre chemin ne mène au même endroit. Ce qui est à l'écran
+// DEVIENT la page 1 — le geste que « ajouterUnePageVierge » faisait déjà pour
+// son propre compte.
+//
+// SAUF PENDANT QU'UNE QUESTION DE DÉPART EST POSÉE. Là, l'absence de page est
+// voulue : on n'a pas encore dit si l'on reprend la séance d'hier. Fabriquer
+// une page à ce moment-là, ce serait répondre à la place de l'enseignant.
+//
+// Et seulement quand « pages » est VIDE. « currentPageIndex » vaut aussi -1
+// pendant un chargement — « initPages » et « restoreState » le posent ainsi
+// exprès, pour que la page qui arrive ne soit pas écrasée par ce qui traîne
+// encore dans les tableaux vivants. Ce cas-là ne se répare pas : il se
+// respecte.
+function donnerUnePageAuTableau() {
+    if (pages.length) return false;
+    if (typeof unEcranDeDepartEstLa === 'function' && unEcranDeDepartEstLa()) return false;
+    pages = [createNewPage()];
+    currentPageIndex = 0;
+    syncPage();
+    return true;
+}
+window.donnerUnePageAuTableau = donnerUnePageAuTableau;
+
 // ==============================================================================
 // CE QUI CLIGNOTE
 //
@@ -2646,6 +2680,26 @@ let derniereErreurDEnregistrement = null;
 
 // Écriture réelle dans IndexedDB
 function writeAppLocal() {
+    // UN TABLEAU SANS PAGE N'ÉCRASE JAMAIS UNE SÉANCE ENREGISTRÉE.
+    //
+    // La copie de sécurité a déjà cette règle — « une copie vide n'écrase
+    // jamais une copie pleine » — et l'enregistrement automatique ne l'avait
+    // pas. Il écrit pourtant sous UNE SEULE clé, celle-là même que lit
+    // « Sauvegarde trouvée » : tant que la question est à l'écran, la séance
+    // d'hier n'existe nulle part ailleurs. Une écriture dans cette fenêtre —
+    // un trait parti avant que la question s'affiche, un outil qui enregistre
+    // de lui-même — et l'on proposait de « Restaurer » un tableau blanc.
+    //
+    // On n'écrit donc RIEN tant qu'une question de départ est posée — que le
+    // tableau ait une page ou non : celui qui a tracé un trait dans l'instant
+    // qui précède la question en a reçu une du filet, et son enregistrement
+    // temporisé tombe pendant qu'il lit « Restaurer ». Rien n'est perdu à
+    // attendre : la première action, la question répondue, enregistrera.
+    //
+    // Et hors de la question, le filet passe avant l'écriture : ce qu'on voit
+    // devient la page, et c'est elle qu'on enregistre.
+    if (typeof unEcranDeDepartEstLa === 'function' && unEcranDeDepartEstLa()) return Promise.resolve(false);
+    donnerUnePageAuTableau();
     syncPage();
     const appState = stateForStorage();
     const cleanedPages = appState.pages;
@@ -4137,6 +4191,9 @@ function saveState() {
     // pointeur : on refuse d'ecrire une etape pendant le film, plutot que de
     // corrompre l'historique et la sauvegarde.
     if (typeof lectureOuverte !== 'undefined' && lectureOuverte) return;
+    // Le premier trait posé sur un tableau sans page lui en donne une : on ne
+    // découvre pas à l'export qu'on écrivait dans le vide.
+    donnerUnePageAuTableau();
     if (historyIndex < history.length - 1) {
         history = history.slice(0, historyIndex + 1);
         filmPas = filmPas.slice(0, historyIndex + 1);
@@ -4187,6 +4244,12 @@ function restoreState(stateData) {
 
     if (state.pages) {
         pages = state.pages; nextId = state.nextId || 1; globalZ = state.globalZ || 1; currentBgIndex = state.currentBgIndex || 0;
+        // UN FICHIER SANS PAGE S'OUVRE SUR UNE PAGE BLANCHE. Il en existe :
+        // ceux qui sont partis avec « pages: [] » avant que l'export sache
+        // s'en garder. Les rouvrir remettait l'application dans l'état même
+        // qui les avait produits — un tableau sans page, où l'on réécrit dans
+        // le vide.
+        if (!Array.isArray(pages) || !pages.length) pages = [createNewPage()];
     }
     else {
         pages = [{ points: state.points || [], segments: state.segments || [], circles: state.circles || [], rectangles: state.rectangles || [], texts: state.texts || [], freehands: state.freehands || [], curves: state.curves || [], polygons: state.polygons || [], images: state.images || [], arcs: state.arcs || [], htmlPostits: state.htmlPostits || [], history: state.history || [], historyIndex: state.historyIndex !== undefined ? state.historyIndex : -1, film: state.film || [], panX: window.innerWidth / 2, panY: window.innerHeight / 2, zoom: 1 }]; nextId = state.nextId || 1; globalZ = state.globalZ || 1;
@@ -28150,10 +28213,36 @@ function nomDeLaFenetre(cle, el) {
 // exception à faire — « je ne veux pas de voile transparent » vaut pour tout
 // ce qui n'est pas dans cette liste.
 //
-// Ces quatre-là vivent au-dessus de la bande des fenêtres : 100 050 pour
-// l'astuce et l'invitation à la visite, 200 100 pour les deux questions, qui
-// doivent couvrir jusqu'aux popups ancrées.
-const MODALES_SANS_BARRE = ['confirm-modal', 'custom-prompt-modal', 'astuce-modal', 'demo-invite'];
+// Elles vivent toutes au-dessus de la bande des fenêtres : 100 050 pour
+// l'astuce, l'invitation à la visite et les deux écrans de départ, 200 100
+// pour les deux questions, qui doivent couvrir jusqu'aux popups ancrées.
+//
+// ET LES DEUX ÉCRANS DE DÉPART EN FONT PARTIE. ILS N'Y ÉTAIENT PAS, ET UN
+// FICHIER EST PARTI VIDE.
+//
+// « Voilà le bug reproduit » — et le fichier joint, exporté d'un tableau
+// couvert d'écriture, contenait « pages: [] ». Rien. La cause tenait à une
+// croix : « Sauvegarde trouvée » est une « .modal-backdrop » comme les autres,
+// l'équipement commun l'avait donc coiffée d'une barre de titre, d'une pleine
+// vue et d'une croix, et il avait dissous son voile. Or cette fenêtre-là est
+// la porte par laquelle le tableau REÇOIT SES PAGES : « Restaurer » les
+// reprend, « Nouveau tableau » en ouvre une. La croix, elle, ne faisait que
+// cacher la boîte. On se retrouvait devant un tableau sans aucune page — où
+// l'on écrit sans rien remarquer, puisque le dessin lit les tableaux vivants.
+// Mesuré, à la souris, dans les deux dispositions : quatre traits à l'écran,
+// « pages: [] » dans l'export, et « pages: [] » écrit par l'enregistrement
+// automatique PAR-DESSUS la séance de la veille. Les deux perdues d'un coup.
+//
+// Et sans même toucher la croix : le voile dissous ne prenait plus les clics,
+// on pouvait donc écrire À CÔTÉ de la question sans y avoir répondu.
+//
+// Ce sont des questions au sens exact de cette liste — on y répond maintenant,
+// pas plus tard, et tant qu'on n'a pas répondu le tableau n'existe pas encore.
+// Elles gardent donc leur voile et ne portent ni croix ni pleine vue : leurs
+// boutons sont les seules sorties, et chacune fait quelque chose. Le premier
+// écran avait la même croix et le même trou.
+const MODALES_SANS_BARRE = ['confirm-modal', 'custom-prompt-modal', 'astuce-modal', 'demo-invite',
+    'restore-modal', 'premier-ecran'];
 
 const VOILES_NOMMES = '.modal-backdrop, .compo-fond, [id$="-backdrop"], [data-voile-modale="1"]';
 
@@ -49790,6 +49879,11 @@ function tableauDeLEcranPourExport() {
     // passage, l'export rendait la page en cours telle qu'elle était au
     // dernier changement de feuille — c'est-à-dire sans rien de ce qu'on
     // venait d'y écrire.
+    //
+    // ET S'IL N'Y A AUCUNE PAGE, CE QU'ON REGARDE EN DEVIENT UNE. Un fichier
+    // « .prof » est parti avec « pages: [] » d'un tableau couvert d'écriture :
+    // « pages.map » d'une liste vide rend une liste vide, sans une plainte.
+    if (typeof donnerUnePageAuTableau === 'function') donnerUnePageAuTableau();
     if (typeof syncPage === 'function') syncPage();
 
     return {
