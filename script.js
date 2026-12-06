@@ -54711,6 +54711,9 @@ window.remplirLHorlogeEnGrand = remplirLHorlogeEnGrand;
 
 function enregistrerReglagesDate() {
     try { localStorage.setItem(CLE_DATE, JSON.stringify(reglagesDate)); } catch (e) { /* stockage refusé */ }
+    // La bande du haut lit ces réglages : elle se refait à l'instant où ils
+    // changent, pas à sa prochaine relecture, quatre secondes plus tard.
+    if (typeof window.rafraichirLeBandeauDuHaut === 'function') window.rafraichirLeBandeauDuHaut();
 }
 
 // Écrit la date dans le titre. « force » sert quand l'enseignant choisit
@@ -54763,6 +54766,12 @@ function majAffichageDate() {
     majHorlogeAnalogique();
     ajusterLargeurDuTitre();
     majPoseDuTitre();
+    // LE MENU OUVERT SUIT LE BLOC QUI CHANGE DE TAILLE. Il est pendu à son
+    // bord gauche : passer « en chiffres » efface le cadran, le bloc rétrécit
+    // vers la droite et emmenait le menu avec lui — mesuré, son bord à 1344
+    // sur un écran de 1280, les trois derniers centimètres hors d'atteinte.
+    const menu = document.getElementById('reglages-date');
+    if (menu && menu.classList.contains('visible')) tenirLeMenuDansLEcran(menu);
 }
 
 // ---------------------------------------------------
@@ -54794,6 +54803,7 @@ function majPoseDuTitre() {
         // en haut à droite, hors de la bande d'onglets des plugins.
         cadre.style.left = ''; cadre.style.right = '';
         cadre.style.top = ''; cadre.style.transform = '';
+        ecarterLHorlogeDeLaColonne(cadre);
         return;
     }
     // On borne à l'affichage ET à l'enregistrement (voir plus bas) : une
@@ -54808,6 +54818,31 @@ function majPoseDuTitre() {
     cadre.style.top = Math.max(4, Math.min(window.innerHeight - h - 4, titrePose.y)) + 'px';
 }
 window.majPoseDuTitre = majPoseDuTitre;
+
+// LE CADRAN NE SE RANGE PAS DERRIÈRE LA COLONNE.
+//
+// « Du coup il faut sûrement revoir l'horloge en haut à droite. » Sa place
+// par défaut est le coin droit, sous les boutons — et la colonne d'outils
+// peut maintenant se poser à droite. Mesuré : colonne de 1172 à 1260, cadran
+// de 1194 à 1266, la colonne par-dessus. On ne voyait plus de l'horloge que
+// le haut de son cercle.
+//
+// On ne l'écrit pas en dur : la colonne se déplie, se déplace, se détache.
+// On MESURE celle qui est là, et si elle couvre la place par défaut, le
+// cadran se pose juste à sa gauche. Une place que l'enseignant a choisie
+// lui-même n'est pas concernée : « titrePose » prime, et l'on ne passe pas
+// ici.
+function ecarterLHorlogeDeLaColonne(cadre) {
+    if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
+    if (!cadre.getClientRects().length) return;
+    const colonne = document.getElementById('system-toolbar-main');
+    if (!colonne || !colonne.getClientRects().length) return;
+    const h = cadre.getBoundingClientRect();
+    const c = colonne.getBoundingClientRect();
+    const seCroisent = h.left < c.right && h.right > c.left && h.top < c.bottom && h.bottom > c.top;
+    if (!seCroisent) return;
+    cadre.style.right = Math.round(window.innerWidth - c.left + 8) + 'px';
+}
 
 function replacerLeTitre() {
     titrePose = null;
@@ -59803,12 +59838,31 @@ window.addEventListener('load', () => {
         return bande;
     }
 
-    // DEUX HEURES AFFICHÉES NE SERAIENT PAS DEUX FOIS PLUS SÛRES.
-    // L'horloge à aiguilles reste : une sixième y apprend à lire l'heure, et
-    // ce n'est pas une redite mais un autre office. Le bandeau donne le
-    // chiffre qu'on vérifie d'un coup d'œil du fond de la salle ; le cadran
-    // enseigne. En revanche le titre et l'état, eux, ne sont montrés qu'ICI
-    // une fois le drapeau levé : la feuille de style cache les originaux.
+    // UNE SEULE HORLOGE, ET C'EST CELLE DE L'ENSEIGNANT.
+    //
+    //   « Du coup il faut sûrement revoir l'horloge en haut à droite et
+    //     remplacer celle que l'on a créée. »
+    //
+    // J'avais écrit ici que deux heures affichées avaient chacune leur office
+    // — le chiffre pour le coup d'œil, le cadran pour apprendre à lire. À
+    // l'écran cela donnait « 13:45 » dans la bande et le cadran juste
+    // dessous : la même heure deux fois, à cinquante pixels d'écart. Et celle
+    // que j'avais fabriquée n'écoutait rien : ni « afficher l'heure », ni
+    // « en chiffres / à aiguilles », ni le format de la date. Cinq réglages
+    // qui ne réglaient plus rien dans cette disposition.
+    //
+    // La bande ne fabrique donc plus d'heure : elle MONTRE celle des
+    // réglages, sous la forme qu'ils disent.
+    //   — à aiguilles : c'est le cadran qui la donne, et la bande se tait ;
+    //   — en chiffres : il n'y a pas de cadran, et les chiffres sont ici ;
+    //   — éteinte : ni l'un ni l'autre.
+    // La date suit de même « afficher la date » et son format. Et un clic
+    // sur l'une ou l'autre ouvre leurs réglages — le champ du titre, dont le
+    // double-clic les ouvrait, est caché dans cette disposition, et le
+    // cadran n'est pas toujours là pour le remplacer.
+    //
+    // Le titre et l'état, eux, ne sont montrés qu'ICI une fois le drapeau
+    // levé : la feuille de style cache les originaux.
     function rafraichir() {
         const bande = document.getElementById(ID);
         if (!bande) return;
@@ -59862,14 +59916,18 @@ window.addEventListener('load', () => {
     }
     window.rafraichirLeBandeauDuHaut = rafraichir;
 
-    // LE JOUR, EN TOUTES LETTRES COURTES. « mar. 2 déc. » se lit du fond de
-    // la salle et ne se confond avec aucune heure, là où « 02/12/26 » se
-    // prend pour un titre — c'est exactement l'erreur qu'on vient de
-    // corriger.
+    // LA DATE, AU FORMAT CHOISI DANS LES RÉGLAGES. J'avais imposé « mar. 2
+    // déc. » parce qu'à GAUCHE, à la place du titre, « 02/12/26 » se prenait
+    // pour un nom de séance. Elle est à droite depuis, près de l'horloge, où
+    // rien ne prête plus à confusion — et c'est le format que l'enseignant a
+    // demandé lui-même : « Boutons / Date (12/05/26) / Horloges ». Qui la
+    // veut en lettres choisit « Mardi 26 août » ; qui n'en veut pas l'éteint.
     function laDate() {
         try {
-            return new Date().toLocaleDateString('fr-FR',
-                { weekday: 'short', day: 'numeric', month: 'short' });
+            if (!reglagesDate.affichee) return '';
+            const f = FORMATS_DATE[reglagesDate.format] || FORMATS_DATE.bref;
+            const t = f(new Date());
+            return t.charAt(0).toUpperCase() + t.slice(1);
         } catch (e) {
             return '';
         }
@@ -59878,9 +59936,37 @@ window.addEventListener('load', () => {
     function majLHeure() {
         const bande = document.getElementById(ID);
         if (!bande) return;
-        const d = new Date();
-        bande.querySelector('.bh-heure').textContent =
-            String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        let texte = '';
+        try {
+            // À aiguilles, l'heure est sur le cadran : on ne la redit pas.
+            if (reglagesDate.heure && reglagesDate.horloge !== 'aiguilles') {
+                const d = new Date();
+                texte = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+            }
+        } catch (e) { /* réglages illisibles : la bande se tait */ }
+        bande.querySelector('.bh-heure').textContent = texte;
+    }
+
+    // UN CLIC SUR LA DATE OU SUR L'HEURE OUVRE LEURS RÉGLAGES. C'est la seule
+    // chose qu'un clic puisse vouloir dire ici : on n'y écrit rien. Le menu
+    // est celui de toujours, pendu sous le bloc de l'horloge.
+    function brancherLesReglages(bande) {
+        ['.bh-date', '.bh-heure'].forEach(sel => {
+            const el = bande.querySelector(sel);
+            if (!el) return;
+            el.setAttribute('role', 'button');
+            el.setAttribute('tabindex', '0');
+            el.setAttribute('data-tooltip', 'Date et heure : format, cadran, heure sur tout l\u2019écran');
+            const ouvrir = (e) => {
+                if (typeof basculerReglagesDate === 'function') basculerReglagesDate(e);
+            };
+            el.addEventListener('click', ouvrir);
+            el.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                ouvrir(e);
+            });
+        });
     }
 
     // LE CONTENU S'ARRÊTE OÙ LE COIN COMMENCE, ET C'EST MESURÉ.
@@ -59964,7 +60050,7 @@ window.addEventListener('load', () => {
 
     function lever() {
         if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
-        if (!document.getElementById(ID)) construire();
+        if (!document.getElementById(ID)) brancherLesReglages(construire());
         rafraichir();
 
         // ON REGARDE LES SOURCES BOUGER, ON NE LES INTERROGE PAS EN BOUCLE.
@@ -59989,6 +60075,23 @@ window.addEventListener('load', () => {
                 // muet, il ne servait à rien.
                 childList: true, subtree: true, attributes: true,
                 attributeFilter: ['style', 'class']
+            });
+        }
+
+        // LA COLONNE BOUGE, LE CADRAN S'ÉCARTE. Elle passe à droite, se
+        // déplie, se détache : à chaque fois la place par défaut de l'horloge
+        // se remesure. On n'écoute que le bac des barres — le bloc de
+        // l'horloge n'y est pas, et se replacer ne nous réveille donc pas.
+        //
+        // PAS DE PREMIÈRE MESURE ICI : la colonne naît après nous et se pose
+        // en écrivant son style, ce qui réveille déjà cette écoute. J'en avais
+        // ajouté une par précaution ; le sabotage qui la retirait est resté
+        // muet, colonne à droite dès le chargement comprise.
+        const bacDesBarres = document.getElementById('custom-bars-container');
+        if (bacDesBarres && typeof majPoseDuTitre === 'function') {
+            new MutationObserver(() => majPoseDuTitre()).observe(bacDesBarres, {
+                childList: true, subtree: true,
+                attributes: true, attributeFilter: ['style', 'class']
             });
         }
 

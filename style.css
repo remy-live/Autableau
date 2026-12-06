@@ -16280,15 +16280,38 @@ body.disposition-nouvelle .bh-heure {
     white-space: nowrap;
 }
 
+/* LA DATE ET L'HEURE SE CLIQUENT : elles ouvrent leurs réglages. La bande
+   laisse passer le doigt jusqu'au tableau partout ailleurs ; ces deux-là le
+   reprennent, comme la classe et l'emploi du temps. Vides, elles ne prennent
+   rien — une cible invisible au milieu de la bande serait un piège. */
+body.disposition-nouvelle .bh-date,
+body.disposition-nouvelle .bh-heure {
+    pointer-events: auto;
+    cursor: pointer;
+    border-radius: 6px;
+}
+
+body.disposition-nouvelle .bh-date:empty,
+body.disposition-nouvelle .bh-heure:empty {
+    display: none;
+}
+
+body.disposition-nouvelle .bh-date:hover,
+body.disposition-nouvelle .bh-heure:hover,
+body.disposition-nouvelle .bh-date:focus-visible,
+body.disposition-nouvelle .bh-heure:focus-visible {
+    background: rgba(0, 0, 0, 0.06);
+    outline: none;
+}
+
 /* ET LES ORIGINAUX SE TAISENT, SINON ILS SERAIENT DITS DEUX FOIS.
    Le titre et l'état d'enregistrement vivent maintenant dans la bande. Les
    laisser flotter en plus serait la « seconde source de vérité » que ce
    dépôt refuse partout ailleurs — et deux titres finissent toujours par ne
    plus dire la même chose.
-   L'HORLOGE À AIGUILLES RESTE, ELLE. Ce n'est pas une redite : le bandeau
-   donne le chiffre qu'on vérifie d'un coup d'œil, le cadran APPREND à lire
-   l'heure à une classe de sixième. Deux offices, pas deux vérités. Elle
-   descend seulement sous la bande. */
+   L'HORLOGE À AIGUILLES RESTE, ELLE, ET ELLE EST LA SEULE : quand elle est
+   là, la bande ne redit pas l'heure en chiffres. Elle descend seulement
+   sous la bande. */
 body.disposition-nouvelle #project-name-input,
 body.disposition-nouvelle #etat-enregistrement {
     display: none;

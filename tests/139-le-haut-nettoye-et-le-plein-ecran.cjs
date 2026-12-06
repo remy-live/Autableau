@@ -77,6 +77,10 @@ module.exports = async function (browser) {
             seance: lu('.bh-seance'),
             date: lu('.bh-date'),
             heure: lu('.bh-heure'),
+            cadran: (() => {
+                const c = document.getElementById('titre-horloge-boite');
+                return !!c && c.getBoundingClientRect().width > 0;
+            })(),
             // Le champ d'origine porte bien la date : c'est la cause de
             // l'erreur, et la mesurer évite de corriger un symptôme.
             champ: (document.getElementById('project-name-input') || {}).value || ''
@@ -89,12 +93,18 @@ module.exports = async function (browser) {
     r.verifie('et le champ d\'origine contenait bien une date, pas un titre',
         /^\s*\d{1,2}[\/.-]\d{1,2}/.test(ligne.champ), JSON.stringify(ligne.champ));
     // LA DATE EST À DROITE, PRÈS DE L'HEURE QU'ELLE COMPLÈTE.
-    r.verifie('la date est écrite en toutes lettres courtes',
-        /[a-zéû]{3}\.?\s*\d{1,2}/i.test(ligne.date), ligne.date);
-    r.verifie('et l\'heure est donnée une seule fois',
-        /^\d{2}:\d{2}$/.test(ligne.heure) && ligne.seance !== ligne.heure
-            && ligne.date !== ligne.heure,
-        JSON.stringify([ligne.seance, ligne.date, ligne.heure]));
+    //
+    // AU FORMAT DES RÉGLAGES, et non plus à celui que j'avais imposé : « mar.
+    // 2 déc. » ignorait les cinq formats que l'enseignant peut choisir. Le
+    // format bref est celui du premier démarrage — « Date (12/05/26) ».
+    r.verifie('la date est écrite au format des réglages — bref, par défaut',
+        /^\d{2}\/\d{2}\/\d{2}$/.test(ligne.date), ligne.date);
+    // ET L'HEURE UNE SEULE FOIS, CADRAN COMPRIS. Ce contrôle ne regardait que
+    // la bande : il passait pendant qu'elle disait « 13:45 » à cinquante
+    // pixels du cadran. « Remplacer celle que l'on a créée » — tant que le
+    // cadran est là, c'est lui qui la donne.
+    r.egal('et l\'heure est donnée une seule fois : par le cadran, pas par la bande',
+        { bande: ligne.heure, cadran: ligne.cadran }, { bande: '', cadran: true });
 
     // --- LE TIROIR DES PLUGINS S'EN VA ---
     //
