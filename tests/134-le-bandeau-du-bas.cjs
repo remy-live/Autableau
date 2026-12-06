@@ -92,15 +92,17 @@ module.exports = async function (browser) {
     // comme une quatrième barre qui flotte au-dessus du tableau.
     r.egal('elle traverse tout l\'écran', bande.largeur, bande.ecran);
     r.egal('et elle est posée tout en bas', bande.bas, bande.hauteurDeLEcran);
-    // MAIS LE CONTENU EST GROUPÉ : pleine largeur ne doit pas vouloir dire
-    // deux mètres de marche entre deux clics. Il commence à gauche et ne
-    // court pas jusqu'au bord droit, qui reste libre — c'est là qu'un élève
-    // écrit, et là que la main se pose sans rien déclencher.
+    // LE CONTENU COMMENCE À GAUCHE. Il ne s'arrêtait autrefois qu'à cent
+    // pixels du bord droit, pour laisser un appui-main. La barre refaite
+    // (maquette validée : « super la maquette ») range au bord droit la
+    // place du document et le cœur, et c'est l'espace des épingles qui
+    // s'étire entre les deux : le groupe court donc jusqu'à la marge de la
+    // bande — mais pas plus loin, aucun bouton ne touche le bord de l'écran.
     r.verifie('son contenu commence à gauche',
         bande.groupeGauche >= 0 && bande.groupeGauche < bande.ecran / 4,
         'gauche=' + bande.groupeGauche);
-    r.verifie('et il ne court pas jusqu\'au bord droit',
-        bande.groupeDroite > 0 && bande.groupeDroite < bande.ecran - 100,
+    r.verifie('et il s\'arrête à la marge de la bande, sans toucher le bord',
+        bande.groupeDroite > 0 && bande.groupeDroite <= bande.ecran - 8,
         'droite=' + bande.groupeDroite + ' sur ' + bande.ecran);
 
     // ON ÉCRIT JUSQU'EN BAS DU TABLEAU, ET C'EST LE CŒUR DE L'AFFAIRE.
@@ -150,17 +152,30 @@ module.exports = async function (browser) {
     // reste au-dessus du minimum admis pour le doigt et rend huit pixels de
     // tableau par bouton. En dessous on ne gagnerait plus de la place, on
     // perdrait des appuis — et c'est ce plancher-là que ce contrôle garde.
+    //
+    // LA BARRE REFAITE DESSINE DES BOUTONS DE 36 — la maquette a échangé
+    // douze pixels par bouton contre les six réglages de la colonne, qui
+    // n'y tenaient pas. Mais l'appui, lui, garde sa hauteur : chaque bouton
+    // se prolonge au-dessus et au-dessous de son dessin, et c'est CE QUI
+    // RÉPOND AU DOIGT qu'on mesure — le bouton est-il bien celui qu'on
+    // trouve à six pixels au-dessus et au-dessous de son dessin ?
     const cibles = await page.evaluate(() => {
         const b = document.getElementById('bande-bas');
         if (!b) return { petites: [-1], combien: 0 };
-        const tous = [...b.querySelectorAll('.bb-btn')];
+        const tous = [...b.querySelectorAll('.bb-btn')].filter(x => x.getBoundingClientRect().width > 0);
+        const repond = (x, y, el) => { const d = document.elementFromPoint(x, y); return !!d && (d === el || el.contains(d)); };
         return {
             combien: tous.length,
-            petites: tous.map(x => Math.round(x.getBoundingClientRect().height)).filter(h => h < 48)
+            petites: tous.filter(el => {
+                const r = el.getBoundingClientRect();
+                const cx = r.left + r.width / 2;
+                return !(repond(cx, r.top - 6, el) && repond(cx, r.bottom + 6, el)
+                    && r.height + 12 >= 48);
+            }).map(el => el.id || el.dataset.source || el.className)
         };
     });
     r.verifie('la bande porte des boutons', cibles.combien >= 6, String(cibles.combien));
-    r.egal('et aucun n\'est plus petit qu\'une cible de doigt', cibles.petites, []);
+    r.egal('et aucun ne répond sur moins qu\'une cible de doigt', cibles.petites, []);
 
     // =====================================================================
     // LA PAGE : DES COPIES, PAS UN DÉMÉNAGEMENT
@@ -353,17 +368,22 @@ module.exports = async function (browser) {
     // intervalle large fait ce travail, un filet gris ne le fait pas. »
     // L'intervalle est passé de quarante à vingt-huit pour rendre de la place
     // aux épingles — mais il ne doit pas disparaître, et rien ne le gardait.
+    // La barre refaite le resserre encore (seize pixels et un trait fin au
+    // milieu, comme la maquette) : on mesure l'écart entre le DERNIER BOUTON
+    // d'une zone et le PREMIER de la suivante — le trait vit dans la zone,
+    // le rectangle des zones ne dit plus rien.
     const intervalles = await page.evaluate(() => {
         const z = [...document.querySelectorAll('#bande-bas .bb-zone')]
-            .map(x => x.getBoundingClientRect())
-            .filter(r => r.width > 0)
-            .sort((a, b) => a.left - b.left);
+            .map(x => [...x.children].map(c => c.getBoundingClientRect()).filter(r => r.width > 0))
+            .filter(l => l.length)
+            .map(l => ({ g: Math.min(...l.map(r => r.left)), d: Math.max(...l.map(r => r.right)) }))
+            .sort((a, b) => a.g - b.g);
         const ecarts = [];
-        for (let i = 1; i < z.length; i++) ecarts.push(Math.round(z[i].left - z[i - 1].right));
+        for (let i = 1; i < z.length; i++) ecarts.push(Math.round(z[i].g - z[i - 1].d));
         return ecarts;
     });
     r.verifie('les zones restent séparées par un vrai intervalle',
-        intervalles.length > 0 && intervalles.every(e => e >= 20),
+        intervalles.length > 0 && intervalles.every(e => e >= 16),
         intervalles.join(' · '));
 
     // =====================================================================
@@ -423,7 +443,7 @@ module.exports = async function (browser) {
     // que leur clic arrive. Un bouton déplacé qui ne fait plus rien est pire
     // qu'un bouton resté en place.
     const ecran = await page.evaluate(async () => {
-        const zone = document.querySelector('#bande-bas .bb-ecran');
+        const zone = document.querySelector('#bande-bas .bb-document');
         // UN CONTRÔLE DOIT TOMBER, PAS PLANTER. Le sabotage qui retirait
         // cette zone de la bande faisait s'écraser le chapitre entier sur un
         // accès à rien : cinquante-quatre mesures perdues pour en manquer
@@ -472,7 +492,9 @@ module.exports = async function (browser) {
             })()
         };
     });
-    r.egal('la bande porte la zone de l\'état de l\'écran', ecran.zone, true);
+    // « Projeter » vit désormais dans la place du document : on projette un
+    // document, et c'est là qu'on le cherche.
+    r.egal('la bande porte la place du document', ecran.zone, true);
     // ELLE NE PORTE PLUS QUE « PROJETER ».
     //
     // « Le plein écran c'est pas mieux en haut à droite ? » Il y était déjà
@@ -515,7 +537,7 @@ module.exports = async function (browser) {
     // cassée ; cette phrase est le seul endroit où l'application enseigne le
     // catalogue à qui ne l'a pas encore ouvert.
     r.verifie('mais elle ne se tait pas : elle dit où l\'on épingle',
-        /pingl/i.test(vide.texte) && /Tous les outils/i.test(vide.texte), vide.texte);
+        /pingl/i.test(vide.texte) && /« Outils »/.test(vide.texte), vide.texte);
 
     const epingle = await page.evaluate(async () => {
         const rien = { avant: -1, apres: -1, nom: '', memoire: [] };
@@ -590,9 +612,14 @@ module.exports = async function (browser) {
             demandes: ids.length,
             montres: z ? z.querySelectorAll('.bb-outil').length : -1,
             reste: z ? (z.textContent || '') : '',
+            // CE QUI NE DOIT PAS ÊTRE MANGÉ : la place du document et le cœur,
+            // tout au bout. On mesure qu'ils sont encore dans l'écran.
             libre: (() => {
-                const g = document.querySelector('#bande-bas .bb-groupe');
-                return g ? Math.round(window.innerWidth - g.getBoundingClientRect().right) : -1;
+                const c = document.querySelector('#bande-bas .bb-soutenir');
+                const d = document.querySelector('#bande-bas .bb-document');
+                if (!c || !d) return -1;
+                const rc = c.getBoundingClientRect(), rd = d.getBoundingClientRect();
+                return (rd.width > 0 && rc.width > 0) ? Math.round(window.innerWidth - rc.right) : -1;
             })()
         };
     });
@@ -612,8 +639,8 @@ module.exports = async function (browser) {
     r.egal('neuf épingles demandées', plafond.demandes, 9);
     r.verifie('au plus six sont posées dans la bande',
         plafond.montres <= 6, String(plafond.montres));
-    r.verifie('et la bande garde son appui-main malgré elles',
-        plafond.libre >= 100, plafond.libre + ' px libres à droite');
+    r.verifie('et ni la place du document ni le cœur ne sont poussés hors de l\'écran',
+        plafond.libre >= 0, plafond.libre + ' px libres à droite');
     // ET CE QUI RESTE EST ANNONCÉ, IL NE DISPARAÎT PAS EN SILENCE.
     //
     // Le nombre n'est plus écrit d'avance, et c'est volontaire : combien
@@ -644,7 +671,7 @@ module.exports = async function (browser) {
     const portes = await page.evaluate(() => {
         const b = document.getElementById('bande-bas');
         if (!b) return { noms: [], coupees: -1 };
-        const p = [...b.querySelectorAll('.bb-porte')];
+        const p = [...b.querySelectorAll('.bb-porte:not(.bb-doc-ouvrir)')];
         // UN NOM DE PORTE NE SE COUPE JAMAIS SUR DEUX LIGNES : « Tous les /
         // outils », ce n'est plus un nom, c'est un accident de mise en page.
         //
@@ -653,32 +680,41 @@ module.exports = async function (browser) {
         // que « .bb-btn » fixe la hauteur à 56 px : le nom se coupait en deux
         // À L'INTÉRIEUR d'un bouton qui ne grandissait pas. On mesure donc le
         // texte lui-même, avec une plage qui dit combien de lignes il occupe.
+        // Le nom vit maintenant dans sa propre étiquette, après l'icône : un
+        // bouton sans étiquette compte pour « coupé » — un contrôle qui ne
+        // trouve rien à mesurer ne doit pas passer.
         const lignes = (el) => {
-            const n = el.firstChild;
-            if (!n || n.nodeType !== 3) return -1;
+            const nom = el.querySelector('.bb-porte-nom');
+            const n = nom && nom.firstChild;
+            if (!n || n.nodeType !== 3) return 99;
             const plage = document.createRange();
             plage.selectNodeContents(n);
             return plage.getClientRects().length;
         };
         // ET ELLES RESSORTENT. « Il faut qu'elle ressorte aussi. » Trois mots
         // gris alignés au bas d'un tableau ne se distinguent pas d'une
-        // légende : on ne sait pas qu'on peut appuyer dessus. Une porte doit
-        // se voir comme une porte — un contour et un fond, pas du texte nu.
+        // légende : on ne sait pas qu'on peut appuyer dessus. Elles avaient
+        // un cadre. La maquette validée le leur retire — « les trois portes
+        // gardent leur nom et perdent leur cadre » — et leur donne ce qui
+        // manquait aux trois mots gris : une ICÔNE devant le nom, et un nom
+        // en gras, de la couleur de l'encre. C'est ce qu'on garde.
         const ressort = (el) => {
-            const st = getComputedStyle(el);
-            const contour = Math.round(parseFloat(st.borderTopWidth) || 0) >= 1
-                && !/rgba\(0, 0, 0, 0\)|transparent/.test(st.borderTopColor);
-            const fond = !/rgba\(0, 0, 0, 0\)|transparent/.test(st.backgroundColor);
-            return contour || fond;
+            const nom = el.querySelector('.bb-porte-nom');
+            const icone = el.querySelector('svg');
+            if (!nom || !icone || icone.getBoundingClientRect().width < 12) return false;
+            return (parseInt(getComputedStyle(nom).fontWeight, 10) || 400) >= 600;
         };
         return {
             noms: p.map(x => x.textContent.trim()),
+            etiquettes: p.map(x => x.getAttribute('aria-label')),
             coupees: p.filter(x => lignes(x) > 1).length,
             effacees: p.filter(x => !ressort(x)).length
         };
     });
     r.egal('la bande porte trois destinations, nommées en toutes lettres',
-        portes.noms, ['Tous les outils', 'Séance', 'Réglages']);
+        portes.noms, ['Outils', 'Séance', 'Réglages']);
+    r.egal('et leur nom entier est dit à qui ne voit pas',
+        portes.etiquettes, ['Tous les outils', 'Séance', 'Réglages']);
     r.egal('et aucun de ces noms ne se coupe sur deux lignes', portes.coupees, 0);
     r.egal('et toutes les trois se voient comme des portes', portes.effacees, 0);
 

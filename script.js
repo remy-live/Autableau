@@ -3470,7 +3470,12 @@ function poserLeTiroirDesMorceaux() {
     if (typeof basPrisParLaBande === 'function' && basPrisParLaBande()) {
         bas = Math.max(bas, basPrisParLaBande() + 10);
     }
-    sIlGene(document.getElementById('bar-document'));
+    // AMARRÉE, LA BARRE DU DOCUMENT EST DANS LA BANDE : la bande la compte
+    // déjà. Et quand la bande s'en va, le tiroir se repose AVANT que la barre
+    // ne quitte la bande — on la lirait encore en bas, à sa place d'amarre, et
+    // le tiroir resterait suspendu au-dessus d'un vide.
+    const doc = document.getElementById('bar-document');
+    if (!(doc && doc.classList.contains('amarree'))) sIlGene(doc);
     // La barre de style descend avec celle du document : elle compte aussi.
     sIlGene(document.getElementById('bar-style'));
     bande.style.setProperty('--haut-du-tiroir', bas + 'px');
@@ -10527,6 +10532,10 @@ function placerLaBarreDuDocument() {
     // glissement il n'y avait donc rien pour défendre la barre, et elle
     // revenait se centrer sous les doigts.
     if (barre.dataset.enDeplacement) return;
+    // AMARRÉE DANS LA BANDE DU BAS, ELLE N'A PLUS QU'UNE PLACE. La place
+    // gardée à la main et l'orientation debout l'attendent intactes pour le
+    // jour où les bandes sont rentrées.
+    if (typeof window.amarrerLaBarreDuDocument === 'function' && window.amarrerLaBarreDuDocument(barre)) return;
     // DANS LE RAIL, ELLE EST DEBOUT — ET LE RAIL PASSE AVANT LA PLACE GARDÉE À
     // LA MAIN. Une barre qu'on avait posée au milieu de l'écran reviendrait se
     // poser sur la page projetée, c'est-à-dire exactement ce qu'on répare ; sa
@@ -10670,6 +10679,9 @@ function rangerLesDeuxBarres() {
     const style = document.getElementById('bar-style');
     const doc = document.getElementById('bar-document');
     if (!style || !doc) return;
+    // AMARRÉE, LA BARRE DU DOCUMENT NE DISPUTE PLUS RIEN : elle est dans la
+    // bande, celle du style garde le tableau.
+    if (doc.classList.contains('amarree')) return;
     const deuxAPlat = doc.classList.contains('visible')
         && !doc.classList.contains('vertical')
         && style.classList.contains('visible')
@@ -24373,7 +24385,12 @@ function majBarreDocument() {
     // quoi qu'il arrive : on posait une horloge, et une barre venue d'en haut
     // annonçait un document qui n'existait pas.
     const nom = barre.querySelector('.barre-nom');
-    if (nom) nom.textContent = unDocument ? 'Le document' : 'L’image';
+    if (nom) {
+        nom.textContent = unDocument ? 'Le document' : 'L’image';
+        // Amarrée, elle n'a pas la place de deux mots : la feuille de style
+        // y écrit celui-ci.
+        nom.dataset.court = unPdf ? 'PDF' : (unDocument ? 'DOC' : 'IMAGE');
+    }
 
     // LE PLEIN ÉCRAN NE DIT QU'UNE CHOSE : on y entre, on en sort. Les outils
     // par-dessus la page sont la question du bouton voisin — mêler les deux
@@ -59263,6 +59280,11 @@ window.addEventListener('load', () => {
         { source: 'btn-ecran-presenter', nom: 'Projeter le document en grand' }
     ];
 
+    // Les dessins au trait de la bande : même grille, même épaisseur.
+    const ICONE = (chemins) => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none"'
+        + ' stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"'
+        + ' aria-hidden="true">' + chemins + '</svg>';
+
     function construire() {
         const bande = document.createElement('div');
         bande.id = ID;
@@ -59270,11 +59292,26 @@ window.addEventListener('load', () => {
         const groupe = document.createElement('div');
         groupe.className = 'bb-groupe';
 
+        // SEPT ZONES À PLACE FIXE, ET UNE SEULE QUI RESPIRE.
+        //
+        //   « Le cœur en bas à droite, intègre-le à la barre. La barre d'outils
+        //     est tronquée, c'est dommage : intègre les six réglages de la
+        //     barre d'outils dans la barre du bas (elle n'est pas très
+        //     cohérente ni très belle). Et la barre de PDF, j'aimerais bien
+        //     qu'on laisse toujours un espace dans la barre du bas pour mettre
+        //     les fonctions du PDF. »
+        //
+        // Défaire, les pages du tableau, les épingles, le document, la vue,
+        // les portes, le cœur. Tout a sa place et la garde ; ce sont les
+        // épingles — une commodité — qui prennent ce qui reste et le rendent
+        // quand le document a besoin de la sienne.
         groupe.appendChild(zoneDeDefaire());
         groupe.appendChild(zoneDesPages());
         groupe.appendChild(zoneDesEpingles());
+        groupe.appendChild(zoneDuDocument());
+        groupe.appendChild(zoneDeLaVue());
         groupe.appendChild(zoneDesPortes());
-        groupe.appendChild(zoneDeLEcran());
+        groupe.appendChild(zoneDuCoeur());
 
         bande.appendChild(groupe);
         document.body.appendChild(bande);
@@ -59327,10 +59364,39 @@ window.addEventListener('load', () => {
         return z;
     }
 
-    // --- L'ÉTAT DE L'ÉCRAN : deux copies, au bout de la bande ---
-    function zoneDeLEcran() {
+    // --- LE DOCUMENT : UNE PLACE À LUI, TOUJOURS LA MÊME ---
+    //
+    // J'AVAIS D'ABORD PENSÉ LA PARTAGER AVEC LES ÉPINGLES : les épingles au
+    // repos, le document quand on le tient. Mauvaise idée — le document
+    // reste « tenu » pendant qu'on écrit dessus, les épingles auraient
+    // disparu pour toute une séance sur polycopié.
+    //
+    // La place est donc réservée, et calée contre la zone « Vue » : son bord
+    // droit ne bouge jamais. Sans document elle n'est pas un trou — elle
+    // porte le bouton qui en ouvre un, et « projeter », qui ramène au dernier
+    // document tenu. Avec, la barre du document vient S'Y AMARRER (voir
+    // « amarrerLaBarreDuDocument ») : c'est la vraie barre, avec ses
+    // boutons et leurs états, pas une copie de onze commandes à tenir à jour.
+    function zoneDuDocument() {
         const z = document.createElement('div');
-        z.className = 'bb-zone bb-ecran';
+        z.className = 'bb-zone bb-document';
+
+        const ouvrir = document.createElement('button');
+        ouvrir.type = 'button';
+        ouvrir.className = 'bb-btn bb-porte bb-doc-ouvrir';
+        ouvrir.id = 'bb-doc-ouvrir';
+        ouvrir.innerHTML = ICONE('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>'
+            + '<path d="M14 2v4a2 2 0 0 0 2 2h4"/>') + '<span class="bb-porte-nom">Document</span>';
+        ouvrir.setAttribute('aria-label', 'Ouvrir un document');
+        ouvrir.setAttribute('data-tooltip', 'Ouvrir un document : PDF, image, son, vidéo, texte');
+        // IL APPELLE, COMME TOUT ICI : l'import sait déjà trier un PDF d'une
+        // image et d'un son.
+        ouvrir.addEventListener('click', () => {
+            const src = document.getElementById('btn-import-pdf');
+            if (src) src.click();
+        });
+        z.appendChild(ouvrir);
+
         ETAT_ECRAN.forEach(({ source, nom }) => {
             const src = document.getElementById(source);
             if (!src) return;
@@ -59353,7 +59419,107 @@ window.addEventListener('load', () => {
             b.addEventListener('click', () => src.click());
             z.appendChild(b);
         });
+
+        // LA PLACE DE LA BARRE AMARRÉE. Elle est posée par-dessus la bande,
+        // pas dedans : ce témoin lui garde sa largeur dans la rangée, pour
+        // que les épingles sachent ce qu'il leur reste.
+        const place = document.createElement('span');
+        place.className = 'bb-doc-place';
+        z.appendChild(place);
         return z;
+    }
+
+    // --- LA VUE : les six réglages descendus de la colonne ---
+    // La zone naît vide : c'est « poserLesInstruments », plus bas, qui y
+    // pose les six copies et tient leur état.
+    function zoneDeLaVue() {
+        const z = document.createElement('div');
+        z.className = 'bb-zone bb-vue';
+        return z;
+    }
+
+    // --- LE CŒUR ---
+    // C'était une pastille rouge de cinquante pixels au coin du tableau, à
+    // moitié sous la bande. Il devient le dernier bouton de la rangée, au
+    // trait ; le rouge ne vient qu'au survol.
+    function zoneDuCoeur() {
+        const z = document.createElement('div');
+        z.className = 'bb-zone bb-soutenir';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'bb-btn bb-coeur';
+        b.id = 'bb-coeur';
+        b.innerHTML = ICONE('<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2'
+            + '-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>');
+        b.setAttribute('aria-label', 'Soutenir le projet');
+        b.setAttribute('data-tooltip', 'Soutenir le projet');
+        b.addEventListener('click', () => {
+            const src = document.getElementById('donate-float-btn');
+            if (src) src.click();
+        });
+        z.appendChild(b);
+        return z;
+    }
+
+    // =====================================================================
+    // LA BARRE DU DOCUMENT S'AMARRE DANS LA BANDE
+    //
+    // Elle flottait au-dessus de la page, puis au bas de l'écran en
+    // projection, puis debout si on le lui demandait : quatre places pour
+    // une barre qu'on cherche à chaque fois. Tant que la bande est là, elle
+    // n'en a plus qu'une.
+    //
+    // ON L'ANCRE PAR SA DROITE, ET C'EST CE QUI LA REND IMMOBILE. Le bord
+    // droit de sa zone ne dépend que de ce qui la suit — la vue, les portes,
+    // le cœur, toutes de largeur fixe. Sa largeur à elle change (une page se
+    // feuillette, une image non) : c'est son bord GAUCHE qui avance et
+    // recule, du côté des épingles, qui sont faites pour céder.
+    //
+    // Bandes rentrées, elle reprend sa vie d'avant : on ne peut pas amarrer
+    // à un quai qui est parti, et il faut bien tourner la page.
+    // =====================================================================
+    function amarrerLaBarreDuDocument(barre) {
+        const bande = document.getElementById(ID);
+        const z = bande && bande.querySelector('.bb-document');
+        const peut = !!z && !!barre && window.dispositionNouvelle && window.dispositionNouvelle()
+            && !document.body.classList.contains('bandes-rentrees');
+        if (barre) barre.classList.toggle('amarree', !!peut);
+        if (!peut) {
+            suivreLaBarreAmarree();
+            return false;
+        }
+        barre.classList.remove('vertical', 'dans-le-rail');
+        if (typeof tournerLesFlechesDePage === 'function') tournerLesFlechesDePage(false);
+        if (barre.parentNode !== document.body) document.body.appendChild(barre);
+        const r = z.getBoundingClientRect();
+        const b = bande.getBoundingClientRect();
+        // ON N'ÉCRIT QUE CE QUI CHANGE : cette fonction passe à chaque image
+        // redessinée, c'est-à-dire à chaque mouvement du pointeur.
+        const poser = (cle, valeur) => { if (barre.style[cle] !== valeur) barre.style[cle] = valeur; };
+        poser('transform', 'none');
+        poser('left', 'auto');
+        poser('top', 'auto');
+        poser('right', Math.max(4, Math.round(window.innerWidth - r.right)) + 'px');
+        poser('bottom', Math.max(0, Math.round((b.height - (barre.offsetHeight || 42)) / 2)) + 'px');
+        suivreLaBarreAmarree();
+        return true;
+    }
+    window.amarrerLaBarreDuDocument = amarrerLaBarreDuDocument;
+
+    // LE TÉMOIN PREND LA LARGEUR DE LA BARRE, ET LES ÉPINGLES S'ARRANGENT.
+    function suivreLaBarreAmarree() {
+        const bande = document.getElementById(ID);
+        const z = bande && bande.querySelector('.bb-document');
+        const barre = document.getElementById('bar-document');
+        if (!z) return;
+        const tenu = !!barre && barre.classList.contains('amarree') && barre.classList.contains('visible');
+        const large = tenu ? Math.round(barre.offsetWidth) : 0;
+        const signe = (tenu ? 'tenu ' : 'libre ') + large;
+        if (z.dataset.amarre === signe) return;
+        z.dataset.amarre = signe;
+        z.classList.toggle('tenu', tenu);
+        z.querySelector('.bb-doc-place').style.width = large + 'px';
+        ajusterLesEpingles(true);
     }
 
     // ET L'ÉTAT SUIT L'ORIGINAL, IL NE SE DEVINE PAS. « majLesPagesDeLEcran »
@@ -59403,7 +59569,7 @@ window.addEventListener('load', () => {
             // l'écran, et mon rajustement l'effaçait — c'est-à-dire qu'un
             // bandeau vide redevenait muet, ce qu'un contrôle interdit.
             // Elle enseigne toujours le catalogue, en quatre mots de moins.
-            mot.textContent = 'Épinglez depuis « Tous les outils »';
+            mot.textContent = 'Épinglez depuis « Outils »';
             z.appendChild(mot);
             return;
         }
@@ -59481,8 +59647,16 @@ window.addEventListener('load', () => {
         tous.type = 'button';
         tous.className = 'bb-btn bb-porte';
         tous.id = 'bb-porte-outils';
-        tous.textContent = 'Tous les outils';
-        tous.setAttribute('data-tooltip', 'Parcourir et chercher les 91 outils, les épingler, les ranger dans une barre');
+        // UN DESSIN ET UN NOM. Le nom apprend la porte, le dessin la fait
+        // retrouver — et c'est lui qui reste quand l'écran est trop étroit
+        // pour trois mots (sous 1100 pixels, voir la feuille de style).
+        // « Tous les outils » devient « Outils » : il a un dessin pour dire
+        // le reste, et cinquante pixels à rendre au document.
+        tous.innerHTML = ICONE('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>'
+            + '<rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>')
+            + '<span class="bb-porte-nom">Outils</span>';
+        tous.setAttribute('aria-label', 'Tous les outils');
+        tous.setAttribute('data-tooltip', 'Tous les outils : parcourir et chercher les 91 outils, les épingler, les ranger dans une barre');
         tous.addEventListener('click', () => {
             if (typeof window.ouvrirLeCatalogue === 'function') window.ouvrirLeCatalogue();
         });
@@ -59492,8 +59666,11 @@ window.addEventListener('load', () => {
         seance.type = 'button';
         seance.className = 'bb-btn bb-porte';
         seance.id = 'bb-porte-seance';
-        seance.textContent = 'Séance';
-        seance.setAttribute('data-tooltip', 'La séance en cours, et mes tableaux');
+        seance.innerHTML = ICONE('<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9'
+            + 'A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>')
+            + '<span class="bb-porte-nom">Séance</span>';
+        seance.setAttribute('aria-label', 'Séance');
+        seance.setAttribute('data-tooltip', 'Séance : la séance en cours, et mes tableaux');
         // ELLE OUVRE LE PANNEAU QUI A VIDÉ LE TIROIR DU BAS. Vingt de ses
         // trente-neuf boutons — ouvrir, importer, exporter, enregistrer,
         // réutiliser, jeter — y sont relogés, avec les classes et l'emploi
@@ -59501,7 +59678,16 @@ window.addEventListener('load', () => {
         // d'origine, par leur identifiant. C'est ce qui permet de déménager
         // sans rien casser, et c'est ce qui empêche le second chemin de se
         // mettre un jour à faire autre chose que le premier.
+        //
+        // ET C'EST UNE PORTE : elle se referme comme elle s'ouvre. Un second
+        // appui sur « Séance » range le panneau, au lieu de le rouvrir sur
+        // place sans que rien ne change.
         seance.addEventListener('click', () => {
+            const p = document.getElementById('panneau-seance');
+            if (p && typeof panneauOuvert === 'function' && panneauOuvert() === p) {
+                if (typeof window.fermerLaSeance === 'function') window.fermerLaSeance();
+                return;
+            }
             if (typeof window.ouvrirLaSeance === 'function') window.ouvrirLaSeance();
         });
         z.appendChild(seance);
@@ -59510,8 +59696,11 @@ window.addEventListener('load', () => {
         reglages.type = 'button';
         reglages.className = 'bb-btn bb-porte';
         reglages.id = 'bb-porte-reglages';
-        reglages.textContent = 'Réglages';
-        reglages.setAttribute('data-tooltip', 'L\'application elle-même : interfaces, apparence, libellés');
+        reglages.innerHTML = ICONE('<path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/>'
+            + '<path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/>')
+            + '<span class="bb-porte-nom">Réglages</span>';
+        reglages.setAttribute('aria-label', 'Réglages');
+        reglages.setAttribute('data-tooltip', 'Réglages : l\'application elle-même — interfaces, apparence, libellés');
         // ELLE OUVRE LE PANNEAU QUI A SAUVÉ ONZE RÉGLAGES. Le tiroir des
         // plugins ne portait pas que la grille des outils : il tenait aussi
         // le nom sous chaque outil, le tableau sombre, l'apparence des
@@ -59520,6 +59709,11 @@ window.addEventListener('load', () => {
         // cachant le meuble je les avais rendus inatteignables, et la suite
         // complète était restée verte : aucun contrôle ne les gardait.
         reglages.addEventListener('click', () => {
+            const p = document.getElementById('panneau-reglages');
+            if (p && typeof panneauOuvert === 'function' && panneauOuvert() === p) {
+                if (typeof window.fermerLesReglages === 'function') window.fermerLesReglages();
+                return;
+            }
             if (typeof window.ouvrirLesReglages === 'function') window.ouvrirLesReglages();
         });
         z.appendChild(reglages);
@@ -59542,7 +59736,10 @@ window.addEventListener('load', () => {
         if (!bande) return;
         const haut = bande.getBoundingClientRect().top;
         const bord = window.innerWidth * 0.25;
-        let depart = 16;
+        // ZÉRO, ET NON PLUS SEIZE : la rangée occupe maintenant toute la
+        // largeur, sa marge est celle de la bande. Elle ne s'écarte que
+        // d'une barre qui descend jusqu'ici.
+        let depart = 0;
         document.querySelectorAll('#bar-tools, #custom-bars-container .custom-toolbar')
             .forEach(el => {
                 const r = el.getBoundingClientRect();
@@ -59577,24 +59774,44 @@ window.addEventListener('load', () => {
     // ajouté. On retire donc la dernière épingle tant que la bande déborde,
     // et le « +N dans Favoris » qui existait déjà dit combien sont restées
     // au vestiaire. Cinq tours au maximum, sur la vraie mise en page.
-    function ajusterLesEpingles() {
+    function ajusterLesEpingles(aNeuf) {
         const bande = document.getElementById(ID);
         const groupe = bande && bande.querySelector('.bb-groupe');
         const z = bande && bande.querySelector('.bb-epingles');
         if (!groupe || !z) return;
+        // LA PLACE A CHANGÉ : ON REPART DE TOUTES LES ÉPINGLES. Cette fonction
+        // ne sait qu'en retirer. Quand le document rend sa place, celles
+        // qu'on avait retirées pour lui doivent revenir — on les repose donc
+        // toutes avant de mesurer.
+        //
+        // ET LES PORTES REPRENNENT LEUR NOM : c'est le premier sacrifice
+        // qu'on a fait pour la place, c'est le premier qu'on rend.
+        if (aNeuf) {
+            bande.classList.remove('portes-en-icones');
+            remplirLesEpingles(z);
+        }
         const total = (typeof getFavoriteToolIds === 'function')
             ? getFavoriteToolIds().length : 0;
-        // CENT PIXELS, ET CE N'EST PAS UNE MARGE DE CONFORT.
+        // L'APPUI-MAIN A ÉTÉ RENDU, ET C'EST UNE DEMANDE.
         //
-        // Un chapitre garde que le bord droit de la bande reste libre :
-        // « c'est là qu'un élève écrit, et là que la main se pose sans rien
-        // déclencher ». J'avais d'abord écrit huit pixels — la bande tenait
-        // dans l'écran et mangeait l'appui-main. La règle de mise en page
-        // doit connaître la même limite que le contrôle qui la garde, sinon
-        // elle la défait à chaque calcul.
-        const APPUI_MAIN = 100;
-        const deTrop = () => groupe.getBoundingClientRect().right
-            > window.innerWidth - APPUI_MAIN;
+        // Cent pixels restaient nus au bord droit : « c'est là qu'un élève
+        // écrit, et là que la main se pose sans rien déclencher ». L'argument
+        // était le mien. On me demande d'y mettre le cœur, les six réglages
+        // et la place du document — la bande est pleine largeur, et la
+        // rangée aussi maintenant.
+        //
+        // La zone des épingles est celle qui respire : elle prend ce qui
+        // reste entre les pages et le document. Elle déborde quand son
+        // contenu dépasse sa boîte, et c'est cela qu'on mesure.
+        const deTrop = () => z.scrollWidth > z.clientWidth + 1;
+        // LA PHRASE DU VIDE SE TAIT QUAND ELLE NE TIENT PAS. Elle enseigne le
+        // catalogue à qui n'a rien épinglé ; coupée à « Épingl… » par la
+        // barre du document, elle n'enseigne plus rien.
+        const mot = z.querySelector('.bb-vide:not(.bb-reste)');
+        if (mot) {
+            mot.hidden = false;
+            mot.hidden = deTrop();
+        }
         // JUSQU'À ZÉRO S'IL LE FAUT, ET C'EST LE BON ARBITRAGE.
         //
         // Ma première borne s'arrêtait à une épingle : sur un
@@ -59606,6 +59823,22 @@ window.addEventListener('load', () => {
         //
         // Et rien ne se perd en silence : le « +N dans Favoris » dit combien
         // attendent, et le catalogue est à une porte de là.
+        //
+        // MAIS LES NOMS DES PORTES CÈDENT AVANT ELLES.
+        //
+        //   « Ce serait pas mieux des icônes ? »
+        //
+        // Mesuré à 1280 pixels, un PDF en main : les six épingles partaient
+        // TOUTES, et les trois mots « Outils », « Séance », « Réglages »
+        // gardaient leurs cent soixante pixels. Or une épingle est un outil
+        // que l'enseignant a choisi ; un nom de porte se lit une fois, et
+        // l'icône le redit ensuite. Quand la place manque, les portes passent
+        // donc d'abord en icônes — le nom attend dans la bulle et reste dit à
+        // qui ne voit pas l'écran — et l'on ne retire des épingles qu'ensuite.
+        // La porte, elle, ne disparaît jamais.
+        if (deTrop() && z.querySelectorAll('.bb-outil').length > 0) {
+            bande.classList.add('portes-en-icones');
+        }
         let garde = 8;   // une boucle de mise en page ne tourne jamais sans borne
         while (deTrop() && z.querySelectorAll('.bb-outil').length > 0 && garde-- > 0) {
             const dernier = [...z.querySelectorAll('.bb-outil')].pop();
@@ -59703,7 +59936,7 @@ window.addEventListener('load', () => {
         ecrireLesFavoris(avant.filter(x => x !== n));
         // ON DIT OÙ IL EST PARTI. Une épingle qui disparaît sans un mot, c'est
         // un outil qu'on croit avoir supprimé : il est toujours au catalogue.
-        if (typeof showToast === 'function') showToast('Retiré de la bande — il reste dans « Tous les outils »');
+        if (typeof showToast === 'function') showToast('Retiré de la bande — il reste dans « Outils »');
         return true;
     }
     window.retirerDuQuai = retirerDuQuai;
@@ -59737,8 +59970,12 @@ window.addEventListener('load', () => {
             }
         }
         suivreLEtatDesPages();
+        // LES INSTRUMENTS AVANT LES ÉPINGLES : leur largeur décide de ce qui
+        // reste aux épingles.
+        if (typeof window.poserLesInstruments === 'function') window.poserLesInstruments();
         ajusterLesEpingles();
         poserLeDepart();
+        if (typeof placerLaBarreDuDocument === 'function') placerLaBarreDuDocument();
     }
     window.rafraichirLeBandeauDuBas = rafraichir;
     window.ajusterLesEpingles = ajusterLesEpingles;
@@ -59749,7 +59986,12 @@ window.addEventListener('load', () => {
     // celles qui tiennent de nouveau reviennent — « rafraichir » les
     // repose toutes avant de rajuster.
     window.addEventListener('resize', () => {
-        if (window.dispositionNouvelle && window.dispositionNouvelle()) rafraichir();
+        if (!(window.dispositionNouvelle && window.dispositionNouvelle())) return;
+        rafraichir();
+        // « rafraichir » ne rebâtit les épingles que si leur LISTE change ;
+        // ici c'est la place qui a changé, et celles qu'un écran étroit
+        // avait fait retirer doivent pouvoir revenir.
+        ajusterLesEpingles(true);
     });
 
     function lever() {
@@ -59785,6 +60027,16 @@ window.addEventListener('load', () => {
             });
         }
         window.addEventListener('resize', poserLeDepart);
+        // LA BARRE DU DOCUMENT PARAÎT, S'EFFACE ET CHANGE DE LARGEUR SANS
+        // PRÉVENIR : une page se feuillette, une image non ; les ciseaux
+        // font venir leur famille. Son témoin suit ce qu'elle fait.
+        const barreDoc = document.getElementById('bar-document');
+        if (barreDoc) {
+            new MutationObserver(suivreLaBarreAmarree).observe(barreDoc, {
+                attributes: true, attributeFilter: ['class']
+            });
+            if (typeof ResizeObserver === 'function') new ResizeObserver(suivreLaBarreAmarree).observe(barreDoc);
+        }
         // LES BARRES NAISSENT APRÈS NOUS, ET ELLES BOUGENT. Celle de gauche
         // est une barre personnalisée : elle se construit plus tard que ce
         // bandeau, on la déplace, on la détache, on en crée d'autres. Mesurer
@@ -60501,14 +60753,27 @@ function fermerLesPanneaux(sauf) {
     // sienne, c'est le rangement de ce qui lui barrait la vue. Un panneau qui
     // obligerait à un second clic pour écrire serait exactement la modale
     // qu'on refuse d'être.
+    //
+    // ET PAS SEULEMENT SUR LE TABLEAU : PARTOUT AILLEURS.
+    //
+    //   « Quand on clique sur Séance, logiquement si on clique ailleurs ça
+    //     devrait fermer Séance. »
+    //
+    // Le panneau ne se rangeait que sur le tableau : un appui dans la bande,
+    // dans la colonne des outils ou dans une autre fenêtre le laissait
+    // ouvert — on prenait le stylo dans la colonne, et le panneau restait
+    // planté devant la page qu'on voulait écrire. « Ailleurs », c'est tout
+    // ce qui n'est pas lui. Deux exceptions seulement : le panneau lui-même,
+    // où l'on lit et où l'on hésite, et les deux PORTES, dont le clic décide
+    // seul — rouvrir, passer à l'autre, ou refermer. Si l'appui fermait
+    // d'abord, le clic de la porte rouvrirait aussitôt ce qu'on voulait
+    // ranger.
     document.addEventListener('pointerdown', (e) => {
         const ouvert = panneauOuvert();
         if (!ouvert) return;
-        // Dans le panneau, dans une bande, ou dans une fenêtre : on ne ferme
-        // pas. Ailleurs — c'est-à-dire sur le tableau — on ferme.
         if (e.target.closest
             && e.target.closest('#panneau-seance, #panneau-reglages, '
-                + '#bande-bas, #bande-haut, .fenetre, .toolbar, .custom-toolbar')) {
+                + '#bb-porte-seance, #bb-porte-reglages')) {
             return;
         }
         ouvert.style.display = 'none';
@@ -60776,31 +61041,26 @@ function equilibrerLesCloisons(corps) {
 })();
 
 // =========================================================================
-// LES SIX INSTRUMENTS REMONTENT DANS LA COLONNE
+// LES SIX INSTRUMENTS DESCENDENT DANS LA BANDE DU BAS
 //
-// « Supprime les tiroirs. »
+// « La barre d'outil est tronquée, c'est dommage, intègre les 6 réglages de
+//   la barre d'outil dans la barre du bas. »
 //
-// AIMANT, ZOOM, ZOOM SÉLECTION, TOUT VOIR, LOUPE. Ce sont les seuls
-// boutons du tiroir du bas qui ne sont ni des fichiers ni des outils qu'on
-// convoque : ils changent la façon dont on TRACE et dont on REGARDE. Un
-// aimant n'ouvre rien et ne pose rien ; il modifie le geste en cours. Sa
-// place est donc auprès du stylo et de la gomme, pas derrière une porte.
+// AIMANT, RÉGLAGES DE L'AIMANT, ZOOM, ZOOM SÉLECTION, TOUT VOIR, LOUPE. Ce
+// sont les seuls boutons du tiroir du bas qui ne sont ni des fichiers ni des
+// outils qu'on convoque : ils changent la façon dont on TRACE et dont on
+// REGARDE. Ils étaient montés dans la colonne, sous le stylo — et sur un
+// écran de portable la colonne ne les portait plus : on les perdait par le
+// bas. Ils ont maintenant leur zone dans la bande, « Vue ».
 //
-// C'est la troisième issue du partage, celle qui évite qu'une porte devienne
-// un fourre-tout : derrière une porte vont les DONNÉES et les DESTINATIONS ;
-// dans la colonne, les INSTRUMENTS ; au catalogue, ce qu'on va CHERCHER.
+// Le partage tient toujours : derrière une porte les DONNÉES et les
+// DESTINATIONS ; dans la zone « Vue », les INSTRUMENTS ; parmi les épingles,
+// ce qu'on CONVOQUE ; au catalogue, ce qu'on va CHERCHER. La colonne, elle,
+// redevient la panoplie du professeur, sans rien d'ajouté.
 //
-// ON COPIE, ON NE DÉMÉNAGE PAS — et ici la raison est particulière.
-// La colonne est une barre personnalisée : « renderFloatingToolbars » la
-// reconstruit entièrement à chaque rafraîchissement, à partir de la liste
-// enregistrée. Déplacer les boutons d'origine dedans les ferait disparaître
-// au premier redessin. Et les AJOUTER à la liste enregistrée modifierait la
-// panoplie du professeur, qui lui appartient et qui vaut aussi drapeau
-// baissé.
-//
-// Les copies sont donc reposées après chaque reconstruction, et l'état suit
-// l'original : un aimant allumé dont la copie reste éteinte mentirait sur
-// ce que fait le prochain trait.
+// ON COPIE, ON NE DÉMÉNAGE PAS : les originaux restent dans le tiroir, et
+// chaque copie appelle le sien. L'état suit l'original — un aimant allumé
+// dont la copie reste éteinte mentirait sur ce que fait le prochain trait.
 // =========================================================================
 (function () {
     const MARQUE = 'ci-instrument';
@@ -60825,55 +61085,74 @@ function equilibrerLesCloisons(corps) {
     // mensonge serait coûteux : on croirait l'aimant éteint et le trait
     // s'accrocherait quand même.
     function recopierLEtat(copie, src) {
-        copie.className = src.className + ' ' + MARQUE;
+        // L'habit est celui de la bande ; de la source on ne reprend que ce
+        // qu'elle DIT — allumée ou non, et si elle porte une valeur.
+        const allume = src.classList.contains('active') || src.classList.contains('actif');
+        const valeur = src.classList.contains('btn-valeur');
+        copie.className = 'bb-btn bb-instrument ' + MARQUE
+            + (allume ? ' actif' : '') + (valeur ? ' bb-valeur' : '')
+            + (copie.dataset.instrument === 'btn-aimant-reglages' ? ' bb-mini' : '');
         // Les boutons à valeur — le zoom affiche « 100 % » — portent leur
         // chiffre en texte : la copie le reprend tel quel.
-        if (src.classList.contains('btn-valeur')) copie.textContent = src.textContent;
+        if (valeur) copie.textContent = src.textContent;
         copie.disabled = !!src.disabled;
     }
 
+    // ILS ÉTAIENT REMONTÉS DANS LA COLONNE, ILS REDESCENDENT DANS LA BANDE.
+    //
+    //   « La barre d'outils est tronquée, c'est dommage : intègre les six
+    //     réglages de la barre d'outils dans la barre du bas. »
+    //
+    // Je les avais mis auprès du stylo, au motif qu'ils règlent le geste en
+    // cours. L'argument tenait ; la colonne, non : avec trois rangées de
+    // plus elle descendait sous la bande dès que l'écran faisait moins de
+    // huit cents pixels de haut, et ses derniers boutons étaient coupés. Ils
+    // ont maintenant leur zone, « Vue », entre le document et les portes.
     function poser() {
         if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
-        const colonne = document.getElementById('system-toolbar-main');
-        if (!colonne) return;
-        const bac = colonne.querySelector('.cwrap');
+        const bac = document.querySelector('#bande-bas .bb-vue');
         if (!bac) return;
-        if (bac.querySelector('.' + MARQUE)) return;      // déjà posés
-
-        // UN TRAIT AVANT EUX. Les instruments venus du tiroir ne se mêlent
-        // pas aux outils de tracé comme s'ils étaient du même ordre : les
-        // uns font une marque, les autres règlent comment elle se fait.
-        let trait = null;
-
+        // LA POSE SE REFAIT SANS DOUBLER : on peut l'appeler à chaque
+        // rafraîchissement de la bande. Elle retire la copie dont l'original
+        // a disparu, ajoute celle dont l'original est revenu, et remet les six
+        // dans leur ordre — sans toucher à celles qui sont déjà justes.
+        const voulues = [];
         INSTRUMENTS.forEach(e => {
+            const cle = e.id || e.cle || '';
             const src = sourceDe(e);
+            let copie = bac.querySelector('.' + MARQUE + '[data-instrument="' + cle + '"]');
             // UNE COPIE SANS ORIGINAL NE PARAÎT PAS : un bouton qui ne fait
-            // rien est pire qu'un bouton absent.
-            if (!src) return;
-
-            if (!trait) {
-                trait = document.createElement('div');
-                trait.className = 'ci-trait ' + MARQUE;
-                bac.appendChild(trait);
+            // rien est pire qu'un bouton absent. Et une copie qui suit un
+            // original remplacé commanderait un bouton qui n'est plus là.
+            if (copie && copie.__source !== src) {
+                if (copie.__veille) copie.__veille.disconnect();
+                copie.remove();
+                copie = null;
             }
-
-            const copie = document.createElement('button');
-            copie.type = 'button';
-            copie.dataset.instrument = e.id || e.cle || '';
-            copie.innerHTML = src.innerHTML;
-            copie.setAttribute('data-tooltip',
-                (src.getAttribute('data-tooltip') || src.title || e.nom));
-            copie.setAttribute('aria-label', e.nom);
-            recopierLEtat(copie, src);
-            copie.addEventListener('click', () => src.click());
-
-            new MutationObserver(() => recopierLEtat(copie, src)).observe(src, {
-                attributes: true, attributeFilter: ['class', 'disabled'],
-                childList: true, characterData: true, subtree: true
-            });
-
-            bac.appendChild(copie);
+            if (!src) return;
+            if (!copie) {
+                copie = document.createElement('button');
+                copie.type = 'button';
+                copie.dataset.instrument = cle;
+                copie.innerHTML = src.innerHTML;
+                copie.setAttribute('data-tooltip',
+                    (src.getAttribute('data-tooltip') || src.title || e.nom));
+                copie.setAttribute('aria-label', e.nom);
+                copie.__source = src;
+                recopierLEtat(copie, src);
+                copie.addEventListener('click', () => src.click());
+                copie.__veille = new MutationObserver(() => recopierLEtat(copie, src));
+                copie.__veille.observe(src, {
+                    attributes: true, attributeFilter: ['class', 'disabled'],
+                    childList: true, characterData: true, subtree: true
+                });
+            }
+            voulues.push(copie);
         });
+        const enPlace = [...bac.querySelectorAll('.' + MARQUE)];
+        if (enPlace.length !== voulues.length || enPlace.some((c, i) => c !== voulues[i])) {
+            voulues.forEach(c => bac.appendChild(c));
+        }
     }
     window.poserLesInstruments = poser;
 
@@ -60887,14 +61166,10 @@ function equilibrerLesCloisons(corps) {
         // « window.poserLesInstruments ». Le vérifier deux fois rendait la
         // garde intestable — on pouvait en retirer une sans qu'aucun
         // contrôle ne bouge, donc sans savoir laquelle protégeait vraiment.
+        // La bande ne se refait pas, mais elle se rafraîchit : elle rappelle
+        // « window.poserLesInstruments » à chaque fois, et la pose remet
+        // d'accord copies et originaux.
         poser();
-        // LA COLONNE SE REFAIT, LES COPIES SE REPOSENT.
-        // « renderFloatingToolbars » la reconstruit de zéro — à l'arrimage
-        // des favoris, au chargement d'une interface, à chaque réglage de
-        // barre. Sans cette ligne, les six instruments disparaîtraient une
-        // seconde et demie après l'ouverture, sans que rien ne le dise.
-        const bac = document.getElementById('custom-bars-container');
-        if (bac) new MutationObserver(poser).observe(bac, { childList: true, subtree: true });
     }
 
     if (document.readyState === 'loading') {
@@ -61092,8 +61367,16 @@ function equilibrerLesCloisons(corps) {
         if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
 
         // LE PLEIN ÉCRAN DU NAVIGATEUR LES RENTRE, ET SA SORTIE LES REND.
+        //
+        // SAUF PENDANT UNE PROJECTION, ET C'EST LE DOCUMENT QUI LE VEUT. Ses
+        // fonctions sont amarrées dans la bande du bas : la rentrer, ce
+        // serait reprendre à l'enseignant la flèche qui tourne la page au
+        // moment où il la montre. La bande du haut, elle, s'efface seule
+        // (feuille de style) ; et la poignée rend toujours l'écran entier à
+        // qui le demande.
         document.addEventListener('fullscreenchange', () => {
-            rentrer(!!document.fullscreenElement);
+            const enProjection = typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0;
+            rentrer(!!document.fullscreenElement && !enProjection);
         });
 
         // LE BORD LES RAPPELLE — MAIS SEULEMENT LA MAIN QUI N'ÉCRIT PAS.

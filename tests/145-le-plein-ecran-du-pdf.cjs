@@ -152,6 +152,14 @@ const VU = () => {
         } : null,
         auBordDroit,
         rentrees: document.body.classList.contains('bandes-rentrees'),
+        // LA BANDE DU HAUT EST-ELLE À L'ÉCRAN ? Elle peut s'effacer sans que
+        // les bandes soient « rentrées » : en projection, elle seule s'en va.
+        hautALEcran: (() => {
+            const h = document.getElementById('bande-haut');
+            return !!h && getComputedStyle(h).display !== 'none'
+                && h.getBoundingClientRect().bottom > 2;
+        })(),
+        docAmarree: !!(doc && doc.classList.contains('amarree') && doc.classList.contains('visible')),
         poignee: (() => {
             const p = document.getElementById('bandes-poignee');
             if (!p) return null;
@@ -236,13 +244,26 @@ module.exports = async function (browser) {
         projo.cadre.L, projo.ecran.L);
 
     // =====================================================================
-    // LES BANDES SE RETIRENT, ET LA PAGE PREND TOUTE LA HAUTEUR
+    // LA BANDE DU BAS RESTE — ELLE PORTE LE PDF. CELLE DU HAUT S'EFFACE.
     // =====================================================================
-    r.egal('les bandes se sont retirées', projo.rentrees, true);
-    r.egal('le tableau reprend la hauteur de la bande',
-        projo.board.H, projo.ecran.H);
-    r.verifie('et la page y a gagné',
-        projo.zoom > avant.zoom, avant.zoom + ' → ' + projo.zoom);
+    //
+    //   « La barre de pdf, j'aimerais bien qu'on laisse toujours un espace
+    //     dans la barre du bas pour mettre les fonctions du pdf. »
+    //   « Quand on met un pdf en plein écran, on retrouve les anciens
+    //     boutons en haut à droite. »
+    //
+    // Les bandes se retiraient d'elles-mêmes à l'entrée en projection, et la
+    // barre du document repartait flotter sur la page. Elles ne se retirent
+    // plus : la bande du bas reste, avec la barre du document amarrée dans
+    // sa place, et seule la bande du haut — le nom, la date — s'efface. Les
+    // retirer reste possible, d'un geste : c'est la bascule, plus bas.
+    r.egal('les bandes ne se retirent plus d\'elles-mêmes', projo.rentrees, false);
+    r.egal('la barre du document est amarrée dans la bande du bas', projo.docAmarree, true);
+    r.egal('la bande du haut, elle, s\'est effacée', projo.hautALEcran, false);
+    r.egal('le tableau s\'arrête au-dessus de la bande du bas',
+        projo.board.H, projo.ecran.H - 52);
+    r.verifie('et la page n\'y a rien perdu',
+        projo.zoom >= avant.zoom, avant.zoom + ' → ' + projo.zoom);
 
     // =====================================================================
     // « NE DÉFORME PAS LE PDF »
@@ -291,8 +312,24 @@ module.exports = async function (browser) {
         avant.etirementDeLaToile, 0);
     r.egal('EN PROJECTION AUSSI : la page n\'est pas étirée',
         projo.etirementDeLaToile, 0);
-    r.egal('et la toile a bien suivi la hauteur rendue par les bandes',
-        projo.toile, [projo.ecran.L, projo.ecran.H]);
+    r.egal('et la toile a bien la hauteur que lui laisse la bande',
+        projo.toile, [projo.ecran.L, projo.ecran.H - 52]);
+
+    // =====================================================================
+    // LA BASCULE LES RETIRE, ET LA PAGE PREND TOUTE LA HAUTEUR
+    // =====================================================================
+    //
+    // « Les barres du bas et du haut peuvent s'enlever. » Elles le peuvent
+    // toujours : la bascule les rentre, et tout ce qui suit — le bord qui se
+    // tait sous le crayon, la poignée — porte sur cet état-là.
+    await page.evaluate(() => basculerLesBandes());
+    await page.waitForTimeout(700);
+    const rentrees = await page.evaluate(VU);
+    r.egal('la bascule retire les bandes en projection', rentrees.rentrees, true);
+    r.egal('le tableau reprend alors toute la hauteur',
+        rentrees.board.H, rentrees.ecran.H);
+    r.egal('et la toile la suit, sans étirer la page',
+        [rentrees.toile, rentrees.etirementDeLaToile], [[rentrees.ecran.L, rentrees.ecran.H], 0]);
 
     // =====================================================================
     // LE BORD, LE CRAYON EN MAIN : IL SE TAIT
@@ -485,11 +522,15 @@ module.exports = async function (browser) {
     // Le cacher aurait enfermé l'enseignant devant sa classe, sans moyen de
     // sortir ni de tourner la page, et aucun contrôle ne l'aurait dit. Le
     // coin ne se vide donc qu'AU REPOS, et ce contrôle garde la sortie.
+    // ON LE MESURE DANS LES DEUX ÉTATS : bandes rendues (l'entrée en
+    // projection) et bandes rentrées (après la bascule). Dans le premier, la
+    // page se tourne par la barre du document, amarrée dans la bande ; dans
+    // le second, par les flèches du coin.
     await page.goto(APP_URL + '?disposition=nouvelle');
     await poserLePdf(page, pdfA4);
     await page.evaluate(() => basculerLePleinEcranDuDocument());
     await page.waitForTimeout(900);
-    const enferme = await page.evaluate(() => {
+    const MESURE = () => {
         const visible = (el) => {
             if (!el) return false;
             const r = el.getBoundingClientRect();
@@ -506,19 +547,28 @@ module.exports = async function (browser) {
             // LA SORTIE : la croix du coin.
             sortie: visible(document.getElementById('exit-focus-cross')),
             // ET DE QUOI TOURNER LA PAGE SANS SORTIR.
-            pagePrec: visible(document.getElementById('btn-ecran-page-prec')),
-            pageSuiv: visible(document.getElementById('btn-ecran-page-suiv')),
+            pagePrec: visible(document.getElementById('btn-ecran-page-prec'))
+                || visible(document.getElementById('doc-prec')),
+            pageSuiv: visible(document.getElementById('btn-ecran-page-suiv'))
+                || visible(document.getElementById('doc-suiv')),
             // La poignée rend les bandes à qui n'a qu'un doigt.
             poignee: visible(document.getElementById('bandes-poignee'))
         };
-    });
-    r.egal('on est bien en projection, bandes rentrées',
-        [enferme.projection > 0, enferme.bandesRentrees], [true, true]);
-    r.egal('LA SORTIE EST VISIBLE : on n\'est pas enfermé', enferme.sortie, true);
-    r.egal('et l\'on peut tourner la page sans sortir',
-        [enferme.pagePrec, enferme.pageSuiv], [true, true]);
-    r.egal('la poignée est là pour ceux qui n\'ont qu\'un doigt',
-        enferme.poignee, true);
+    };
+    for (const etat of ['rendues', 'rentrées']) {
+        if (etat === 'rentrées') {
+            await page.evaluate(() => basculerLesBandes());
+            await page.waitForTimeout(700);
+        }
+        const enferme = await page.evaluate(MESURE);
+        r.egal('on est bien en projection, bandes ' + etat,
+            [enferme.projection > 0, enferme.bandesRentrees], [true, etat === 'rentrées']);
+        r.egal('bandes ' + etat + ', LA SORTIE EST VISIBLE : on n\'est pas enfermé', enferme.sortie, true);
+        r.egal('bandes ' + etat + ', l\'on peut tourner la page sans sortir',
+            [enferme.pagePrec, enferme.pageSuiv], [true, true]);
+        r.egal('bandes ' + etat + ', la poignée est là pour ceux qui n\'ont qu\'un doigt',
+            enferme.poignee, true);
+    }
 
     // ET ÉCHAP EST LA SECONDE SORTIE. Une seule sortie, c'est une sortie
     // qu'on peut perdre ; celle-ci ne dépend d'aucun pixel.

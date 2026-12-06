@@ -71,13 +71,14 @@ const VU = () => {
         presse: morceaux ? morceaux.getAttribute('aria-pressed') : '(absent)',
         bulle: morceaux ? (morceaux.getAttribute('data-tooltip') || '') : '',
         tiroir: tiroir && !tiroir.hidden ? boite(tiroir) : null,
+        barreDoc: boite(document.getElementById('bar-document')),
         tiroirAuBord: !!(tiroir && tiroir.classList.contains('contre-le-rail')),
         finDeLaBande: haut && haut.querySelector('.bh-droite')
             ? Math.round(haut.querySelector('.bh-droite').getBoundingClientRect().right) : -1,
         hautDeLaBande: haut ? Math.round(haut.getBoundingClientRect().bottom) : -1,
         hautDuBas: bas && getComputedStyle(bas).display !== 'none'
             ? Math.round(bas.getBoundingClientRect().top) : -1,
-        copiesDuBas: [...document.querySelectorAll('#bande-bas .bb-ecran .bb-copie')]
+        copiesDuBas: [...document.querySelectorAll('#bande-bas .bb-copie')]
             .map(b => b.dataset.source),
         attendent: (typeof morceauxEnAttente !== 'undefined') ? morceauxEnAttente.length : -1,
         projection: (typeof etatDuPleinEcran === 'function') ? etatDuPleinEcran() : -1,
@@ -271,6 +272,11 @@ module.exports = async function (browser) {
     r.verifie('bandes rentrées, le tiroir descend prendre leur place',
         !!descendu.tiroir && !!deux.tiroir && descendu.tiroir.b > deux.tiroir.b + 20,
         'de ' + (deux.tiroir && deux.tiroir.b) + ' à ' + (descendu.tiroir && descendu.tiroir.b));
+    // La barre du document, amarrée dans la bande, en ressort et remonte à
+    // sa place d'hors-projection, en haut : le tiroir ne doit pas la suivre
+    // des yeux à son ancienne place.
+    r.verifie('et la barre du document, sortie de la bande, est remontée en haut',
+        !!descendu.barreDoc && descendu.barreDoc.h < 100, JSON.stringify(descendu.barreDoc));
     r.egal('bandes revenues, il remonte où il était', remonte.tiroir, deux.tiroir);
 
     // ---------------------------------------------------------------------

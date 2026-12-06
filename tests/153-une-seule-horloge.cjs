@@ -422,6 +422,11 @@ module.exports = async function (browser) {
     await page.waitForTimeout(1500);
     const croix = await page.evaluate(HABIT, '#exit-focus-cross');
     const pleinProjete = await page.evaluate(HABIT, '#btn-ecran-plein');
+    // LE FEUILLETEUR NE PARAÎT AU COIN QUE BANDES RENTRÉES : bandes rendues,
+    // les pages se tournent par la barre du document, amarrée en bas. On
+    // les rentre donc pour le regarder.
+    await page.evaluate(() => { if (typeof window.basculerLesBandes === 'function') window.basculerLesBandes(); });
+    await page.waitForTimeout(700);
     const feuilleteur = await page.evaluate(HABIT, '#ecran-pages');
     r.verifie('en projection, la croix du coin est là', !!croix, JSON.stringify(croix));
     r.egal('et elle porte le même habit', croix && { bord: croix.bord, fond: croix.fond, rond: croix.rond },

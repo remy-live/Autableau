@@ -72,10 +72,10 @@ const ROUTES = {
     'btn-trash-now': { ou: 'Séance' }, 'btn-tableaux': { ou: 'Séance' },
     'btn-visionneuse': { ou: 'Séance' },
     'btn-classes-menu': { ou: 'Séance' },
-    // --- six instruments dans la colonne ---
-    'btn-magnet': { ou: 'colonne' }, 'btn-aimant-reglages': { ou: 'colonne' },
-    'btn-zoom-toggle': { ou: 'colonne' }, 'btn-voir-tout': { ou: 'colonne' },
-    'btn-loupe': { ou: 'colonne' },
+    // --- six instruments dans la bande du bas, zone « Vue » ---
+    'btn-magnet': { ou: 'bande' }, 'btn-aimant-reglages': { ou: 'bande' },
+    'btn-zoom-toggle': { ou: 'bande' }, 'btn-voir-tout': { ou: 'bande' },
+    'btn-loupe': { ou: 'bande' },
     // --- neuf outils au catalogue ---
     'btn-rideau': { ou: 'catalogue' }, 'btn-spot': { ou: 'catalogue' },
     'btn-toggle-time': { ou: 'catalogue' }, 'btn-toggle-calc': { ou: 'catalogue' },
@@ -217,8 +217,8 @@ module.exports = async function (browser) {
             noter('#panneau-reglages .ps-entree', el => el.dataset.pour);
             if (typeof window.fermerLesReglages === 'function') window.fermerLesReglages();
         }
-        // la colonne
-        noter('#system-toolbar-main [data-instrument]', el => el.dataset.instrument);
+        // les instruments : descendus de la colonne dans la zone « Vue »
+        noter('#bande-bas [data-instrument]', el => el.dataset.instrument);
         // la bande du bas
         // TOUTES LES COPIES DE LA BANDE, pas seulement les pages : l'état de
         // l'écran y est descendu aussi, et il porte la même marque.

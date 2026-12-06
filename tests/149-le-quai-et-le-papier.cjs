@@ -230,7 +230,7 @@ module.exports = async function (browser) {
 
     await page.evaluate(() => {
         const b = [...document.querySelectorAll('#bande-bas button')]
-            .find(x => x.textContent.trim() === 'Tous les outils');
+            .find(x => x.getAttribute('aria-label') === 'Tous les outils');
         if (b) b.click();
     });
     await page.waitForTimeout(500);
@@ -331,7 +331,7 @@ module.exports = async function (browser) {
     const retire = await page.evaluate(VU);
     r.egal('SORTIE DE LA BANDE, L\'ÉPINGLE EST RETIRÉE', retire.favoris, [sortie[0], sortie[2]]);
     r.egal('il en reste deux à l\'écran', retire.epingles.length, 2);
-    r.verifie('et l\'on dit où l\'outil est resté', /Tous les outils/.test(retire.messages),
+    r.verifie('et l\'on dit où l\'outil est resté', /il reste dans « Outils »/.test(retire.messages),
         retire.messages);
     r.egal('L\'OUTIL, LUI, N\'A PAS DISPARU : il est toujours au catalogue',
         await page.evaluate((id) => !!getPluginSourceButton(id), sortie[1]), true);

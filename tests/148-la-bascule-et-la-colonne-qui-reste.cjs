@@ -295,8 +295,11 @@ module.exports = async function (browser) {
     await page.evaluate(() => basculerLePleinEcranDuDocument());
     await page.waitForTimeout(900);
     const projo = await page.evaluate(VU);
-    r.egal('la projection est en cours, bandes rentrées',
-        [projo.projection > 0, projo.rentrees], [true, true]);
+    // LES BANDES RESTENT À L'ENTRÉE EN PROJECTION : la bande du bas porte
+    // désormais les fonctions du document (« qu'on laisse toujours un
+    // espace dans la barre du bas pour mettre les fonctions du pdf »).
+    r.egal('la projection est en cours, bandes rendues',
+        [projo.projection > 0, projo.rentrees], [true, false]);
     r.egal('LA COLONNE EST RESTÉE', [projo.colonneRangee, projo.colonne.vue], [false, true]);
     r.egal('et elle répond au doigt', projo.colonne.touche, true);
     r.egal('la page lui laisse sa largeur, plus huit pixels d\'air, à gauche seulement',
@@ -323,10 +326,10 @@ module.exports = async function (browser) {
 
     // ET L'ON PEUT ANNULER CE TRAIT. C'était un trou que j'avais écrit plutôt
     // que de le taire : en projection, la colonne partie et les bandes
-    // rentrées, il n'y avait d'« annuler » nulle part à l'écran. La colonne
-    // restée, le sien paraît.
-    r.egal('en projection, bandes rentrées, « annuler » est dans la colonne',
-        ecrit.annuler, ['colonne']);
+    // rentrées, il n'y avait d'« annuler » nulle part à l'écran. Bandes
+    // rendues, il est dans la bande — et un seul.
+    r.egal('en projection, bandes rendues, « annuler » est dans la bande',
+        ecrit.annuler, ['bande']);
 
     // LA BARRE DU DOCUMENT NE RÉPÈTE PAS LA COLONNE. Main, crayon, texte y
     // avaient été recopiés parce que la colonne partait ; elle est là, et
@@ -340,9 +343,24 @@ module.exports = async function (browser) {
     //
     // « On a les informations en haut à droite, est-ce utile encore ? »
     // Sortir, tourner la page, le plein écran du navigateur : oui. « Suite »
-    // et « Projeter » : non — on Y EST, et les barres ne se cachent plus.
-    r.egal('le coin porte la sortie, les pages et le plein écran',
-        ecrit.coin, ['exit-focus-cross', 'ecran-pages', 'btn-ecran-page-prec',
+    // et « Projeter » : non — on Y EST.
+    //
+    // « Quand on met un pdf en plein écran, on retrouve les anciens boutons
+    //   en haut à droite. » Bandes rendues, les pages se tournent par la
+    // barre du document, amarrée en bas : le coin ne garde que la sortie et
+    // le plein écran.
+    r.egal('bandes rendues, le coin ne porte que la sortie et le plein écran',
+        ecrit.coin, ['exit-focus-cross', 'btn-ecran-plein']);
+
+    // LA BASCULE LES RENTRE, ET LE COIN REPREND LES PAGES : il ne doit
+    // jamais rester d'état où la page ne se tourne plus.
+    await page.evaluate(() => basculerLesBandes());
+    await page.waitForTimeout(700);
+    const rentre = await page.evaluate(VU);
+    r.egal('la bascule rentre les bandes en pleine projection', rentre.rentrees, true);
+    r.egal('bandes rentrées, « annuler » passe dans la colonne', rentre.annuler, ['colonne']);
+    r.egal('et le coin reprend les pages',
+        rentre.coin, ['exit-focus-cross', 'ecran-pages', 'btn-ecran-page-prec',
             'ecran-page-rang', 'btn-ecran-page-suiv', 'btn-ecran-page-plus', 'btn-ecran-plein']);
 
     // =====================================================================
@@ -365,9 +383,13 @@ module.exports = async function (browser) {
     r.verifie('elle est AU-DESSUS de la bande, pas dessous',
         avecBande.style.bas <= avecBande.hautDeLaBande,
         'barre jusqu\'à ' + avecBande.style.bas + ', bande à ' + avecBande.hautDeLaBande);
-    r.verifie('la barre du document aussi',
-        avecBande.doc.vue && avecBande.doc.bas <= avecBande.hautDeLaBande,
-        'barre jusqu\'à ' + avecBande.doc.bas + ', bande à ' + avecBande.hautDeLaBande);
+    // La barre du document, elle, peut aussi être AMARRÉE DANS la bande —
+    // c'est sa place quand la bande est là. Ce qu'on refuse, c'est qu'elle
+    // soit à cheval : à moitié dessus, à moitié dessous.
+    r.verifie('la barre du document aussi : au-dessus, ou tout entière dans la bande',
+        avecBande.doc.vue && (avecBande.doc.bas <= avecBande.hautDeLaBande
+            || (avecBande.doc.haut >= avecBande.hautDeLaBande && avecBande.doc.bas <= avecBande.ecran.H)),
+        'barre de ' + avecBande.doc.haut + ' à ' + avecBande.doc.bas + ', bande à ' + avecBande.hautDeLaBande);
     r.verifie('et les deux ne se marchent pas dessus',
         avecBande.style.bas <= avecBande.doc.haut || avecBande.doc.bas <= avecBande.style.haut
         || avecBande.style.d <= avecBande.doc.g || avecBande.doc.d <= avecBande.style.g,

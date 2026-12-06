@@ -158,6 +158,9 @@ module.exports = async function (browser) {
         const p = document.getElementById('panneau-reglages');
         const titre = p.querySelector('.ps-bloc h3');
         titre.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        // ET L'ON RELÂCHE : un appui jamais relâché laisse un glisser en
+        // cours, et le panneau suivait ensuite la souris jusque sur sa porte.
+        titre.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
         await new Promise(k => setTimeout(k, 250));
         return getComputedStyle(p).display !== 'none'
             && p.getBoundingClientRect().width > 0;
@@ -165,16 +168,77 @@ module.exports = async function (browser) {
     r.egal('un appui sur un titre de cloison ne ferme pas le panneau',
         dedans, true);
 
-    // Et la bande du bas non plus : c'est par elle qu'on l'a ouvert.
-    const surLaBande = await page.evaluate(async () => {
-        const b = document.getElementById('bande-bas');
-        b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-        await new Promise(k => setTimeout(k, 250));
-        const p = document.getElementById('panneau-reglages');
-        return getComputedStyle(p).display !== 'none'
-            && p.getBoundingClientRect().width > 0;
+    // =====================================================================
+    // UN APPUI AILLEURS LE FERME — PAS SEULEMENT SUR LE TABLEAU
+    // =====================================================================
+    //
+    //   « Quand on clique sur Séance, logiquement si on clique ailleurs ça
+    //     devrait fermer Séance. »
+    //
+    // La bande du bas, la colonne des outils, la bande du haut : le panneau
+    // restait ouvert. On appuie à chacun de ces endroits et l'on regarde.
+    const ailleurs = await page.evaluate(async () => {
+        const ouvert = (id) => {
+            const p = document.getElementById(id);
+            return !!p && getComputedStyle(p).display !== 'none' && p.getBoundingClientRect().width > 0;
+        };
+        const appui = async (el) => {
+            if (!el) return 'absent';
+            window.ouvrirLaSeance();
+            await new Promise(k => setTimeout(k, 200));
+            if (!ouvert('panneau-seance')) return 'pas ouvert';
+            el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+            el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+            await new Promise(k => setTimeout(k, 200));
+            return ouvert('panneau-seance') ? 'resté' : 'fermé';
+        };
+        return {
+            bandeBas: await appui(document.querySelector('#bande-bas .bb-vue') || document.getElementById('bande-bas')),
+            colonne: await appui(document.querySelector('#system-toolbar-main button')),
+            bandeHaut: await appui(document.getElementById('bande-haut'))
+        };
     });
-    r.egal('ni un appui sur la bande du bas', surLaBande, true);
+    r.egal('un appui dans la bande du bas, dans la colonne ou en haut le range',
+        ailleurs, { bandeBas: 'fermé', colonne: 'fermé', bandeHaut: 'fermé' });
+
+    // MAIS LA PORTE DÉCIDE SEULE. Si son appui fermait le panneau, son clic
+    // le rouvrirait aussitôt : la porte ne pourrait jamais le ranger. On
+    // passe par la souris, pour que l'appui ET le clic arrivent, dans
+    // l'ordre où la main les donne.
+    const porte = async (id) => page.evaluate((id) => {
+        const b = document.getElementById(id);
+        if (!b) return null;
+        const r = b.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }, id);
+    const estOuvert = (id) => page.evaluate((id) => {
+        const p = document.getElementById(id);
+        return !!p && getComputedStyle(p).display !== 'none' && p.getBoundingClientRect().width > 0;
+    }, id);
+    for (const [bouton, panneau, nom] of [['bb-porte-seance', 'panneau-seance', 'Séance'],
+                                          ['bb-porte-reglages', 'panneau-reglages', 'Réglages']]) {
+        await page.evaluate(() => { window.fermerLaSeance(); window.fermerLesReglages(); });
+        const ou = await porte(bouton);
+        r.verifie('la porte « ' + nom + ' » est dans la bande', !!ou);
+        if (!ou) continue;
+        const vu = [], sous = [];
+        for (let i = 0; i < 3; i++) {
+            // CE QU'IL Y A SOUS LE DOIGT, pour que l'échec dise qui a reçu
+            // l'appui si ce n'est pas la porte.
+            sous.push(await page.evaluate(([x, y]) => {
+                const e = document.elementFromPoint(x, y);
+                const b = e && e.closest('button, [id]');
+                return b ? (b.id || b.className) : '(rien)';
+            }, [ou.x, ou.y]));
+            await page.mouse.click(ou.x, ou.y);
+            await page.waitForTimeout(250);
+            vu.push(await estOuvert(panneau));
+        }
+        r.egal('« ' + nom + ' » ouvre, referme, rouvre', vu, [true, false, true],
+            'sous le doigt : ' + sous.join(' · '));
+    }
+    await page.evaluate(() => window.fermerLesReglages());
+    await page.evaluate(() => window.fermerLaSeance());
 
     // =====================================================================
     // DRAPEAU BAISSÉ, RIEN DE TOUT CELA N'EXISTE

@@ -15932,7 +15932,7 @@ body.disposition-nouvelle #bande-bas {
     bottom: 0;
     height: var(--bb-haut, 52px);
     box-sizing: border-box;
-    padding: 0 14px;
+    padding: 0 12px;
     /* Sous les fenêtres (FEN_Z_HAUT vaut 100045) : une fenêtre qu'on tire
        vers le bas doit passer devant la bande, pas se faire couper par
        elle. Au-dessus du canvas, qui n'a pas de z-index. */
@@ -15956,72 +15956,110 @@ body.disposition-nouvelle #bande-bas {
     border-top: 1px solid var(--border);
 }
 
+/* UNE RANGÉE, SEPT ZONES, UNE SEULE TAILLE DE BOUTON.
+
+   « Elle n'est pas très cohérente ni très belle. » Elle ne l'était pas :
+   « annuler » et « refaire » en quarante-huit pixels à côté de flèches
+   de page deux fois plus petites, une phrase grise, trois portes encadrées,
+   un dessin pâle au bout, et un cœur rouge qui dépassait du coin.
+
+   J'AVAIS ÉCRIT ICI DEUX RÈGLES, ET LES DEUX CÈDENT.
+   « Les zones se séparent par du vide, pas par des traits » : c'était vrai
+   pour cinq zones larges. Sept zones ne tiennent pas avec vingt-huit pixels
+   de vide entre chacune — un filet de vingt-quatre pixels en prend dix-sept
+   et se lit mieux qu'un vide qu'on n'a plus la place d'offrir.
+   « Quarante-huit pixels, pas trente-six » : voir plus bas, la CIBLE garde
+   sa hauteur ; c'est le dessin qui rétrécit. */
 body.disposition-nouvelle .bb-groupe {
     display: flex;
     align-items: center;
-    /* LES ZONES SE SÉPARENT PAR DU VIDE, PAS PAR DES TRAITS. À deux mètres,
-       la main doit tomber dans la bonne zone sans lire : un intervalle large
-       fait ce travail, un filet gris ne le fait pas.
-       TRENTE PIXELS NE SUFFISAIENT PAS — la capture l'a dit : à côté de
-       boutons de cinquante-six pixels portant de petits dessins, l'intervalle
-       disparaissait et les trois zones n'en faisaient plus qu'une. */
-    /* VINGT-HUIT, ET NON PLUS QUARANTE. L'intervalle large séparait bien
-       les zones — « à deux mètres, la main doit tomber dans la bonne zone
-       sans lire ». Il tient à vingt-huit, qui reste au-dessus des trente
-       pixels jugés insuffisants autrefois AVEC des boutons de cinquante-six ;
-       les nôtres en font quarante-huit, et la zone de l'état de l'écran
-       s'achève sur du vide, ce qui sépare autant qu'un intervalle.
-       Les douze pixels rendus par chacun des quatre intervalles font
-       quarante-huit — presque une épingle, prise sur du vide plutôt que sur
-       un outil. */
-    gap: 28px;
-    margin-left: var(--bb-depart, 14px);
-    /* ET PAS DE LARGEUR MAXIMALE DU TOUT — DEUX ESSAIS POUR LE COMPRENDRE.
-       J'avais écrit « 820 px, une envergure de bras » : faux, et faux d'une
-       façon qui se retourne contre le but. Sur un tableau de deux mètres
-       affichant 1280 points, un pixel vaut un millimètre et demi — 820 px y
-       font un mètre vingt-huit, bien au-delà de ce qu'on atteint sans faire
-       un pas. J'ai donc essayé « 60vw », et la capture suivante a montré
-       « Tous les outils » coupé sur deux lignes : le plafond serrait le
-       contenu au lieu de le retenir.
-       Un plafond qui écrase le libellé d'une porte est pire que pas de
-       plafond. La vraie limite n'est pas une largeur, c'est un NOMBRE
-       d'épingles — elle est posée dans le script, et elle se justifie :
-       au-delà de six, on ne tend plus la main, on CHERCHE, et chercher est
-       le métier du catalogue. */
+    /* Toute la largeur : c'est la zone des épingles, élastique, qui pousse
+       le document, la vue, les portes et le cœur contre le bord droit. */
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: var(--bb-depart, 0px);
 }
 
 body.disposition-nouvelle .bb-zone {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 2px;
     /* Une zone ne se laisse pas rétrécir par ses voisines : c'est ainsi
        qu'un libellé de porte se retrouve coupé sur deux lignes. */
     flex: none;
 }
 
-/* QUARANTE-HUIT PIXELS, PAS TRENTE-SIX. « --btn-size » vaut 36 px : c'est
-   une cible de souris. Ici on vise au doigt, debout, parfois avec un stylo
-   dans l'autre main, et un élève de sixième vise moins bien qu'un adulte
-   assis. J'étais parti de cinquante-six ; quarante-huit reste au-dessus du
-   minimum admis pour le doigt et rend huit pixels de tableau par bouton —
-   c'est la part de la hauteur qu'on pouvait rendre sans rien coûter au
-   geste. En dessous, on ne gagnerait plus de la place, on perdrait des
-   appuis. */
+body.disposition-nouvelle .bb-zone + .bb-zone::before {
+    content: '';
+    flex: none;
+    width: 1px;
+    height: 24px;
+    margin: 0 8px;
+    background: var(--border);
+}
+
+/* TRENTE-SIX PIXELS À L'ŒIL, CINQUANTE-DEUX SOUS LE DOIGT.
+   J'avais plaidé quarante-huit : « ici on vise au doigt, debout, parfois
+   avec un stylo dans l'autre main ». L'argument tient toujours, et il ne
+   demande pas que le DESSIN soit gros — il demande que la CIBLE le soit. Le
+   bouton se dessine donc à la taille de ceux de la colonne, et sa zone
+   d'appui (« ::after ») couvre toute la hauteur de la bande : on peut le
+   manquer de huit pixels vers le haut ou vers le bas, il répond. */
 body.disposition-nouvelle .bb-btn {
-    min-width: 48px;
-    height: 48px;
-    display: flex;
+    position: relative;
+    min-width: 36px;
+    height: 36px;
+    padding: 0;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 18px;
+    font-size: 14px;
     font-family: inherit;
     color: var(--ink);
     background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--arrondi);
+    border: 0;
+    border-radius: 8px;
     cursor: pointer;
     transition: background .12s ease;
+}
+
+body.disposition-nouvelle .bb-btn::after {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+}
+
+body.disposition-nouvelle .bb-btn svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+}
+
+/* LES RÉGLAGES DESCENDUS GARDENT LEUR DESSIN. Leurs icônes sont écrites pour
+   la règle « .btn svg » — pleines par défaut, au trait quand elles le disent.
+   La copie ne porte pas « .btn » : sans ces deux lignes, trois des six
+   devenaient des pastilles noires. */
+body.disposition-nouvelle .bb-instrument svg {
+    fill: currentColor;
+}
+
+body.disposition-nouvelle .bb-instrument svg.stroke-icon {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+body.disposition-nouvelle .bb-btn.actif {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+/* Le rang des pages est un nombre qu'on lit : il a la graisse d'un nombre. */
+body.disposition-nouvelle .bb-page {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
 }
 
 body.disposition-nouvelle .bb-btn:hover:not(:disabled) {
@@ -16034,41 +16072,64 @@ body.disposition-nouvelle .bb-btn:disabled {
     cursor: default;
 }
 
-/* LES DEUX PORTES SONT ÉCRITES EN MOTS. Deux destinations côte à côte, ça
-   s'apprend une fois ; deux icônes muettes, ça se devine à chaque fois. */
+/* LES PORTES SONT ÉCRITES EN MOTS, ET ELLES ONT UN DESSIN. Trois
+   destinations côte à côte, ça s'apprend une fois ; trois icônes muettes, ça
+   se devine à chaque fois. Le mot reste donc tant que l'écran le permet. Le
+   cadre, lui, s'en va : dans une rangée où plus rien n'est encadré, c'est le
+   mot qui dit « porte ». */
 body.disposition-nouvelle .bb-porte {
-    padding: 0 16px;
-    /* LE NOM D'UNE PORTE NE SE COUPE JAMAIS. « Tous les / outils » sur deux
-       lignes, ce n'est plus un nom, c'est un accident de mise en page. */
+    gap: 6px;
+    padding: 0 10px;
+    /* LE NOM D'UNE PORTE NE SE COUPE JAMAIS. */
     white-space: nowrap;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
-    /* ET ELLES RESSORTENT. Trois mots gris alignés au bas d'un tableau ne
-       se distinguent pas d'une légende : on ne sait pas qu'on peut appuyer
-       dessus. Une porte doit se voir comme une porte. */
-    color: var(--ink);
-    border-color: var(--border);
-    background: var(--surface);
 }
 
-body.disposition-nouvelle .bb-porte:hover {
-    border-color: var(--accent);
-    color: var(--accent);
+/* SOUS 1100 PIXELS — une tablette, un vidéoprojecteur de 1024 — les noms
+   s'effacent et le dessin reste ; le nom attend dans l'infobulle. Les
+   boutons perdent quatre pixels et les filets se resserrent : c'est ce qui
+   laisse au document de quoi s'amarrer. */
+@media (max-width: 1099px) {
+    body.disposition-nouvelle .bb-porte {
+        padding: 0;
+    }
+
+    body.disposition-nouvelle .bb-porte-nom {
+        display: none;
+    }
+
+    body.disposition-nouvelle .bb-btn {
+        min-width: 32px;
+        height: 32px;
+    }
+
+    body.disposition-nouvelle .bb-zone + .bb-zone::before {
+        margin: 0 5px;
+    }
+
+    body.disposition-nouvelle #bande-bas {
+        padding: 0 8px;
+    }
+}
+
+/* LA PLACE MANQUE, LES PORTES PASSENT EN ICÔNES AVANT QUE LES ÉPINGLES NE
+   PARTENT. C'est le script qui en décide, sur la vraie mise en page : la
+   largeur de l'écran ne dit pas si un document est en main. */
+body.disposition-nouvelle #bande-bas.portes-en-icones .bb-porte {
+    padding: 0;
+}
+
+body.disposition-nouvelle #bande-bas.portes-en-icones .bb-porte-nom {
+    display: none;
 }
 
 body.disposition-nouvelle .bb-outil {
-    width: 48px;
-    height: 48px;
-    border-radius: var(--arrondi);
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
 }
 
-/* L'ÉTAT DE L'ÉCRAN PREND LE BORD DROIT, ET LE PREND SEUL.
-   « margin-left: auto » pousse cette zone au bout : projeter et le plein
-   écran restent donc du côté où ils ont toujours été — en bas au lieu
-   d'en haut, mais au même bord, pour que la main qui les connaît les
-   retrouve sans chercher.
-   Et le groupe garde sa marge de droite : une cible collée au bord de
-   l'écran se rate, au doigt comme au stylet. */
 /* ANNULER ET REFAIRE NE SONT PLUS DANS LA COLONNE TANT QUE LA BANDE EST LÀ.
    
    Dans la colonne vivent les ORIGINAUX, pas des copies : la masquer ici ne
@@ -16093,19 +16154,142 @@ body.disposition-nouvelle:not(.bandes-rentrees) #system-toolbar-main #btn-redo {
     display: none !important;
 }
 
-/* L'ÉTAT DE L'ÉCRAN EST LA DERNIÈRE ZONE, ET IL S'ARRÊTE LÀ.
-   
-   J'avais voulu le pousser contre le bord droit — « c'est là qu'il était en
-   haut, la main l'y retrouvera ». Un contrôle m'a repris, et sa raison vaut
-   mieux que la mienne : le bord droit de la bande RESTE LIBRE, « c'est là
-   qu'un élève écrit, et là que la main se pose sans rien déclencher ».
-   
-   Un endroit où poser la main sans rien déclencher vaut mieux qu'une
-   mémoire musculaire. La zone reste donc dans le fil des autres, séparée
-   par le même intervalle, et quelque deux cents pixels de bande restent
-   nus à sa droite. */
-body.disposition-nouvelle .bb-ecran {
-    padding-right: 14px;
+/* LA VUE : les six réglages descendus de la colonne.
+   Le zoom porte un nombre ; le petit chevron de l'aimant est son réglage, il
+   se colle à lui pour qu'on lise « l'aimant et ce qu'il accroche ». */
+body.disposition-nouvelle .bb-instrument.bb-valeur {
+    min-width: 48px;
+    font-size: 12.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+body.disposition-nouvelle .bb-instrument.bb-mini {
+    min-width: 18px;
+    margin-left: -4px;
+}
+
+body.disposition-nouvelle .bb-instrument.bb-mini svg {
+    width: 12px;
+    height: 12px;
+}
+
+/* LE CŒUR : au trait, et rouge au survol seulement. */
+body.disposition-nouvelle .bb-btn.bb-coeur:hover {
+    color: #e74c3c;
+    background: rgba(231, 76, 60, 0.12);
+}
+
+/* La pastille rouge du coin s'en va : son bouton est dans la bande, et c'est
+   lui qu'elle appelle. */
+body.disposition-nouvelle #donate-float-btn {
+    display: none !important;
+}
+
+/* LE DOCUMENT A SA PLACE.
+   Sans document : le bouton qui en ouvre un, et « projeter ». Avec : la barre
+   du document, AMARRÉE par-dessus, et un témoin qui lui garde sa largeur
+   dans la rangée. */
+body.disposition-nouvelle .bb-doc-place {
+    display: none;
+    flex: none;
+    height: 1px;
+}
+
+body.disposition-nouvelle .bb-document.tenu .bb-doc-place {
+    display: block;
+}
+
+body.disposition-nouvelle .bb-document.tenu .bb-doc-ouvrir,
+body.disposition-nouvelle .bb-document.tenu .bb-ecran-btn {
+    display: none;
+}
+
+/* LA BARRE AMARRÉE : une capsule teintée, pas une barre qui flotte.
+   Deux feuilleteurs vivent maintenant dans la même rangée — celui du tableau
+   et celui du document. La teinte et l'étiquette sont là pour qu'on ne
+   puisse pas les confondre : ce qui est violet tourne les pages du PDF. */
+body.disposition-nouvelle #bar-document.amarree {
+    z-index: 100031;
+    height: 42px;
+    padding: 0 6px;
+    flex-wrap: nowrap;
+    max-width: none;
+    border: 0;
+    border-radius: 11px;
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+    backdrop-filter: none;
+    /* Elle ne se cherche plus : elle est toujours là. */
+    animation: none;
+    translate: none;
+}
+
+body.disposition-nouvelle #bar-document.amarree .drag-wrapper,
+body.disposition-nouvelle #bar-document.amarree .drag-handle {
+    display: none !important;
+}
+
+body.disposition-nouvelle #bar-document.amarree .barre-nom {
+    font-size: 0;
+    padding: 0 6px 0 4px;
+    margin: 0;
+}
+
+body.disposition-nouvelle #bar-document.amarree .barre-nom::before {
+    content: attr(data-court);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .09em;
+    color: var(--accent);
+}
+
+/* SOUS 1500 PIXELS, LA FAMILLE DE DÉCOUPE SE RANGE SOUS LES CISEAUX.
+   Onze commandes ne tiennent pas dans la rangée d'un portable. Les têtes
+   restent — projeter, feuilleter, le cadre, le cache, les ciseaux — et la
+   famille des ciseaux ne paraît que pendant qu'on s'en sert : c'est la règle
+   que cette barre suivait déjà debout, dans le rail. Elle paraît AU-DESSUS,
+   pour que la rangée ne change pas de largeur sous la main.
+   Un réglage ALLUMÉ ne se range jamais : on doit pouvoir l'éteindre. */
+@media (max-width: 1499px) {
+    body.disposition-nouvelle #bar-document.amarree:not(.famille-de-la-taille):not(:has(#doc-zones.actif)) :is(#doc-zones, #doc-decoupe-forme, #doc-reperer, #doc-rogner, .doc-sep:has(+ #doc-proportions)) {
+        display: none !important;
+    }
+
+    body.disposition-nouvelle #bar-document.amarree:is(.famille-de-la-taille, :has(#doc-zones.actif)) :is(#doc-zones, #doc-decoupe-forme, #doc-reperer, #doc-rogner) {
+        position: absolute;
+        bottom: 50px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+    }
+
+    body.disposition-nouvelle #bar-document.amarree #doc-rogner { right: 4px; }
+    body.disposition-nouvelle #bar-document.amarree #doc-reperer { right: 42px; }
+    body.disposition-nouvelle #bar-document.amarree #doc-decoupe-forme { right: 80px; }
+    body.disposition-nouvelle #bar-document.amarree #doc-zones { right: 118px; }
+
+    body.disposition-nouvelle #bar-document.amarree:is(.famille-de-la-taille, :has(#doc-zones.actif)) .doc-sep:has(+ #doc-proportions) {
+        display: none !important;
+    }
+}
+
+/* EN PROJECTION, LA BANDE DU HAUT S'EFFACE ET CELLE DU BAS RESTE.
+   On montre une page : son nom, la date et l'heure n'ont rien à y faire.
+   Les commandes du document, elles, sont en bas, et c'est pour elles que la
+   bande du bas ne se rentre plus toute seule. */
+body.disposition-nouvelle.colonne-en-projection #bande-haut {
+    transform: translateY(-100%);
+}
+
+/* ET LA CROIX RESTE AU COIN. Bandes rendues, le coin ne montre d'ordinaire
+   que le plein écran ; pendant une projection il garde aussi la sortie — on
+   doit pouvoir quitter par le coin où l'on regarde. */
+/* (Les deux « :not » ne servent qu'à peser autant que la règle qui vide le
+   coin quand les bandes sont là : sans eux, elle gagnait, et la croix
+   restait cachée.) */
+body.disposition-nouvelle.colonne-en-projection:not(.bandes-rentrees) #barre-ecran > #exit-focus-cross:not(#btn-ecran-plein):not(#btn-ecran-morceaux) {
+    display: inline-flex !important;
 }
 
 /* LA PASTILLE DU RESTE : un nombre, pas une phrase.
@@ -16121,8 +16305,17 @@ body.disposition-nouvelle .bb-reste {
     color: var(--muted);
 }
 
+/* LES ÉPINGLES PRENNENT CE QUI RESTE, ET LE RENDENT. C'est la seule zone
+   élastique : elle s'étend entre les pages et le document, et se resserre
+   quand il s'amarre. Elle prend toute la hauteur de la bande pour que la zone
+   d'appui de ses boutons ne soit pas rognée, et ne descend jamais sous la
+   largeur de sa pastille « +N » — un plafond qu'on ne voit pas est
+   indiscernable d'un bogue. */
 body.disposition-nouvelle .bb-epingles {
-    min-height: 48px;
+    flex: 1 1 0;
+    min-width: 46px;
+    align-self: stretch;
+    overflow: hidden;
 }
 
 /* ET LE VIDE SE DIT. Une zone muette laisse croire que la bande est
@@ -16904,16 +17097,6 @@ body.disposition-nouvelle:not(.bandes-rentrees) #dock {
     background: color-mix(in srgb, var(--red) 14%, transparent);
 }
 
-/* LES SIX INSTRUMENTS VENUS DU TIROIR, DANS LA COLONNE.
-   Un trait les sépare des outils de tracé : les uns font une marque, les
-   autres règlent comment elle se fait. */
-body.disposition-nouvelle .ci-trait {
-    height: 1px;
-    background: var(--border);
-    margin: 6px 4px;
-    grid-column: 1 / -1;
-}
-
 /* LA DATE, À CÔTÉ DE L'HEURE ET NON EN GUISE DE TITRE.
    On voyait l'heure deux fois : la bande affichait la valeur du champ du
    titre, qui vaut la DATE tant que le tableau n'a pas de nom. La date a sa
@@ -17030,13 +17213,6 @@ body.disposition-nouvelle.colonne-depliee .custom-toolbar .cwrap > button::after
     text-align: left;
 }
 
-/* LE TRAIT DES INSTRUMENTS VENUS DU TIROIR GARDE SA PLACE : il sépare ce
-   qui fait une marque de ce qui règle comment elle se fait, et cette
-   frontière ne dépend pas de la taille des boutons. */
-body.disposition-nouvelle.colonne-depliee .custom-toolbar .ci-trait {
-    grid-column: 1 / -1;
-}
-
 /* =========================================================================
    LA COLONNE À DROITE — POUR UN GAUCHER
    Il écrit au tableau en masquant de son corps tout ce qui est à sa
@@ -17044,11 +17220,7 @@ body.disposition-nouvelle.colonne-depliee .custom-toolbar .ci-trait {
    seule disposition de l'application qui dépende de LA PERSONNE et non de
    la salle.
    ========================================================================= */
-body.disposition-nouvelle.colonne-a-droite #bande-bas .bb-groupe {
-    /* La bande du bas n'a plus à s'écarter d'une colonne qui n'est plus à
-       gauche : son contenu reprend le bord. */
-    margin-left: 14px;
-}
+
 
 /* ET LES BULLES MONTENT AVEC LES BARRES, pendant qu'on projette bandes
    rendues. La barre du document vient de monter d'un cran pour sortir de sous
@@ -17113,7 +17285,8 @@ body.disposition-nouvelle.colonne-en-projection #barre-ecran #btn-ecran-presente
    DANS la bande du haut sans en être les enfants : quand elle glissait hors
    de l'écran, eux restaient, deux pastilles rondes flottant seules au coin
    d'une page projetée. */
-body.disposition-nouvelle.bandes-rentrees #classe-boite {
+body.disposition-nouvelle.bandes-rentrees #classe-boite,
+body.disposition-nouvelle.colonne-en-projection #classe-boite {
     display: none !important;
 }
 
@@ -17139,8 +17312,8 @@ body.disposition-nouvelle .bb-epingles.drag-over {
 }
 
 body.disposition-nouvelle .bb-epingles .placeholder {
-    width: 44px;
-    height: 44px;
+    width: 36px;
+    height: 36px;
     flex: none;
     border-radius: var(--arrondi);
 }
