@@ -16082,11 +16082,12 @@ body.disposition-nouvelle .bb-outil {
    sans « annuler » nulle part — exactement le trou qu'on vient de boucher
    pour les pages.
    
-   RESTE UN TROU CONNU, ET JE L'ÉCRIS PLUTÔT QUE DE LE TAIRE : en projection,
-   la colonne entière disparaît ET les bandes sont rentrées. Il n'y a donc
-   pas d'« annuler » à l'écran — mais ce n'était DÉJÀ PAS le cas avant ce
-   changement, la barre du document n'en portant aucun. C'est la colonne qui
-   reste en projection, demandée séparément, qui le comblera. */
+   LE TROU QUE J'AVAIS ÉCRIT ICI EST COMBLÉ. En projection, la colonne
+   entière disparaissait ET les bandes étaient rentrées : aucun « annuler »
+   à l'écran. La colonne reste maintenant pendant la projection (chapitre
+   148), et cette règle fait le reste d'elle-même : bandes rentrées, elle ne
+   s'applique plus, et la colonne montre les siens. Un seul « annuler »
+   visible dans chaque état, et jamais zéro. */
 body.disposition-nouvelle:not(.bandes-rentrees) #system-toolbar-main #btn-undo,
 body.disposition-nouvelle:not(.bandes-rentrees) #system-toolbar-main #btn-redo {
     display: none !important;
@@ -16378,20 +16379,32 @@ body.disposition-nouvelle:not(.bandes-rentrees) #barre-ecran {
 }
 
 /* =========================================================================
-   LA POIGNÉE QUI REND LES BANDES
-   Un doigt ne survole rien : il touche ou il n'est pas là. Sans survol, la
-   règle du bord ne rend jamais les bandes à qui n'a qu'un doigt, et l'on
-   serait enfermé. Les appuis longs sont écartés depuis le début du projet,
-   et un appui court sur le tableau EST un trait : il ne reste qu'une cible
-   qui ne soit pas le tableau.
-   Quarante pixels sur douze contre une bande de cinquante-deux, et elle ne
-   paraît que lorsque les bandes sont rentrées.
+   LA POIGNÉE DES BANDES — ELLE LES CACHE ET LES REND
+
+   « Et enfin comment cacher les tiroirs du bas, y a pas de bouton. »
+
+   Elle ne paraissait que les bandes rentrées : j'avais construit le retour
+   sans l'aller. Elle est maintenant là dans les deux états, et elle
+   CHEVAUCHE LE BORD HAUT DE LA BANDE DU BAS — la poignée d'un tiroir, là où
+   l'ancienne disposition avait les siennes. Bandes rendues, elle est posée
+   sur la bande ; bandes rentrées, elle est descendue avec elle jusqu'au bord
+   de l'écran. Le même objet, au même aplomb : on ne cherche pas deux
+   boutons pour un seul geste.
+
+   UN DOIGT NE SURVOLE RIEN : il touche ou il n'est pas là. Sans elle, la
+   règle du bord ne rendrait jamais les bandes à qui n'a qu'un doigt. Les
+   appuis longs sont écartés depuis le début du projet, et un appui court sur
+   le tableau EST un trait : il ne reste qu'une cible qui ne soit pas le
+   tableau.
+
+   Quarante pixels sur douze contre une bande de cinquante-deux : c'est le
+   prix d'une sortie, et il est honnête.
    ========================================================================= */
 #bandes-poignee {
     display: none;
     position: fixed;
     left: 50%;
-    bottom: 0;
+    bottom: var(--bb-haut, 52px);
     transform: translateX(-50%);
     width: 40px;
     height: 12px;
@@ -16405,34 +16418,74 @@ body.disposition-nouvelle:not(.bandes-rentrees) #barre-ecran {
     cursor: pointer;
     z-index: 100020;
     opacity: .55;
-    transition: opacity .15s ease-out, height .15s ease-out;
+    /* ELLE GLISSE AVEC LA BANDE, à la même vitesse : le mouvement dit que
+       c'est la même pièce, et où elle est partie. */
+    transition: opacity .15s ease-out, height .15s ease-out, bottom .25s ease;
 }
 
-/* ELLE NE PARAÎT QUE QUAND ELLE SERT, c'est-à-dire quand les bandes sont
-   parties. Le reste du temps, les bandes sont elles-mêmes la sortie. */
-body.disposition-nouvelle.bandes-rentrees #bandes-poignee {
+body.disposition-nouvelle #bandes-poignee {
     display: block;
 }
 
-/* LE TRAIT GRIS QUI DIT « TIREZ ». Sans lui, c'est un rectangle sans
-   intention — et un enseignant devant sa classe n'a pas le temps d'essayer
-   les rectangles. */
+/* BANDES RENTRÉES, ELLE EST AU BORD DE L'ÉCRAN — là où la bande est partie. */
+body.disposition-nouvelle.bandes-rentrees #bandes-poignee {
+    bottom: 0;
+}
+
+/* LE CHEVRON DIT OÙ IRONT LES BANDES. Un trait dit « tirez » sans dire vers
+   où ; depuis que la poignée fait les deux gestes, il faut qu'elle annonce
+   lequel. Vers le bas tant que les bandes sont là, vers le haut quand elles
+   sont parties. Deux bords d'un carré tourné : aucune image à charger, et il
+   prend la couleur du thème. */
 #bandes-poignee::after {
     content: "";
     position: absolute;
     left: 50%;
+    top: 1px;
+    width: 5px;
+    height: 5px;
+    border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted);
+    transform: translateX(-50%) rotate(45deg);
+}
+
+body.disposition-nouvelle.bandes-rentrees #bandes-poignee::after {
     top: 4px;
-    transform: translateX(-50%);
-    width: 18px;
-    height: 2px;
-    border-radius: 2px;
-    background: var(--muted);
+    transform: translateX(-50%) rotate(-135deg);
+}
+
+/* LA CIBLE EST PLUS GRANDE QUE LE DESSIN, MAIS SEULEMENT VERS LA BANDE.
+   Douze pixels de haut se visent mal du doigt. On agrandit donc la zone qui
+   répond — vers le BAS, dans la marge de la bande, et sur les côtés. Jamais
+   vers le haut : au-dessus, c'est le tableau, et chaque pixel qu'on y
+   prendrait serait un pixel où l'on ne peut plus écrire.
+   Bandes rentrées, on n'agrandit rien : la poignée est au bord de l'écran, où
+   « il faut toujours pouvoir écrire en bas ». */
+body.disposition-nouvelle:not(.bandes-rentrees) #bandes-poignee::before {
+    content: "";
+    position: absolute;
+    left: -8px;
+    right: -8px;
+    top: 0;
+    bottom: -6px;
 }
 
 #bandes-poignee:hover,
 #bandes-poignee:focus-visible {
     opacity: 1;
+}
+
+body.disposition-nouvelle.bandes-rentrees #bandes-poignee:hover,
+body.disposition-nouvelle.bandes-rentrees #bandes-poignee:focus-visible {
     height: 16px;
+}
+
+/* ET LA PASTILLE DE LA COLONNE RANGÉE MONTE AU-DESSUS DE LA BANDE.
+   Le quai vit dans le coin bas-gauche, à douze pixels du bord : la bande du
+   bas s'asseyait dessus, et la barre qu'on venait de ranger devenait une
+   barre perdue — on n'en voyait plus qu'un liseré. */
+body.disposition-nouvelle:not(.bandes-rentrees) #dock {
+    bottom: calc(var(--bb-haut, 52px) + 12px);
 }
 
 #panneau-seance,
@@ -16753,4 +16806,120 @@ body.disposition-nouvelle.colonne-a-droite #bande-bas .bb-groupe {
     /* La bande du bas n'a plus à s'écarter d'une colonne qui n'est plus à
        gauche : son contenu reprend le bord. */
     margin-left: 14px;
+}
+
+/* ET LES BULLES MONTENT AVEC LES BARRES, pendant qu'on projette bandes
+   rendues. La barre du document vient de monter d'un cran pour sortir de sous
+   la bande : sans cette ligne, c'est la bulle qui se posait sur elle. */
+body.disposition-nouvelle.focus-mode:not(.bandes-rentrees) #toast-container {
+    bottom: calc(80px + var(--bb-haut, 52px));
+}
+
+/* =========================================================================
+   LA COLONNE RESTE PENDANT QU'ON PROJETTE
+
+   « Quand je projette un PDF, j'ai besoin d'écrire et tracer. Serait-ce
+     choquant si on avait une barre fixe d'outils à gauche — ou à droite ? »
+
+   Le mode Focus efface toutes les barres : c'est sa définition. La
+   projection s'en sert pour vider l'écran, et elle emportait la colonne
+   avec le reste. Dans la nouvelle disposition, la projection la garde — la
+   page s'écarte d'elle au lieu de passer dessous (voir « reserveDeLaColonne »
+   dans le script).
+
+   ET LES BARRES COMPOSÉES RESTENT AUSSI. C'est la même machinerie et la même
+   raison : un outil qu'on a choisi à la main et posé à un endroit précis est
+   celui dont on a besoin devant la classe, pas celui qu'on accepte de perdre.
+
+   « transform: none » : la règle du Focus pose un « scale(0.95) » qui
+   rapetisserait la colonne de cinq pour cent sans raison.
+   ========================================================================= */
+body.disposition-nouvelle.focus-mode.colonne-en-projection .custom-toolbar {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    transform: none;
+}
+
+/* =========================================================================
+   LE COIN DE L'ÉCRAN, ALLÉGÉ
+
+   « Quand on va en plein écran, on a les informations en haut à droite,
+     est-ce utile encore ? »
+
+   En partie. Bandes rentrées, il est le SEUL meuble qui porte la sortie et
+   les pages : le vider tout à fait rouvrirait le trou du chapitre 139 —
+   « jamais zéro ». Mais deux de ses boutons n'ont plus d'objet ici :
+
+   — « Ranger les tiroirs » rangeait des meubles que cette disposition a
+     supprimés. La poignée des bandes fait ce geste, et elle le fait en bas.
+
+   — « Projeter », pendant qu'on projette, fait exactement ce que fait la
+     croix posée à trois boutons de lui : rendre la page au tableau. Deux
+     boutons côte à côte pour un seul geste, c'est un de trop. Hors
+     projection il reste : c'est alors le seul chemin vers la projection
+     quand les bandes sont parties.
+   ========================================================================= */
+body.disposition-nouvelle #btn-ecran-suite {
+    display: none !important;
+}
+
+body.disposition-nouvelle.colonne-en-projection #barre-ecran #btn-ecran-presenter {
+    display: none !important;
+}
+
+/* LA CLASSE ET L'EMPLOI DU TEMPS PARTENT AVEC LEUR BANDE. Ils sont rangés
+   DANS la bande du haut sans en être les enfants : quand elle glissait hors
+   de l'écran, eux restaient, deux pastilles rondes flottant seules au coin
+   d'une page projetée. */
+body.disposition-nouvelle.bandes-rentrees #classe-boite {
+    display: none !important;
+}
+
+/* =========================================================================
+   LE QUAI : LA BANDE REÇOIT, RANGE ET REND SES ÉPINGLES
+
+   « Il faut pouvoir les mettre, les enlever, les déplacer là. »
+
+   Trois choses à voir pendant le geste, et rien en dehors :
+
+   — LA ZONE S'ALLUME dès qu'un outil passe au-dessus de la bande : c'est le
+     seul moment où l'application dit « ici, on épingle », et c'est le bon —
+     celui où l'on tient quelque chose.
+   — LA MARQUE EN POINTILLÉS dit ENTRE QUELLES épingles l'outil tombera. Elle
+     a la taille d'une épingle, pour que les voisines s'écartent d'autant et
+     que rien ne saute au lâcher.
+   — L'ÉPINGLE QU'ON TIENT quitte sa place : elle est au bout du doigt.
+   ========================================================================= */
+body.disposition-nouvelle .bb-epingles.drag-over {
+    border-radius: var(--arrondi);
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+body.disposition-nouvelle .bb-epingles .placeholder {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: var(--arrondi);
+}
+
+/* UNE ÉPINGLE SE PREND : la main ouverte le dit avant qu'on essaie. Le
+   pointeur du doigt, lui, n'en a pas besoin — c'est pour la souris, qui est
+   le poste où l'on prépare. */
+body.disposition-nouvelle .bb-epingles .bb-outil {
+    cursor: grab;
+    touch-action: none;
+}
+
+/* ET LE FANTÔME PASSE DEVANT LA BANDE. Il était réglé pour des barres posées
+   sur le tableau ; la bande est plus haute dans la pile qu'elles, et l'on
+   aurait tenu un outil qui disparaît au moment d'arriver. */
+body.disposition-nouvelle #drag-ghost {
+    z-index: 100060;
+}
+
+/* La carte du catalogue se glisse aussi : sans cela le navigateur prend le
+   geste du doigt pour un défilement de la grille. */
+#catalogue .cat-carte {
+    touch-action: pan-y;
 }

@@ -96,7 +96,12 @@ module.exports = async function (browser) {
         marques: document.querySelectorAll('[data-outil-du-tiroir]').length,
         dansLaGrille: document.querySelectorAll('#plugins-grid [data-outil-du-tiroir]').length
     }));
-    r.egal('les neuf sont marqués', grille.marques, 9);
+    // ET LE PAPIER FAIT DIX. « Je ne trouve pas l'endroit pour changer le
+    // fond (cahier et autre). » Il reste une propriété de la page, et le
+    // menu du rang le propose toujours (voir plus bas) ; mais on le CHERCHE
+    // comme un outil, et l'on veut l'épingler. Il est donc aussi au
+    // catalogue — le chapitre 148 dit par quels mots on l'y trouve.
+    r.egal('les neuf sont marqués, et le papier avec eux', grille.marques, 10);
     r.egal('mais aucun n\'est entré dans la grille des plugins',
         grille.dansLaGrille, 0);
 
@@ -118,7 +123,7 @@ module.exports = async function (browser) {
     r.verifie('le catalogue s\'ouvre', !catalogue.absent);
     // QUATRE-VINGT-ONZE PLUS NEUF. Le compte le dit lui-même : si l'un des
     // neuf se perdait en route, ce nombre le dirait avant qu'on le cherche.
-    r.egal('et il en compte cent, les neuf compris', catalogue.tout, '100');
+    r.egal('et il en compte cent un, les neuf et le papier compris', catalogue.tout, '101');
     for (const o of NEUF) {
         r.verifie('« ' + o.court + ' » a sa carte au catalogue',
             catalogue.cartes.includes(o.court),

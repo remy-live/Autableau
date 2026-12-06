@@ -6,8 +6,8 @@
     <!-- CETTE PAGE-CI NE SE GARDE PAS EN CACHE.
          « Le lecteur de dictée a deux étages » — il ne les avait plus depuis
          des heures, mais le navigateur servait une page d'avant. Tout le
-         dépôt est protégé par des numéros de version — « style.css?v=288 »,
-         « script.js?v=499 » — et ces numéros sont écrits DANS CETTE PAGE.
+         dépôt est protégé par des numéros de version — « style.css?v=289 »,
+         « script.js?v=500 » — et ces numéros sont écrits DANS CETTE PAGE.
          Gardée en cache, elle réclame les anciens fichiers : le mécanisme
          entier ne sert alors à rien, et l'on croit un correctif absent quand
          il est simplement pas encore reçu. La page se revalide donc à chaque
@@ -43,7 +43,7 @@
     <script src="./lib/localforage/localforage.min.js?v=1"></script>
     <script src="./lib/qrcode/qrcode.min.js?v=1"></script>
     <script src="./lib/fonts/nunito-base64.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=288">
+    <link rel="stylesheet" href="style.css?v=289">
 
     <!-- S'INSTALLER, POUR OUVRIR LES PDF DEPUIS WINDOWS.
          « Comment faire pour ouvrir un PDF par défaut avec Au Tableau, ou le
@@ -3103,10 +3103,17 @@
                          REGARDE. Ce qui sert à tenir la classe est parti dans
                          le bloc de droite. -->
                     <div class="tool-group" data-groupe="papier">
+                <!-- UNE FEUILLE RÉGLÉE, PLUS DEUX FLÈCHES QUI TOURNENT. Le dessin datait
+                     du temps où ce bouton faisait DÉFILER les fonds ; il ouvre
+                     depuis longtemps un panneau où on les choisit par leur nom.
+                     « Je ne trouve pas l'endroit pour changer le fond (cahier
+                     et autre) » : épinglé dans la bande ou trouvé au catalogue,
+                     c'est son dessin qu'on reconnaît — une page de cahier, sa
+                     marge et ses lignes. -->
                 <button class="btn" id="btn-cycle" data-tooltip="Choisir le papier…"><svg xmlns="http://www.w3.org/2000/svg"
                         viewBox="0 0 24 24">
                         <path
-                            d="M19 8l-4 4h3c0 3.31-2.69 6-6 6-1.01 0-1.97-.25-2.8-.7l-1.46 1.46C8.97 19.54 10.43 20 12 20c4.42 0 8-3.58 8-8h3l-4-4zM6 12c0-3.31 2.69-6 6-6 1.01 0 1.97.25 2.8.7l1.46-1.46C15.03 4.46 13.57 4 12 4c-4.42 0-8 3.58-8 8H1l4 4 4-4H6z" />
+                            d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 5v14h14V5H5zM7.5 5H9v14H7.5zM11 8h6v1.5h-6zM11 11.25h6v1.5h-6zM11 14.5h6V16h-6z" />
                     </svg></button>
                 <!-- L'ÉPAISSEUR DU QUADRILLAGE EST DANS LE PANNEAU DU PAPIER.
                      Elle occupait ici un bouton à pastille et un curseur, pour
@@ -4516,7 +4523,7 @@
     <!-- Le fond de carte du monde (Natural Earth, domaine public) est livré
          avec l'application : la géographie doit marcher sans connexion. -->
     <script src="./lib/maps/monde.js?v=1"></script>
-    <script src="script.js?v=499"></script>
+    <script src="script.js?v=500"></script>
     <script src="pc-figures.js?v=1"></script>
     <script src="plugin.js?v=142"></script>
     <script src="./lib/documents/documents.js?v=2"></script>

@@ -159,7 +159,8 @@ module.exports = async function (browser) {
     r.verifie('les trente-neuf boutons du tiroir sont toujours dans la page',
         intact.boutons >= 39, String(intact.boutons));
     r.verifie('la grille des plugins aussi', intact.grille > 80, String(intact.grille));
-    r.egal('et les neuf outils raccordés au catalogue', intact.marques, 9);
+    // Neuf outils, et le papier depuis qu'on le cherche au catalogue.
+    r.egal('et les dix outils raccordés au catalogue', intact.marques, 10);
 
     // ET ILS RÉPONDENT ENCORE, TIROIR CACHÉ. Un bouton dans un parent en
     // « display:none » se clique très bien par programme — c'est ce qui

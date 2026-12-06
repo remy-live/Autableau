@@ -8427,7 +8427,10 @@ function bindPluginDragGhost(button, toolId) {
 
         const sourceToolbarId = button.dataset.dragSourceToolbarId || button.closest('.cwrap')?.dataset.toolbarId || '';
         const sourceContainer = button.closest('.cwrap') || button.closest('#favorites-list') || button.closest('#plugins-grid') || button.closest('#bar-tools');
-        let isCopy = sourceKind !== 'floating-toolbar';
+        // UNE ÉPINGLE DU QUAI SE DÉPLACE, comme un outil dans sa barre : on la
+        // tient, elle quitte sa place. Tout ce qui vient d'ailleurs — la
+        // grille, le catalogue, la barre d'origine — se copie.
+        let isCopy = sourceKind !== 'floating-toolbar' && sourceKind !== 'quai';
         if (sourceToolbarId) {
             const tbData = getStoredFloatingToolbars().find(t => t.id === sourceToolbarId);
             if (tbData && tbData.protected) {
@@ -8457,30 +8460,60 @@ function bindPluginDragGhost(button, toolId) {
         };
     });
 
-    const partir = (e) => {
-        if (!outilArme || outilArme.bouton !== button) return;
-        if (Math.abs(e.clientX - outilArme.depart.x) <= SEUIL_DE_DEPART_DOUTIL
-            && Math.abs(e.clientY - outilArme.depart.y) <= SEUIL_DE_DEPART_DOUTIL) return;
-        draggedPluginTool = outilArme.outil;
-        if (!outilArme.isCopy) {
-            button.classList.add('is-held');
-            button.style.display = 'none';
-        }
-        outilArme = null;
-        setDragGhostFromButton(button, e.clientX, e.clientY);
-        setFloatingGhostState(false);
-    };
-    window.addEventListener('pointermove', partir);
-
+    // LA SUITE DU GESTE N'EST PLUS ÉCOUTÉE ICI, et c'est ce qui rend leur clic
+    // aux favoris de la bande (voir « UNE SEULE ÉCOUTE POUR TOUS LES OUTILS »,
+    // juste dessous). Ce bouton ne garde que ce qui lui appartient : désarmer
+    // quand le doigt se relève SUR lui.
     const clearHold = () => {
         if (outilArme && outilArme.bouton === button) outilArme = null;
-        if (!draggedPluginTool) button.classList.remove('is-held');
+        if (!draggedPluginTool && button.classList.contains('is-held')) button.classList.remove('is-held');
     };
 
     button.addEventListener('pointerup', clearHold);
     button.addEventListener('pointercancel', clearHold);
-    window.addEventListener('pointerup', clearHold);
 }
+
+// UNE SEULE ÉCOUTE POUR TOUS LES OUTILS, ET C'EST ELLE QUI REND LEUR CLIC AUX
+// FAVORIS DE LA BANDE.
+//
+// « Les favoris dans la barre du bas ne se lancent pas. » Je l'avais d'abord
+// mis sur le compte d'un geste mal fait ; la mesure a dit autre chose. Un clic
+// en plein milieu d'une épingle : ni l'épingle ni son original ne recevaient
+// rien. Entre l'appui et le relâcher, la bande avait été REBÂTIE — quatre-
+// vingt-sept fois — et le navigateur, ne retrouvant plus sous le doigt le
+// bouton qu'on avait pressé, donnait le clic à la zone vide autour.
+//
+// La cause tenait en deux lignes, écrites ici même. Chaque bouton confié à
+// « bindPluginDragGhost » branchait deux écouteurs sur la FENÊTRE et ne les
+// retirait jamais ; et celui du relâcher faisait « classList.remove » sur son
+// bouton à CHAQUE lever de doigt, n'importe où dans la page. Or retirer une
+// classe absente réécrit quand même l'attribut : les quatre-vingt-sept boutons
+// de la grille « bougeaient » donc à chaque relâcher, la bande — qui regarde
+// la grille pour suivre les étoiles — se rebâtissait autant de fois, et chaque
+// reconstruction branchait à son tour de nouveaux écouteurs. Un trait de stylo
+// suffisait : la page s'alourdissait de plusieurs centaines d'écouteurs par
+// geste, pour toute la durée du cours.
+//
+// On n'a qu'un doigt sur une icône à la fois, et « outilArme » dit déjà
+// laquelle. Une écoute suffit donc — posée une fois, pour la grille, les
+// barres, le quai et le catalogue — et elle ne touche à AUCUN bouton tant
+// qu'aucun n'est armé.
+window.addEventListener('pointermove', (e) => {
+    if (!outilArme) return;
+    if (Math.abs(e.clientX - outilArme.depart.x) <= SEUIL_DE_DEPART_DOUTIL
+        && Math.abs(e.clientY - outilArme.depart.y) <= SEUIL_DE_DEPART_DOUTIL) return;
+    const bouton = outilArme.bouton;
+    draggedPluginTool = outilArme.outil;
+    if (!outilArme.isCopy) {
+        bouton.classList.add('is-held');
+        bouton.style.display = 'none';
+    }
+    outilArme = null;
+    setDragGhostFromButton(bouton, e.clientX, e.clientY);
+    setFloatingGhostState(false);
+});
+window.addEventListener('pointerup', () => { outilArme = null; });
+window.addEventListener('pointercancel', () => { outilArme = null; });
 
 function setFloatingGhostState(active) {
     if (!dragGhost) return;
@@ -8707,6 +8740,18 @@ function createPoof(x, y) {
     setTimeout(() => poof.remove(), 300);
 }
 
+// LE CLIC QUI SUIT UN GLISSEMENT N'EST PAS UN CLIC.
+//
+// Une carte du catalogue est un bouton : la cliquer pose l'outil. Depuis
+// qu'on peut aussi la GLISSER vers le quai, relâcher sur elle après un
+// aller-retour produisait un clic — l'outil se posait alors qu'on venait de
+// renoncer à l'épingler. Le drapeau se lève au lâcher et tombe au prochain
+// appui : le clic, lui, arrive entre les deux, sans aucune durée à mesurer.
+let glissementDOutilTermine = false;
+window.addEventListener('pointerdown', () => { glissementDOutilTermine = false; }, true);
+function unGlissementDOutilVientDeFinir() { return glissementDOutilTermine; }
+window.unGlissementDOutilVientDeFinir = unGlissementDOutilVientDeFinir;
+
 function isPluginDropInCanvas(y) {
     return y > 80 && y < window.innerHeight - 80;
 }
@@ -8721,27 +8766,46 @@ window.addEventListener('pointermove', (e) => {
     moveDragGhost(e.clientX, e.clientY);
 
     let dropZone = null;
+    // LE QUAI EST UNE ZONE DE DÉPÔT COMME LES BARRES — voir « poserAuQuai ».
+    // C'est TOUTE la bande du bas qui l'appelle, pas la seule zone des
+    // épingles : vide, celle-ci ne fait que la largeur d'une phrase, et l'on
+    // ne vise pas une phrase en tenant un outil au bout du bras.
+    let surLeQuai = false;
     for (const el of document.elementsFromPoint(e.clientX, e.clientY)) {
         if (el.classList?.contains('cwrap') && !el.closest('.system-bar')) {
             dropZone = el;
             break;
         }
+        if (el.id === 'bande-bas') {
+            dropZone = el.querySelector('.bb-epingles');
+            surLeQuai = !!dropZone;
+            break;
+        }
     }
 
     if (dropZone) {
+        if (!surLeQuai) document.querySelectorAll('.bb-epingles.drag-over').forEach(z => z.classList.remove('drag-over'));
         dropZone.classList.add('drag-over');
         const siblings = [...dropZone.querySelectorAll('.plugin-toolbar-btn:not([style*="display: none"]), .placeholder')];
         const nextSibling = siblings.find((sib) => {
             const rect = sib.getBoundingClientRect();
+            // LE QUAI N'A QU'UNE RANGÉE : seule l'abscisse compte, et la
+            // marque suit la main même quand elle est au bord de la bande.
+            if (surLeQuai) return e.clientX < rect.left + rect.width / 2;
             return e.clientX < rect.left + rect.width / 2 && e.clientY >= rect.top && e.clientY <= rect.bottom;
         });
         if (nextSibling) dropZone.insertBefore(pluginDragPlaceholder, nextSibling);
+        else if (surLeQuai && dropZone.querySelector('.bb-vide')) {
+            // Avant la pastille « +N » ou la phrase du vide : elles ferment
+            // la zone, une épingle ne se pose pas après elles.
+            dropZone.insertBefore(pluginDragPlaceholder, dropZone.querySelector('.bb-vide'));
+        }
         else dropZone.appendChild(pluginDragPlaceholder);
         setFloatingGhostState(true);
         return;
     }
 
-    document.querySelectorAll('.cwrap.drag-over').forEach((pool) => pool.classList.remove('drag-over'));
+    document.querySelectorAll('.cwrap.drag-over, .bb-epingles.drag-over').forEach((pool) => pool.classList.remove('drag-over'));
     if (pluginDragPlaceholder.parentNode) pluginDragPlaceholder.parentNode.removeChild(pluginDragPlaceholder);
     setFloatingGhostState(false);
 });
@@ -8772,9 +8836,36 @@ window.addEventListener('pointerup', (e) => {
 
     hideDragGhost();
     currentDrag.el.classList.remove('is-held');
-    if (!currentDrag.isCopy) currentDrag.el.style.display = 'flex';
+    // CE QU'ON A CACHÉ EN LE PRENANT, ON LE REMONTRE EN LE LÂCHANT — et l'on
+    // regarde s'il EST caché, pas le drapeau « copie ». Mesuré en posant un
+    // outil de la colonne sur le quai : le drapeau venait de passer à « copie »
+    // quelques lignes plus haut (un outil de base ne quitte pas sa barre), si
+    // bien que le bouton, caché au départ sous l'autre valeur, n'était jamais
+    // remontré. Le segment disparaissait de la colonne jusqu'au prochain
+    // rendu. Le défaut préexistait : lâcher un outil de base dans une zone
+    // morte — le haut de l'écran — le faisait disparaître de la même façon.
+    if (!currentDrag.isCopy || currentDrag.el.style.display === 'none') {
+        currentDrag.el.style.display = 'flex';
+    }
 
-    document.querySelectorAll('.cwrap.drag-over').forEach((pool) => pool.classList.remove('drag-over'));
+    document.querySelectorAll('.cwrap.drag-over, .bb-epingles.drag-over').forEach((pool) => pool.classList.remove('drag-over'));
+    // Le clic qui suit un glissement n'est pas un clic — voir « unGlissementDOutilVientDeFinir ».
+    glissementDOutilTermine = true;
+
+    // SUR LE QUAI : on épingle, ou l'on déplace une épingle.
+    if (targetPool && targetPool.classList.contains('bb-epingles')) {
+        // Le rang parmi les épingles qu'on VOIT, sans compter celle qu'on
+        // tient : elle est encore dans la zone, cachée, le temps du geste.
+        const rang = [...targetPool.children]
+            .filter(c => c === pluginDragPlaceholder
+                || (c.classList.contains('bb-outil') && c !== currentDrag.el))
+            .indexOf(pluginDragPlaceholder);
+        pluginDragPlaceholder.remove();
+        draggedPluginTool = null;
+        setFloatingGhostState(false);
+        if (typeof window.poserAuQuai === 'function') window.poserAuQuai(currentDrag.id, rang);
+        return;
+    }
 
     if (targetPool && targetToolbarId) {
         insertPluginIntoFloatingToolbar(targetToolbarId, currentDrag.id, targetIndex, currentDrag.isCopy ? null : sourceToolbarId);
@@ -8790,11 +8881,40 @@ window.addEventListener('pointerup', (e) => {
         } else if (sourceToolbarId && !isBaseTool) {
             createPoof(e.clientX, e.clientY);
             removePluginFromFloatingToolbar(sourceToolbarId, currentDrag.id);
+        } else if (currentDrag.sourceKind === 'quai') {
+            // HORS DU QUAI : on retire l'épingle. Le même geste, et le même
+            // petit nuage, que pour sortir un outil de sa barre.
+            createPoof(e.clientX, e.clientY);
+            if (typeof window.retirerDuQuai === 'function') window.retirerDuQuai(currentDrag.id);
         }
     }
 
     if (pluginDragPlaceholder.parentNode) pluginDragPlaceholder.parentNode.removeChild(pluginDragPlaceholder);
     draggedPluginTool = null;
+    setFloatingGhostState(false);
+});
+
+// UN GESTE INTERROMPU NE LAISSE RIEN DERRIÈRE LUI.
+//
+// Le navigateur peut reprendre un geste en cours — le doigt qui glisse dans
+// une liste devient un défilement, une notification passe devant — et il
+// envoie alors « pointercancel », jamais « pointerup ». Rien ne l'écoutait :
+// le fantôme restait planté au milieu de l'écran, l'épingle qu'on tenait
+// restait cachée, et la marque en pointillés restait dans la bande. On remet
+// donc tout en place, sans rien poser ni retirer : un geste qu'on n'a pas
+// fini n'a rien décidé.
+window.addEventListener('pointercancel', () => {
+    if (!draggedPluginTool) return;
+    const tenu = draggedPluginTool;
+    draggedPluginTool = null;
+    hideDragGhost();
+    if (tenu.el) {
+        tenu.el.classList.remove('is-held');
+        if (!tenu.isCopy) tenu.el.style.display = 'flex';
+    }
+    document.querySelectorAll('.cwrap.drag-over, .bb-epingles.drag-over')
+        .forEach((pool) => pool.classList.remove('drag-over'));
+    if (pluginDragPlaceholder.parentNode) pluginDragPlaceholder.parentNode.removeChild(pluginDragPlaceholder);
     setFloatingGhostState(false);
 });
 
@@ -10259,6 +10379,41 @@ function basculerLOrientationDeLaBarre(force) {
 // UN TIROIR OUVERT MAIS RANGÉ HORS DE L'ÉCRAN N'OCCUPE PAS LA PLACE. Le mode
 // Focus et l'écran nu le font coulisser dehors sans lui retirer sa classe :
 // qui se fie à « closed » se gare sous un meuble qui n'est plus là.
+// CE QUE LA BANDE DU BAS PREND, POUR QUI SE GARE AU BORD DU BAS.
+//
+// « Quand on est en plein écran avec le PDF et qu'il y a le tiroir du bas, on
+//   ne voit pas la barre de style. »
+//
+// Mesuré : la barre du document se pose à vingt pixels du bas quand on
+// projette, celle du style juste au-dessus, la pastille de la colonne dans le
+// coin — et la bande du bas, quand on la rappelle, vient s'asseoir sur les
+// trois. Cinquante-deux pixels opaques par-dessus des meubles de quarante-
+// quatre : il n'en dépassait qu'un liseré.
+//
+// Ces placements dataient d'avant la bande. Ils savaient s'écarter d'un
+// tiroir ; personne ne leur avait dit qu'il y avait un nouveau meuble au même
+// bord. Une seule fonction le dit maintenant, et tous la lisent.
+//
+// ON LIT LA CLASSE, PAS LE RECTANGLE — même leçon que « tiroirEnPlace » juste
+// en dessous : pendant le quart de seconde du glissement, le rectangle vaut
+// un entre-deux, et la barre se poserait selon l'instant où on l'a regardée.
+function basPrisParLaBande() {
+    if (!(window.dispositionNouvelle && window.dispositionNouvelle())) return 0;
+    if (document.body.classList.contains('bandes-rentrees')) return 0;
+    const b = document.getElementById('bande-bas');
+    return b ? (b.offsetHeight || 52) : 0;
+}
+window.basPrisParLaBande = basPrisParLaBande;
+
+// La bande vient de partir ou de revenir : ce qui se gare au bord du bas se
+// repose. On ne touche pas à la visibilité — on replace, on ne montre pas.
+function replacerCeQuiVitEnBas() {
+    if (typeof placerLaBarreDuDocument === 'function') placerLaBarreDuDocument();
+    if (typeof placerLaBarreStyle === 'function') placerLaBarreStyle();
+    if (typeof rangerLesDeuxBarres === 'function') rangerLesDeuxBarres();
+}
+window.replacerCeQuiVitEnBas = replacerCeQuiVitEnBas;
+
 function tiroirEnPlace(el) {
     if (!el || el.classList.contains('closed')) return false;
     // ON NE LIT NI L'OPACITÉ NI LE RECTANGLE : pendant les trois dixièmes de
@@ -10394,7 +10549,11 @@ function placerLaBarreDuDocument() {
         // d'elle (voir « poserLeTiroirDesMorceaux »), et non à la barre de
         // fuir : « il faut qu'elle reste en bas si elle l'était ».
         barre.style.top = 'auto';
-        barre.style.bottom = '20px';
+        // AU-DESSUS DE LA BANDE QUAND ELLE EST LÀ. « Elle ne bouge pas d'un
+        // pouce » vaut contre les meubles qui VIENNENT se poser près d'elle ;
+        // la bande, elle, est opaque et pleine largeur : rester dessous, ce
+        // n'est pas tenir sa place, c'est disparaître.
+        barre.style.bottom = (20 + basPrisParLaBande()) + 'px';
         if (typeof poserLeTiroirDesMorceaux === 'function') poserLeTiroirDesMorceaux();
         signalerLaBarreDuDocument(barre);
         return;
@@ -10862,7 +11021,7 @@ function placerLaBarreStyle() {
     barStyle.style.right = 'auto';
     if (enFocus) {
         barStyle.style.top = 'auto';
-        barStyle.style.bottom = '16px';
+        barStyle.style.bottom = (16 + basPrisParLaBande()) + 'px';
         return;
     }
     const tiroirHaut = document.getElementById('bar-plugins');
@@ -23880,6 +24039,12 @@ function majBarreDocument() {
     // sans passer par la sortie. Sans cela, soixante-douze pixels de mobilier
     // restaient au bord d'un tableau ordinaire.
     if (typeof syncLaVueDuRail === 'function') syncLaVueDuRail();
+    // ET LA COLONNE NE RESTE QUE LE TEMPS DE LA PROJECTION. Même raison, même
+    // endroit : une projection qui finit sans passer par la sortie ne doit pas
+    // laisser derrière elle une colonne visible sur un tableau nu.
+    document.body.classList.toggle('colonne-en-projection',
+        document.body.classList.contains('disposition-nouvelle')
+        && typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0);
     placerLaBarreDuDocument();
     // « Présenter » a une place fixe au coin de l'écran : elle se rafraîchit
     // ici, où passent tous les changements de sélection et de présentation.
@@ -23926,6 +24091,25 @@ function majBarreDocument() {
         document.getElementById('doc-outil-texte').classList.toggle('actif', mode === 'text');
         document.getElementById('doc-outil-cache').classList.toggle('actif',
             mode === 'rectangle' && typeof cacheBlanc !== 'undefined' && cacheBlanc);
+        // LE POINTEUR, LE CRAYON ET LE TEXTE S'EFFACENT QUAND LA COLONNE EST
+        // LÀ — ET SEULEMENT LÀ.
+        //
+        // J'avais d'abord dit qu'ils étaient des doublons de la colonne, donc
+        // supprimables. C'était faux tant que projeter rangeait la colonne :
+        // ils étaient alors les SEULS instruments devant la classe. Depuis
+        // qu'elle reste, ils le sont pour de bon — les mêmes trois gestes, à
+        // deux endroits de l'écran, dont l'un porte en plus la couleur et
+        // l'épaisseur.
+        //
+        // Mais la raison pour laquelle ils existaient tient toujours dès que
+        // la colonne s'en va : rangée au quai, ou cachée par le tableau nu,
+        // ils reviennent. On ne laisse jamais une page projetée sans crayon.
+        // Le cache blanc, lui, n'est nulle part ailleurs : il reste.
+        const colonneLa = typeof laColonneEstSousLaMain === 'function' && laColonneEstSousLaMain();
+        ['doc-outil-main', 'doc-outil-crayon', 'doc-outil-texte'].forEach(id => {
+            const b = document.getElementById(id);
+            if (b) b.style.display = colonneLa ? 'none' : '';
+        });
     }
 
     // UN OUTIL PRIS MONTRE SA FAMILLE.
@@ -24086,7 +24270,13 @@ function majBarreDocument() {
     // ranger, les barres sont là.
     const bBarres = document.getElementById('doc-barres');
     if (bBarres) {
-        bBarres.style.display = (unDocument && etatPlein > 0) ? 'inline-flex' : 'none';
+        // DANS LA NOUVELLE DISPOSITION IL N'A PLUS D'OBJET : la colonne reste
+        // pendant qu'on projette, les outils SONT par-dessus la page. Un
+        // bouton qui promet ce qu'on a déjà sous la main ne ferait que
+        // retirer l'écran nu en croyant rendre un crayon.
+        const outilsDejaLa = typeof laColonneResteEnProjection === 'function'
+            && laColonneResteEnProjection();
+        bBarres.style.display = (unDocument && etatPlein > 0 && !outilsDejaLa) ? 'inline-flex' : 'none';
         bBarres.classList.toggle('actif', etatPlein === 2);
         bBarres.setAttribute('data-tooltip', etatPlein === 2
             ? 'Ranger les outils : la page seule'
@@ -32061,6 +32251,15 @@ function dockFloatingToolbar(bar) {
 // meuble qui mange le haut et le bas de la page qu'on vient de projeter.
 function sortirDeLEcranNuPourLesOutils() {
     if (!document.body.classList.contains('focus-mode')) return false;
+    // LA COLONNE QUI RESTE N'A PAS À FAIRE SORTIR DE L'ÉCRAN NU. Dans
+    // l'ancienne disposition, une barre rappelée du quai pendant la projection
+    // serait revenue invisible : il fallait quitter l'écran nu pour la voir.
+    // Dans la nouvelle, la colonne se voit pendant qu'on projette — la
+    // rappeler ne doit donc rien changer d'autre que la page, qui s'écarte.
+    if (typeof laColonneResteEnProjection === 'function' && laColonneResteEnProjection()
+        && typeof presentationEnCours !== 'undefined' && presentationEnCours) {
+        return false;
+    }
     if (typeof presentationEnCours !== 'undefined' && presentationEnCours) {
         presentationAvecBarres = true;
         if (typeof rangerLesTiroirs === 'function') rangerLesTiroirs();
@@ -32081,6 +32280,7 @@ function restoreFloatingToolbar(barId) {
     updateFloatingDockPositions();
     persistFloatingToolbar(bar);
     sortirDeLEcranNuPourLesOutils();
+    if (barId === 'system-toolbar-main' && typeof laColonneAChange === 'function') laColonneAChange();
 }
 
 function minimizeFloatingToolbar(bar) {
@@ -32090,6 +32290,7 @@ function minimizeFloatingToolbar(bar) {
     dockFloatingToolbar(bar);
     majLeQuai(true);
     persistFloatingToolbar(bar);
+    if (bar.id === 'system-toolbar-main' && typeof laColonneAChange === 'function') laColonneAChange();
 }
 
 function getStoredFloatingToolbars() {
@@ -32633,6 +32834,12 @@ function renderFloatingToolbar(toolbar) {
         }
         document.removeEventListener('pointermove', moveBar);
         document.removeEventListener('pointerup', stopBar);
+        // LA COLONNE DIT OÙ ON L'A LÂCHÉE : à un bord, détachée. C'est le
+        // geste qui la fait « passer de l'un à l'autre facilement ».
+        if (toolbar.id === 'system-toolbar-main'
+            && typeof window.laColonneVientDEtreLachee === 'function') {
+            window.laColonneVientDEtreLachee(bar);
+        }
     };
 
     head.addEventListener('pointerdown', (e) => {
@@ -33989,7 +34196,8 @@ function cadreUtile() {
     const el = document.getElementById('board');
     const L = (el && el.clientWidth) || window.innerWidth;
     const H = (el && el.clientHeight) || window.innerHeight;
-    const r = (typeof reserveDuRail === 'function') ? reserveDuRail() : { gauche: 0, droite: 0 };
+    const r = (typeof reserveDeLaProjection === 'function')
+        ? reserveDeLaProjection() : { gauche: 0, droite: 0 };
     // Une réserve ne peut pas manger l'écran : sur un écran minuscule, mieux
     // vaut un rail à cheval sur la page qu'une page de huit pixels.
     const utile = L - r.gauche - r.droite;
@@ -34298,7 +34506,10 @@ function presenterLeDocument(cadrageVoulu, options) {
         && typeof toggleFocusMode === 'function') toggleFocusMode();
     // Les outils ne disparaissent pas, ils se rangent : le quai les garde à
     // portée de doigt pendant qu'on projette.
-    rangerLesOutilsPourProjeter();
+    // SAUF DANS LA NOUVELLE DISPOSITION, OÙ LA COLONNE RESTE — voir
+    // « reserveDeLaColonne ». La classe qui la garde visible se lève dans
+    // « majBarreDocument », appelée plus bas, avant le cadrage.
+    if (!laColonneResteEnProjection()) rangerLesOutilsPourProjeter();
     // Le rail prend sa place AVANT qu'on cadre : la page se posera dans ce qui
     // reste, et non l'inverse.
     if (typeof poserLeRail === 'function') poserLeRail();
@@ -34597,6 +34808,105 @@ function reserveDuRail() {
         : { gauche: 0, droite: RAIL_LARGEUR };
 }
 window.reserveDuRail = reserveDuRail;
+
+// ==============================================================================
+// LA COLONNE RESTE PENDANT QU'ON PROJETTE
+//
+// « Quand je projette un PDF, j'ai besoin d'écrire et tracer. Serait-ce
+//   choquant si on avait une barre fixe d'outils à gauche — ou à droite, et qui
+//   passe de l'un à l'autre facilement — et qu'on peut détacher ? »
+//
+// Non, et la question m'a corrigé. Projeter rangeait la colonne entière : il
+// ne restait, devant la classe, que les trois instruments de la barre du
+// document. Ni couleur choisie d'avance, ni règle, ni compas, ni surligneur —
+// il fallait SORTIR de la projection pour aller les chercher.
+//
+// Dans la nouvelle disposition, la colonne reste donc. Et puisqu'elle occupe
+// un bord, la page ne passe pas dessous : c'est le principe du rail, qu'on
+// avait retiré — non parce qu'il était faux, mais parce qu'il réservait un
+// bord pour une barre que personne n'avait demandée, et le bord OPPOSÉ à la
+// colonne. Ici la réserve est celle du meuble qu'on a demandé, et elle n'est
+// prise que sur UN bord : le sien.
+//
+// TROIS ÉTATS, ET UN SEUL RÉSERVE :
+//   — au bord gauche ou au bord droit : la page s'écarte d'elle ;
+//   — détachée, posée où l'on veut : elle flotte par-dessus la page, comme
+//     n'importe quelle barre qu'on a posée là exprès, et la page garde tout ;
+//   — rangée au quai : elle n'occupe rien, la page reprend tout.
+//
+// ON LIT « offsetLeft » ET « offsetWidth », PAS LE RECTANGLE. Ce sont les
+// valeurs de la mise en page, que ni l'opacité ni une transformation en cours
+// ne font mentir — la leçon des bandes en transition, encore.
+// ==============================================================================
+function laColonne() { return document.getElementById('system-toolbar-main'); }
+
+// Vrai dans la nouvelle disposition : c'est elle qui garde sa colonne.
+function laColonneResteEnProjection() {
+    return document.body.classList.contains('disposition-nouvelle');
+}
+window.laColonneResteEnProjection = laColonneResteEnProjection;
+
+function reserveDeLaColonne() {
+    const rien = { gauche: 0, droite: 0 };
+    if (!laColonneResteEnProjection()) return rien;
+    if (!(typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0)) return rien;
+    const c = laColonne();
+    if (!c || c.classList.contains('minimized')) return rien;
+    if (typeof window.laColonneEstDetachee === 'function' && window.laColonneEstDetachee()) return rien;
+    const l = c.offsetWidth;
+    if (!l) return rien;
+    const g = c.offsetLeft;
+    // HUIT PIXELS D'AIR : une page collée au meuble se lit comme coincée
+    // dessous.
+    const aDroite = typeof window.laColonneEstADroite === 'function' && window.laColonneEstADroite();
+    return aDroite
+        ? { gauche: 0, droite: Math.max(0, Math.round(window.innerWidth - g)) + 8 }
+        : { gauche: Math.max(0, Math.round(g + l)) + 8, droite: 0 };
+}
+window.reserveDeLaColonne = reserveDeLaColonne;
+
+// CE QUE LA PROJECTION RÉSERVE, QUEL QUE SOIT LE MEUBLE. Le rail dans
+// l'ancienne disposition, la colonne dans la nouvelle — jamais les deux,
+// puisque le rail n'existe pas là où la colonne reste. « cadreUtile » ne
+// connaît que cette fonction : un cadrage qui choisirait lui-même son meuble
+// finirait par n'être juste que dans une des deux dispositions.
+function reserveDeLaProjection() {
+    const rail = reserveDuRail();
+    if (rail.gauche || rail.droite) return rail;
+    return reserveDeLaColonne();
+}
+window.reserveDeLaProjection = reserveDeLaProjection;
+
+// LA COLONNE VIENT DE CHANGER DE PLACE, DE LARGEUR OU D'ÉTAT.
+//
+// « Une page qui se recadre au milieu d'une leçon fait sauter la classe d'un
+// cran chaque fois que le maître range un meuble » : c'est toujours vrai, et
+// c'est pourquoi les BANDES ne recadrent rien. La colonne, elle, est le seul
+// meuble dont le déplacement soit une demande faite à la page — on la range
+// POUR que la page reprenne tout, on la change de côté pour écrire de
+// l'autre. Ne pas recadrer, ici, laisserait la page sous la colonne ou un
+// vide là où elle n'est plus.
+function laColonneAChange() {
+    if (!laColonneResteEnProjection()) return false;
+    if (!(typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0)) return false;
+    if (typeof recadrerLaPresentation === 'function') recadrerLaPresentation();
+    if (typeof majBarreDocument === 'function') majBarreDocument();
+    return true;
+}
+window.laColonneAChange = laColonneAChange;
+
+// Est-elle là, sous la main ? C'est ce qui décide si la barre du document a
+// encore à porter le pointeur, le crayon et le texte.
+function laColonneEstSousLaMain() {
+    if (!laColonneResteEnProjection()) return false;
+    const c = laColonne();
+    if (!c || c.classList.contains('minimized')) return false;
+    const b = document.body;
+    // Le tableau nu la cache — sauf pendant la projection, où elle reste.
+    if (b.classList.contains('focus-mode') && !b.classList.contains('colonne-en-projection')) return false;
+    return true;
+}
+window.laColonneEstSousLaMain = laColonneEstSousLaMain;
 
 // Le rond : combien de morceaux attendent. Il vaut zéro hors découpage, et
 // c'est alors l'onglet tout entier qui n'a rien à montrer.
@@ -35042,7 +35352,7 @@ function basculerLesBarresDeLaPresentation() {
     // « Montrer les outils » est une demande explicite : on rend la barre quel
     // que soit celui qui l'avait rangée (voir « rendreLesOutilsMaintenant »).
     if (avec) rendreLesOutilsMaintenant();
-    else rangerLesOutilsPourProjeter();
+    else if (!laColonneResteEnProjection()) rangerLesOutilsPourProjeter();
     // Le rail s'efface quand on demande TOUS les outils, et revient avec la
     // page seule. Sa réserve, elle, ne bouge pas : la page ne saute pas.
     if (typeof poserLeRail === 'function') poserLeRail();
@@ -53036,7 +53346,14 @@ setTimeout(() => {
         // tiroir s'est réorganisé, et il était de toute façon caché tant que le
         // tiroir est replié : envoyer quelqu'un regarder « en bas à droite »,
         // c'était l'envoyer vers un endroit vide.
-        showToast("💡 L'aide (?) vous attend dans le tiroir du bas.");
+        // ET DANS LA NOUVELLE DISPOSITION, IL N'Y A PLUS DE TIROIR DU BAS.
+        // Vu sur une capture en éprouvant le quai : l'astuce du premier
+        // démarrage envoyait chercher l'aide dans un meuble supprimé — la
+        // même faute que « en bas à droite », une disposition plus tard.
+        const nouvelle = window.dispositionNouvelle && window.dispositionNouvelle();
+        showToast(nouvelle
+            ? "💡 L'aide vous attend dans « Tous les outils », sous « Raccourcis »."
+            : "💡 L'aide (?) vous attend dans le tiroir du bas.");
         localStorage.setItem('auTableau_welcome_v2', 'true');
     }
 }, 1000);
@@ -53301,7 +53618,25 @@ function cadrerSurLaFeuille() {
 
 
 // Un panneau flottant partagé par tous les appuis longs
+// OÙ L'ON VIENT D'APPUYER, pour les panneaux dont le bouton n'est pas à
+// l'écran (voir « ouvrirPanneauAppui »). Une position, jamais une durée.
+let dernierAppuiPourPanneau = null;
+let placeGardeeDuPanneau = null;
+window.addEventListener('pointerdown', (e) => {
+    dernierAppuiPourPanneau = { x: e.clientX, y: e.clientY };
+    // Un nouvel appui ailleurs : la place qu'on gardait pour un panneau qui
+    // se rouvre n'a plus de raison d'être — sauf si l'appui est DANS ce
+    // panneau, auquel cas c'est justement lui qui va se rouvrir.
+    const panneau = document.getElementById('panneau-appui');
+    if (!panneau || !panneau.contains(e.target)) placeGardeeDuPanneau = null;
+}, true);
+
 function ouvrirPanneauAppui(bouton, titre, entrees) {
+    // LA PLACE SE GARDE D'UN CHOIX AU SUIVANT. Le papier, l'aimant se
+    // règlent en plusieurs gestes et se rouvrent après chacun : on note où
+    // était le panneau avant de le refermer.
+    const place = (placeGardeeDuPanneau && placeGardeeDuPanneau.titre === titre)
+        ? placeGardeeDuPanneau : null;
     fermerPanneauAppui();
     const panneau = document.createElement('div');
     panneau.className = 'reglages-popup visible panneau-appui';
@@ -53361,6 +53696,7 @@ function ouvrirPanneauAppui(bouton, titre, entrees) {
         b.className = 'rp-choix' + (entree.actif ? ' actif' : '');
         b.innerText = entree.nom;
         b.addEventListener('click', () => {
+            placeGardeeDuPanneau = { titre, gauche: panneau.offsetLeft, haut: panneau.offsetTop };
             try { entree.action(); } catch (err) { console.error(err); }
             fermerPanneauAppui();
         });
@@ -53370,11 +53706,41 @@ function ouvrirPanneauAppui(bouton, titre, entrees) {
     document.body.appendChild(panneau);
 
     // Posé près du bouton, sans jamais sortir de l'écran
-    const r = bouton.getBoundingClientRect();
+    let r = bouton.getBoundingClientRect();
     const p = panneau.getBoundingClientRect();
+    // ET QUAND LE BOUTON N'EST PAS À L'ÉCRAN, PRÈS DU DOIGT.
+    //
+    // « Je ne trouve pas l'endroit pour changer le fond (cahier et autre). »
+    // Le papier a désormais plusieurs portes — les réglages, le catalogue,
+    // une épingle, le menu de la page — et toutes appellent le même bouton,
+    // qui dort dans un tiroir qu'on n'affiche plus. Un bouton sans boîte
+    // mesure zéro sur zéro : le panneau s'ouvrait dans le coin haut gauche,
+    // à un écran de l'endroit où l'on venait d'appuyer. On croyait que rien
+    // ne s'était passé.
+    //
+    // Il s'ouvre donc là où l'on a appuyé ; et quand il se rouvre après un
+    // choix, il reste où il était — sinon il sauterait sous le doigt à
+    // chaque papier essayé.
+    const sansBoite = r.width === 0 && r.height === 0;
+    if (sansBoite && dernierAppuiPourPanneau) {
+        const a = dernierAppuiPourPanneau;
+        r = { left: a.x - p.width / 2, right: a.x + p.width / 2, top: a.y - 14, bottom: a.y + 14 };
+    }
     let gauche = Math.min(r.left, window.innerWidth - p.width - 10);
     let haut = r.top - p.height - 10;
     if (haut < 10) haut = Math.min(r.bottom + 10, window.innerHeight - p.height - 10);
+    // ET JAMAIS SUR LA BANDE. Appelé depuis une épingle, le doigt est DANS
+    // la bande du bas : « au-dessus du doigt » mordait encore dessus de
+    // quelques pixels, juste assez pour couvrir le bord des épingles.
+    if (sansBoite && typeof basPrisParLaBande === 'function' && basPrisParLaBande()) {
+        const plafond = window.innerHeight - basPrisParLaBande() - p.height - 8;
+        if (plafond >= 10) haut = Math.min(haut, plafond);
+    }
+    if (sansBoite && place) {
+        gauche = Math.min(place.gauche, window.innerWidth - p.width - 10);
+        haut = Math.min(place.haut, window.innerHeight - p.height - 10);
+    }
+    placeGardeeDuPanneau = null;
     panneau.style.position = 'fixed';
     panneau.style.left = Math.max(10, gauche) + 'px';
     panneau.style.top = Math.max(10, haut) + 'px';
@@ -58189,7 +58555,10 @@ window.addEventListener('load', () => {
     // « geometrie » doit trouver les outils de géométrie sans son accent.
     const cherchableDe = (b) => sansAccent(
         nomDe(b) + ' ' + (b.getAttribute('data-tooltip') || b.title || '')
-        + ' ' + (b.dataset.category || ''));
+        + ' ' + (b.dataset.category || '')
+        // ET LES AUTRES NOMS DE LA CHOSE : on demande un « fond » ou un
+        // « cahier », l'application dit « papier ».
+        + ' ' + (b.dataset.mots || ''));
 
     function lesFamilles() {
         const compte = new Map();
@@ -58324,9 +58693,18 @@ window.addEventListener('load', () => {
             // rien. Ici le catalogue ne fait que montrer et désigner ; c'est la
             // grille qui agit, exactement comme quand on y clique.
             carte.addEventListener('click', () => {
+                // On vient de la glisser et de la relâcher sur elle-même :
+                // c'était un renoncement, pas une demande.
+                if (typeof unGlissementDOutilVientDeFinir === 'function'
+                    && unGlissementDOutilVientDeFinir()) return;
                 fermerLeCatalogue();
                 b.click();
             });
+            // ET ELLE SE GLISSE VERS LE QUAI, OU VERS UNE BARRE — voir
+            // « armerLesCartes ». Elle ne porte que son identifiant : c'est la
+            // grille qui écoute, une fois pour toutes.
+            carte.dataset.outilId = b.dataset.pluginKey || b.dataset.pluginId
+                || b.getAttribute('data-tooltip') || b.title || '';
             case_.appendChild(carte);
 
             // L'ÉTOILE — ET C'EST CELLE DE L'APPLICATION, PAS UNE SECONDE.
@@ -58496,7 +58874,38 @@ window.addEventListener('load', () => {
         if (typeof equiperFenetre === 'function') {
             equiperFenetre(boite, ID, { toujours: true, titre: 'Tous les outils' });
         }
+        armerLesCartes(boite);
         return boite;
+    }
+
+    // LES CARTES SE GLISSENT VERS LE QUAI, OU VERS UNE BARRE.
+    //
+    // C'est le geste des barres composées, repris tel quel : même fantôme,
+    // même marque, même lâcher — la carte reste où elle est, c'est une copie
+    // qui part au bout du doigt.
+    //
+    // UNE SEULE ÉCOUTE, SUR LA GRILLE. Le catalogue rebâtit ses quatre-vingt-
+    // onze cartes à chaque lettre tapée dans la recherche : on n'attache donc
+    // rien aux cartes elles-mêmes. On arme ici, par délégation, le même état
+    // que « bindPluginDragGhost » ; la suite du geste — le départ au huitième
+    // pixel, le survol des zones, le lâcher — est celle de tout le monde.
+    function armerLesCartes(boite) {
+        const grille = boite.querySelector('.cat-grille');
+        if (!grille) return;
+        grille.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return;
+            const carte = e.target.closest('.cat-carte');
+            if (!carte) return;
+            const id = (typeof normalizePluginId === 'function')
+                ? normalizePluginId(carte.dataset.outilId) : carte.dataset.outilId;
+            if (!id) return;
+            outilArme = {
+                bouton: carte, isCopy: true,
+                depart: { x: e.clientX, y: e.clientY },
+                outil: { id, el: carte, source: grille, sourceKind: 'catalogue',
+                         sourceToolbarId: '', isCopy: true }
+            };
+        });
     }
 
     function ouvrirLeCatalogue() {
@@ -58517,6 +58926,12 @@ window.addEventListener('load', () => {
 
     window.ouvrirLeCatalogue = ouvrirLeCatalogue;
     window.fermerLeCatalogue = fermerLeCatalogue;
+    // Le quai vient de changer la liste des favoris : les étoiles suivent,
+    // si le catalogue est sous les yeux. Fermé, il se remplira en s'ouvrant.
+    window.rafraichirLeCatalogue = () => {
+        const boite = document.getElementById(ID);
+        if (boite && boite.style.display !== 'none') remplir(boite);
+    };
 
     // LA LOUPE OUVRE LE CATALOGUE — mais seulement derrière le drapeau.
     //
@@ -58792,6 +59207,9 @@ window.addEventListener('load', () => {
                 ? clonePluginButton(src, id) : null;
             if (copie) {
                 copie.classList.add('bb-outil');
+                // ELLE VIENT DU QUAI, et le geste qui la prend le sait : on la
+                // DÉPLACE le long de la bande, on la retire en la sortant.
+                copie.dataset.dragSourceKind = 'quai';
                 z.appendChild(copie);
             }
         });
@@ -59003,11 +59421,105 @@ window.addEventListener('load', () => {
         // pixels d'appui. On garde la pastille.
     }
 
+    // =====================================================================
+    // LE QUAI : ON ÉPINGLE, ON DÉPLACE ET ON RETIRE DANS LA BANDE MÊME
+    //
+    // « Je voulais aussi parler des favoris qui sont dans la barre du bas :
+    //   il faut pouvoir les mettre, les enlever, les déplacer LÀ. Pour
+    //   l'instant j'ai l'impression qu'ils sont inactifs. »
+    //
+    // J'AVAIS D'ABORD ÉCRIT ICI QU'ILS CLIQUAIENT, ET C'ÉTAIT FAUX. Ma mesure
+    // appelait « click() » par programme : les trois témoins ouvraient leur
+    // outil. Un doigt, lui, appuie puis relâche — et entre les deux la bande
+    // était rebâtie, si bien que le clic ne trouvait plus personne (voir
+    // « UNE SEULE ÉCOUTE POUR TOUS LES OUTILS »). L'impression était donc
+    // juste DEUX fois : ils ne se lançaient pas, et l'on ne pouvait ni les
+    // retirer, ni les déplacer, ni en ajouter depuis la bande.
+    //
+    // ON N'INVENTE PAS UN GESTE, ON REPREND CELUI DES BARRES. L'application
+    // sait déjà faire tout cela pour une barre composée : glisser un outil
+    // dedans l'y pose, le long le déplace, dehors le retire dans un petit
+    // nuage. Le quai devient une zone de dépôt de la même mécanique — même
+    // fantôme, même marque en pointillés, même nuage. Qui a composé une
+    // barre sait déjà se servir du quai, et l'inverse.
+    //
+    // ET AUCUN APPUI MAINTENU. C'est la DISTANCE qui distingue : huit pixels
+    // de glissement, et l'on tient l'épingle ; moins, c'est un clic, et
+    // l'outil s'ouvre comme avant.
+    //
+    // L'ÉTOILE DU CATALOGUE RESTE : on ne retire aucun chemin, on en ajoute
+    // un sur place. Les deux écrivent la même liste, « board_favorites ».
+    // =====================================================================
+    const cle = (id) => (typeof normalizePluginId === 'function')
+        ? normalizePluginId(id) : String(id || '').trim();
+
+    function ecrireLesFavoris(liste) {
+        if (typeof saveFavoriteToolIds === 'function') saveFavoriteToolIds(liste);
+        // Les étoiles de la grille, puis celles du catalogue s'il est ouvert,
+        // puis la bande : trois vues d'une seule liste.
+        if (typeof syncDrawerFavoriteStars === 'function') syncDrawerFavoriteStars();
+        if (typeof window.rafraichirLeCatalogue === 'function') window.rafraichirLeCatalogue();
+        rafraichir();
+    }
+
+    function poserAuQuai(id, rang) {
+        const n = cle(id);
+        if (!n) return false;
+        // UN OUTIL QUI N'EXISTE PAS NE S'ÉPINGLE PAS. Sans cette garde, un
+        // identifiant que la page ne sait pas retrouver entrait dans la
+        // liste, ne produisait aucune épingle, et décalait d'un cran le
+        // « +N » de tous les autres.
+        if (typeof getPluginSourceButton === 'function' && !getPluginSourceButton(n)) return false;
+        const avant = (typeof getFavoriteToolIds === 'function') ? getFavoriteToolIds().map(cle) : [];
+        const liste = avant.filter(x => x !== n);
+        const r = (typeof rang === 'number' && rang >= 0) ? Math.min(rang, liste.length) : liste.length;
+        liste.splice(r, 0, n);
+        ecrireLesFavoris(liste);
+        if (typeof showToast === 'function' && !avant.includes(n)) showToast('Épinglé dans la bande');
+        return true;
+    }
+    window.poserAuQuai = poserAuQuai;
+
+    function retirerDuQuai(id) {
+        const n = cle(id);
+        const avant = (typeof getFavoriteToolIds === 'function') ? getFavoriteToolIds().map(cle) : [];
+        if (!avant.includes(n)) return false;
+        ecrireLesFavoris(avant.filter(x => x !== n));
+        // ON DIT OÙ IL EST PARTI. Une épingle qui disparaît sans un mot, c'est
+        // un outil qu'on croit avoir supprimé : il est toujours au catalogue.
+        if (typeof showToast === 'function') showToast('Retiré de la bande — il reste dans « Tous les outils »');
+        return true;
+    }
+    window.retirerDuQuai = retirerDuQuai;
+
+    // CE QUE LA BANDE MONTRE, EN UNE LIGNE : la liste des favoris, et pour
+    // chacun si son outil existe déjà (un greffon arrive parfois après nous).
+    function signatureDesEpingles() {
+        const ids = (typeof getFavoriteToolIds === 'function') ? getFavoriteToolIds() : [];
+        return ids.map((id, i) => {
+            const la = i < 6 && typeof getPluginSourceButton === 'function' && getPluginSourceButton(id);
+            return id + (la ? '' : '?');
+        }).join('\u0001');
+    }
+
     function rafraichir() {
         const bande = document.getElementById(ID);
         if (!bande) return;
         const z = bande.querySelector('.bb-epingles');
-        if (z) remplirLesEpingles(z);
+        // ON NE REBÂTIT QUE CE QUI A CHANGÉ. La grille qu'on regarde bouge
+        // pour bien d'autres raisons qu'une étoile — un survol, un outil
+        // actif — et rebâtir les épingles à chacun de ces frémissements,
+        // c'était retirer le bouton de sous le doigt qui venait de le
+        // presser : le clic ne trouvait plus personne. Une épingle ne
+        // change que si la liste des favoris change ; on le vérifie avant
+        // de toucher à quoi que ce soit.
+        if (z) {
+            const signe = signatureDesEpingles();
+            if (z.dataset.signe !== signe || !z.firstChild) {
+                remplirLesEpingles(z);
+                z.dataset.signe = signe;
+            }
+        }
         suivreLEtatDesPages();
         ajusterLesEpingles();
         poserLeDepart();
@@ -60040,7 +60552,17 @@ function equilibrerLesCloisons(corps) {
         { id: 'btn-help', nom: 'Raccourcis clavier', court: 'Raccourcis', rubrique: 'Outils Profs' },
         { id: 'btn-lecture', nom: 'Rejouer la séance', court: 'Rejouer', rubrique: 'Outils Profs' },
         { id: 'btn-coller-tableau', nom: 'Coller', court: 'Coller', rubrique: 'Outils Profs' },
-        { id: 'btn-ranger', nom: 'Ranger l’espace', court: 'Ranger', rubrique: 'Outils Profs' }
+        { id: 'btn-ranger', nom: 'Ranger l’espace', court: 'Ranger', rubrique: 'Outils Profs' },
+        // ET LE PAPIER, QUI FAIT DIX. « Je ne trouve pas l'endroit pour
+        // changer le fond (cahier et autre). » Ce n'est pas un outil qu'on
+        // pose, et je l'avais rangé pour cette raison dans le seul menu de
+        // la page. Mais on CHERCHE un papier comme on cherche un outil —
+        // par son nom, dans la fenêtre qui les montre tous — et l'on veut
+        // pouvoir l'épingler quand on en change à chaque heure. Il entre
+        // donc au catalogue, avec les mots par lesquels on le demande :
+        // personne ne tape « papier » quand il pense « fond » ou « cahier ».
+        { id: 'btn-cycle', nom: 'Papier de la page', court: 'Papier', rubrique: 'Outils Profs',
+          mots: 'fond cahier seyes quadrillage carreaux lignes millimetre points couleur' }
     ];
 
     function raccorder() {
@@ -60057,6 +60579,7 @@ function equilibrerLesCloisons(corps) {
             if (!b.dataset.pluginKey) b.dataset.pluginKey = o.nom;
             if (!b.dataset.category) b.dataset.category = o.rubrique;
             if (!b.dataset.libelle) b.dataset.libelle = o.court;
+            if (o.mots && !b.dataset.mots) b.dataset.mots = o.mots;
             if (!b.getAttribute('data-tooltip') && !b.title) {
                 b.setAttribute('data-tooltip', o.nom);
             }
@@ -60133,8 +60656,44 @@ function equilibrerLesCloisons(corps) {
         requestAnimationFrame(() => {
             if (typeof resizeBoardCanvas === 'function') resizeBoardCanvas();
         });
+        // UN PANNEAU OUVERT PART AVEC SA PORTE. « Séance » et « Réglages »
+        // sont posés sur la bande : la bande rentrée, ils flotteraient
+        // au-dessus de rien, sans la porte qui les referme.
+        if (oui && typeof fermerLesPanneaux === 'function') fermerLesPanneaux();
+        // ET CE QUI VIT AU BORD DU BAS SE REPOSE. La barre du document et
+        // celle du style se garent en bas pendant qu'on projette : elles
+        // montent d'un cran quand la bande revient, et redescendent quand
+        // elle part — voir « basPrisParLaBande ».
+        if (typeof replacerCeQuiVitEnBas === 'function') replacerCeQuiVitEnBas();
+        majLaPoignee();
     }
     window.rentrerLesBandes = rentrer;
+
+    // LA POIGNÉE DIT CE QU'ELLE FERA, DANS LES DEUX SENS.
+    function majLaPoignee() {
+        const p = document.getElementById('bandes-poignee');
+        if (!p) return;
+        const rentrees = document.body.classList.contains(CLASSE);
+        const mot = rentrees ? 'Revoir les bandes' : 'Cacher les bandes';
+        p.setAttribute('aria-label', mot);
+        p.setAttribute('data-tooltip', mot);
+        p.setAttribute('aria-expanded', rentrees ? 'false' : 'true');
+    }
+
+    // UNE BASCULE, ET NON PLUS UN RETOUR SEUL.
+    //
+    // « Et enfin comment cacher les tiroirs du bas, y a pas de bouton. »
+    //
+    // Il n'y en avait pas, et c'était ma faute : les bandes se RENDAIENT par
+    // trois chemins — le bord, Échap, la poignée — mais rien ne les ENVOYAIT,
+    // sinon le plein écran du navigateur. J'avais construit un retour sans
+    // aller. Qui voulait l'écran nu sans passer en plein écran n'avait aucun
+    // geste pour le demander.
+    function basculer() {
+        rentrer(!document.body.classList.contains(CLASSE));
+        return document.body.classList.contains(CLASSE);
+    }
+    window.basculerLesBandes = basculer;
     window.lesBandesSontRentrees = () => document.body.classList.contains(CLASSE);
 
     function lever() {
@@ -60192,12 +60751,30 @@ function equilibrerLesCloisons(corps) {
         // écrire en bas » est vrai quand on tient un instrument.
         const auBord = (y) => y <= 16 || y >= window.innerHeight - 16;
         const laMainEcrit = () => typeof mode !== 'undefined' && mode !== 'pointer';
+        // Huit pixels de garde de chaque côté : la main n'arrive pas droit.
+        const surLaPoignee = (x) => {
+            const p = document.getElementById('bandes-poignee');
+            if (!p) return false;
+            const r = p.getBoundingClientRect();
+            return r.width > 0 && x >= r.left - 8 && x <= r.right + 8;
+        };
         document.addEventListener('pointermove', (e) => {
             if (!document.body.classList.contains(CLASSE)) return;
             if (laMainEcrit()) return;
             // ET UN CONTACT N'EST PAS UN SURVOL, même avec le pointeur : on
             // déplace peut-être une sélection le long du bord.
             if (e.buttons !== 0) return;
+            // NI À L'APLOMB DE LA POIGNÉE. Depuis qu'elle bascule, le bord et
+            // elle se contredisaient, et c'est mesuré : la souris descendait
+            // vers la poignée, le bord rendait les bandes au passage, et
+            // l'appui qui suivait — sur la poignée, ou sur ce qui venait de
+            // prendre sa place — les renvoyait aussitôt. Deux commandes pour
+            // un seul geste, qui s'annulent. Qui vise la poignée veut la
+            // poignée : le bord se tait sur sa largeur, et c'est elle qui
+            // répond.
+            // Seulement au bord du BAS : en haut il n'y a pas de poignée, et
+            // le bord y répond sur toute sa largeur.
+            if (e.clientY > window.innerHeight / 2 && surLaPoignee(e.clientX)) return;
             if (auBord(e.clientY)) rentrer(false);
         }, { passive: true });
 
@@ -60217,8 +60794,14 @@ function equilibrerLesCloisons(corps) {
         const poignee = document.createElement('button');
         poignee.type = 'button';
         poignee.id = 'bandes-poignee';
-        poignee.setAttribute('aria-label', 'Revoir les bandes');
-        poignee.setAttribute('data-tooltip', 'Revoir les bandes');
+        // ELLE EST LÀ DANS LES DEUX ÉTATS, AU MÊME ENDROIT DE LA BANDE.
+        //
+        // Elle ne paraissait que les bandes rentrées : c'était la moitié
+        // d'une poignée. Elle chevauche maintenant le bord haut de la bande
+        // du bas et descend avec elle — c'est la poignée d'un tiroir, celle
+        // que l'ancienne disposition avait sur chacun des siens, et c'est
+        // sous ce nom que la question est arrivée : « cacher les tiroirs du
+        // bas ». On la retrouve donc là où on l'a toujours cherchée.
         poignee.addEventListener('pointerdown', () => {
             // ON N'AVALE PAS LE GESTE, et c'est mesuré.
             //
@@ -60231,9 +60814,16 @@ function equilibrerLesCloisons(corps) {
             // parvient jamais. Les deux lignes se défendaient contre un
             // danger qui n'existe pas, et le contrôle « sans tracer de
             // point » le prouve sans elles.
-            rentrer(false);
+            basculer();
         });
+        // ET AU CLAVIER. « pointerdown » ne vient ni d'Entrée ni d'Espace :
+        // un bouton qu'on atteint à la tabulation et qui ne répond pas est
+        // un bouton cassé pour qui n'a pas de souris. « detail » vaut zéro
+        // quand le clic vient d'une touche — et seulement là, ce qui évite
+        // de basculer deux fois sur un appui du doigt.
+        poignee.addEventListener('click', (e) => { if (e.detail === 0) basculer(); });
         document.body.appendChild(poignee);
+        majLaPoignee();
 
         // ET ÉCHAP REND L'ÉCRAN. Il rend déjà tout le reste ; une touche qui
         // rend tout sauf une chose est une touche qu'on n'ose plus presser.
@@ -60333,6 +60923,12 @@ function equilibrerLesCloisons(corps) {
         },
         {
             titre: 'Le tableau', icone: 'tableau', entrees: [
+                // LE PAPIER, EN TÊTE, ET IL DIT « CAHIER ». « Je ne trouve
+                // pas l'endroit pour changer le fond (cahier et autre). » Il
+                // n'était que dans le menu du rang « 1/1 » — une porte que
+                // rien n'annonce. Qui cherche un réglage ouvre « Réglages » :
+                // il y est, sous les mots mêmes de la question.
+                { id: 'btn-cycle', nom: 'Le papier : cahier, quadrillage, couleur…' },
                 { id: 'rp-encre-accrochee', nom: 'L’encre suit ce qu’elle recouvre' },
                 { id: 'rp-pdf-en-grand', nom: 'Projeter le PDF dès qu’il arrive' },
                 // VENU D'« IMPORTER », OÙ IL N'AVAIT RIEN À FAIRE. La
@@ -60474,6 +61070,14 @@ function equilibrerLesCloisons(corps) {
 (function () {
     const CLE_DEPLIEE = 'au_tableau_colonne_depliee';
     const CLE_DROITE = 'au_tableau_colonne_a_droite';
+    // DÉTACHÉE : posée ailleurs qu'à un bord, exprès. « …et qu'on peut
+    // détacher. » Elle flotte alors où on l'a mise, comme une barre composée,
+    // et plus rien ne la ramène à un bord tant qu'on ne l'y repose pas.
+    const CLE_DETACHEE = 'au_tableau_colonne_detachee';
+    // SOIXANTE PIXELS : en deçà, on la REND au bord. Assez large pour qu'un
+    // geste un peu court suffise à la ranger, assez étroit pour qu'on puisse
+    // la poser près du bord sans qu'elle s'y colle malgré soi.
+    const AIMANT_DU_BORD = 60;
 
     const lire = (cle) => {
         try { return localStorage.getItem(cle) === 'oui'; } catch (e) { return false; }
@@ -60598,6 +61202,13 @@ function equilibrerLesCloisons(corps) {
             });
         const colonne = document.getElementById('system-toolbar-main');
         if (!colonne) return;
+        document.body.classList.toggle('colonne-detachee', lire(CLE_DETACHEE));
+        // DÉTACHÉE, ELLE RESTE OÙ ON L'A POSÉE. Mesuré avant d'écrire cette
+        // ligne : on tirait la colonne au milieu de l'écran, et au premier
+        // redimensionnement — ou au premier outil ajouté à une barre — elle
+        // repartait d'elle-même à son bord. « Qu'on peut détacher » n'était
+        // donc vrai que jusqu'au prochain événement.
+        if (lire(CLE_DETACHEE)) return;
         if (lire(CLE_DROITE)) {
             const l = Math.max(8, window.innerWidth - colonne.offsetWidth - 20);
             colonne.style.left = l + 'px';
@@ -60640,7 +61251,13 @@ function equilibrerLesCloisons(corps) {
             }
         }
         ranger(cle, !lire(cle));
+        // DEMANDER UN CÔTÉ, C'EST LA RANGER À CE CÔTÉ : le réglage ne peut pas
+        // dire « à droite » devant une colonne restée au milieu de l'écran.
+        if (cle === CLE_DROITE) ranger(CLE_DETACHEE, false);
         appliquer();
+        // Pendant qu'on projette, la page suit : elle s'écarte du nouveau
+        // côté et reprend l'ancien.
+        if (typeof laColonneAChange === 'function') laColonneAChange();
         if (typeof showToast === 'function') {
             if (cle === CLE_DROITE) {
                 showToast(lire(cle)
@@ -60656,6 +61273,40 @@ function equilibrerLesCloisons(corps) {
 
     window.basculerLaColonneDepliee = () => basculer(CLE_DEPLIEE);
     window.basculerLaColonneADroite = () => basculer(CLE_DROITE);
+    window.laColonneEstDetachee = () => lire(CLE_DETACHEE);
+
+    // ON VIENT DE LA LÂCHER. Trois issues, lues sur l'endroit du lâcher :
+    //
+    //   — contre le bord gauche → elle s'y range, et le réglage le sait ;
+    //   — contre le bord droit  → elle s'y range, et le réglage le sait ;
+    //   — ailleurs              → elle est détachée, et elle y reste.
+    //
+    // C'EST LE GESTE QUI ÉCRIT LE RÉGLAGE, ET NON L'INVERSE. Il y avait un
+    // réglage « La colonne à droite » dans un panneau, et un geste — tirer la
+    // colonne — qui l'ignorait : on la tirait à droite, la classe du corps
+    // disait toujours « à gauche », et la bande du bas continuait de
+    // s'écarter d'une colonne qui n'y était plus. Deux vérités sur le côté.
+    function lachee(barre) {
+        if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
+        if (!barre) return;
+        const g = barre.offsetLeft;
+        const d = g + barre.offsetWidth;
+        if (g <= AIMANT_DU_BORD) {
+            ranger(CLE_DETACHEE, false);
+            ranger(CLE_DROITE, false);
+            // La place de gauche redevient celle d'usine : on vient de la
+            // rendre au bord, pas à l'endroit d'où elle était partie un jour.
+            try { localStorage.removeItem(CLE_AVANT); } catch (e) { /* poste verrouillé */ }
+        } else if (d >= window.innerWidth - AIMANT_DU_BORD) {
+            ranger(CLE_DETACHEE, false);
+            ranger(CLE_DROITE, true);
+        } else {
+            ranger(CLE_DETACHEE, true);
+        }
+        appliquer();
+        if (typeof laColonneAChange === 'function') laColonneAChange();
+    }
+    window.laColonneVientDEtreLachee = lachee;
     window.laColonneEstDepliee = () => lire(CLE_DEPLIEE);
     window.laColonneEstADroite = () => lire(CLE_DROITE);
 

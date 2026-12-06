@@ -229,7 +229,9 @@ module.exports = async function (browser) {
         /retiré/i.test(ouverture.pied) && /tiroir/i.test(ouverture.pied), ouverture.pied);
     // Onze réglages retrouvés du tiroir, les trois états de la colonne, et le
     // réglage des médias venu d'« Importer » — où il n'avait rien à faire.
-    r.egal('il porte les quinze entrées', ouverture.entrees.length, 15);
+    // ET LE PAPIER, QUI FAIT SEIZE : « je ne trouve pas l'endroit pour changer
+    // le fond (cahier et autre) ». Qui cherche un réglage ouvre « Réglages ».
+    r.egal('il porte les seize entrées', ouverture.entrees.length, 16);
 
     // =====================================================================
     // UN CONTRÔLE PAR RÉGLAGE RETROUVÉ

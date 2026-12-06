@@ -321,14 +321,32 @@ module.exports = async function (browser) {
     // pointeur, on ne marque rien, donc aller au bord ne peut être qu'un
     // appel.
     await page.evaluate(() => setMode('pointer'));
+    // À L'APLOMB DE LA POIGNÉE, LE BORD SE TAIT — ET C'EST CE QUI LA REND
+    // UTILISABLE. Elle est devenue une bascule (chapitre 148) : on la vise
+    // pour RENDRE les bandes comme pour les cacher. Si le survol du bord les
+    // rendait pendant qu'on amène le pointeur dessus, l'appui qui suit les
+    // renverrait aussitôt — on cliquait pour les revoir et on les perdait.
+    // Le bord répond donc partout SAUF sur ces quarante pixels, où c'est
+    // l'appui qui décide.
     await page.mouse.move(640, 400);
     await page.mouse.move(640, 795);
+    await page.waitForTimeout(400);
+    r.egal('à l\'aplomb de la poignée, le survol du bas ne rend rien : c\'est l\'appui qui décide',
+        (await page.evaluate(VU)).rentrees, true);
+    await page.mouse.move(300, 400);
+    await page.mouse.move(300, 795);
     await page.waitForTimeout(400);
     const auPointeur = await page.evaluate(VU);
     r.egal('le pointeur en main, le bord du bas rend les bandes',
         auPointeur.rentrees, false);
-    r.egal('et la poignée s\'efface puisqu\'elle ne sert plus',
-        (auPointeur.poignee || { vue: 'absente' }).vue, false);
+    // ELLE NE S'EFFACE PLUS : ELLE MONTE. « Comment cacher les tiroirs du
+    // bas, y a pas de bouton. » Elle ne paraissait qu'une fois les bandes
+    // parties — on savait donc les rappeler, jamais les renvoyer. Elle reste
+    // maintenant, posée sur le bord haut de la bande, et sert dans les deux
+    // sens.
+    const pgRendue = auPointeur.poignee || { vue: 'absente', sousLeBas: -1 };
+    r.egal('et la poignée RESTE, pour pouvoir les cacher de nouveau', pgRendue.vue, true);
+    r.egal('elle est montée sur le bord haut de la bande', pgRendue.sousLeBas, 52);
 
     // Et par le haut.
     await page.evaluate(() => rentrerLesBandes(true));
