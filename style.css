@@ -16296,6 +16296,40 @@ body.disposition-nouvelle .bh-heure:empty {
     display: none;
 }
 
+/* « À AIGUILLES », DANS LA BANDE. Le même cadran que celui qui s'ouvre sur
+   tout l'écran, à la taille de la ligne : vingt-six pixels dans une bande de
+   trente-huit. Ses traits sont ceux de la feuille commune (« .th-… »). */
+body.disposition-nouvelle .bh-heure.bh-cadran,
+body.disposition-nouvelle .bh-heure.bh-porte-horloge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px;
+}
+
+/* La rangée s'aligne sur la ligne d'écriture, et un dessin n'en a pas : il y
+   posait son bord BAS, et tirait la date six pixels sous le milieu de la
+   bande. Dès que l'heure est un dessin, la rangée se centre. */
+body.disposition-nouvelle .bh-droite:has(.bh-cadran, .bh-porte-horloge) {
+    align-items: center;
+}
+
+body.disposition-nouvelle .bh-heure.bh-cadran svg {
+    width: 26px;
+    height: 26px;
+    display: block;
+}
+
+body.disposition-nouvelle .bh-heure.bh-cadran .th-heure,
+body.disposition-nouvelle .bh-heure.bh-cadran .th-minute {
+    transform-box: view-box;
+    transform-origin: 20px 20px;
+}
+
+body.disposition-nouvelle .bh-heure.bh-porte-horloge {
+    color: var(--muted);
+}
+
 body.disposition-nouvelle .bh-date:hover,
 body.disposition-nouvelle .bh-heure:hover,
 body.disposition-nouvelle .bh-date:focus-visible,
@@ -16309,16 +16343,40 @@ body.disposition-nouvelle .bh-heure:focus-visible {
    laisser flotter en plus serait la « seconde source de vérité » que ce
    dépôt refuse partout ailleurs — et deux titres finissent toujours par ne
    plus dire la même chose.
-   L'HORLOGE À AIGUILLES RESTE, ELLE, ET ELLE EST LA SEULE : quand elle est
-   là, la bande ne redit pas l'heure en chiffres. Elle descend seulement
-   sous la bande. */
+   ET LE CADRAN FLOTTANT SE TAIT AUSSI. « Pas la peine d'avoir deux horloges
+   en haut à droite, c'est celle de la barre qui prime. » L'heure est dans la
+   bande — en chiffres, ou en petit cadran si on l'a choisie à aiguilles. */
 body.disposition-nouvelle #project-name-input,
-body.disposition-nouvelle #etat-enregistrement {
-    display: none;
+body.disposition-nouvelle #etat-enregistrement,
+body.disposition-nouvelle #titre-horloge-boite {
+    display: none !important;
 }
 
+/* IL NE RESTE DU BLOC QUE LE POINT OÙ PEND LE MENU DES RÉGLAGES : sous la
+   bande, à droite. Il ne montre rien et ne prend aucun clic — mais il doit
+   EXISTER même date et heure éteintes, sinon le menu qui les rallume n'aurait
+   nulle part où s'ouvrir. Les deux réglages qui parlent du bloc flottant —
+   « date au-dessus du cadran », « remettre en haut à droite » — n'ont plus
+   d'objet ici. */
 body.disposition-nouvelle #project-name-wrapper {
-    top: 46px;
+    display: block !important;
+    top: 38px;
+    right: 8px;
+    left: auto !important;
+    width: 0;
+    height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+}
+
+/* « Remettre la date du jour » remettait la date DANS LE TITRE : ici le titre
+   n'est plus une date, et le nom se retire en vidant son champ. */
+body.disposition-nouvelle #rd-date-dessus,
+body.disposition-nouvelle #rd-replacer,
+body.disposition-nouvelle #rd-remettre {
+    display: none !important;
 }
 
 /* Le coin de l'écran se pose DANS la bande : sans ce calage il flotterait
@@ -16428,6 +16486,101 @@ body.disposition-nouvelle:not(.bandes-rentrees) #barre-ecran > :not(#btn-ecran-p
    Et la bande du bas y gagne quarante-quatre pixels, qu'elle rend aux
    épingles : sur un vidéoprojecteur de 1024, elle n'en montrait plus une.
    ========================================================================= */
+
+/* LE COIN PREND L'HABIT DE LA BANDE.
+
+   « Le bouton plein écran est moche, intègre-le comme les boutons classes et
+     edt en haut à gauche. » Et : « quand on met un PDF en plein écran, on
+     retrouve les anciens boutons en haut à droite. »
+
+   C'est la même remarque deux fois. Le coin gardait le cadre noir épais des
+   barres d'outils — celui d'un meuble posé SUR le tableau — alors qu'il vit
+   dans une bande dont tout le reste est mince et gris. Au repos on n'en
+   voyait qu'un bouton, cerné de noir au bout d'une ligne claire ; en
+   projection ils revenaient à six, et c'était l'ancienne interface entière
+   qui reparaissait dans le coin.
+
+   Ils prennent donc exactement l'habit des deux boutons de gauche : ronds,
+   un filet gris, une ombre légère, l'encre adoucie. La surface qui répond
+   ne change pas — TRENTE-DEUX PIXELS, parce qu'un doigt n'est pas une
+   souris — et aucun ne bouge : seule la peau change. */
+body.disposition-nouvelle #barre-ecran {
+    gap: 6px;
+}
+
+body.disposition-nouvelle #barre-ecran button,
+body.disposition-nouvelle #ecran-pages {
+    border: 1px solid var(--border, #dfe6e9);
+    border-radius: 999px;
+    background: var(--surface, #fff);
+    color: var(--muted, #95a5a6);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+/* (Le rang des pages est UNE pastille : ses flèches n'ont pas de cerne à
+   elles, et c'est « #ecran-pages button », plus haut, qui le leur retire
+   déjà — une seconde règle ici ne changeait rien, mesuré.) */
+
+body.disposition-nouvelle #barre-ecran button:not(:disabled):hover {
+    border-color: var(--accent, #6c5ce7);
+    color: var(--accent, #6c5ce7);
+    background: var(--surface, #fff);
+}
+
+body.disposition-nouvelle #barre-ecran button.actif,
+body.disposition-nouvelle #barre-ecran button[aria-pressed="true"] {
+    border-color: var(--accent, #6c5ce7);
+    color: var(--accent, #6c5ce7);
+}
+
+body.disposition-nouvelle #ecran-sep,
+body.disposition-nouvelle #ecran-sep-2 {
+    display: none !important;
+}
+
+/* LE NOM DU TABLEAU SE CLIQUE, ET IL S'ÉCRIT SUR PLACE.
+
+   « Il faut pouvoir changer le nom du tableau en haut à gauche en cliquant
+     dessus. »
+
+   Le champ d'origine est caché dans cette disposition : la bande le RECOPIAIT
+   sans donner aucun moyen de l'écrire. On lisait « Tableau sans nom » et l'on
+   ne pouvait rien y faire. */
+body.disposition-nouvelle .bh-seance {
+    pointer-events: auto;
+    cursor: text;
+    border-radius: 6px;
+    padding: 2px 6px;
+    margin-left: -6px;
+}
+
+body.disposition-nouvelle .bh-seance.sans-nom {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+body.disposition-nouvelle .bh-seance:hover,
+body.disposition-nouvelle .bh-seance:focus-visible {
+    background: rgba(0, 0, 0, 0.06);
+    outline: none;
+}
+
+body.disposition-nouvelle .bh-seance-champ {
+    pointer-events: auto;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+    width: 240px;
+    max-width: 40vw;
+    height: 28px;
+    padding: 0 8px;
+    margin-left: -6px;
+    border: 1px solid var(--accent, #6c5ce7);
+    border-radius: 6px;
+    background: var(--surface, #fff);
+    outline: none;
+}
 
 /* « hidden » DOIT GAGNER. « #barre-ecran button » pose « display: flex »,
    qui bat l'attribut : c'est la faute qui laissait un jour le rail au bord

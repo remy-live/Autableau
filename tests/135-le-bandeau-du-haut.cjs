@@ -195,10 +195,11 @@ module.exports = async function (browser) {
                     .filter(x => x.getBoundingClientRect().width > 2)
                     .map(x => x.id);
             })(),
-            // ET CE QUI S'Y LISAIT RESTE : l'état d'enregistrement et la date.
-            // L'HEURE N'Y EST PLUS EN CHIFFRES TANT QUE LE CADRAN LA DONNE —
-            // « remplacer celle que l'on a créée » : la bande la répétait à
-            // cinquante pixels du cadran. Le chapitre 153 tient le détail.
+            // ET CE QUI S'Y LISAIT RESTE : l'état d'enregistrement, la date
+            // et l'heure. « C'est celle de la barre qui prime » : j'avais un
+            // temps fait taire la bande devant le cadran flottant, c'était
+            // l'inverse de ce qu'on me demandait. Le chapitre 153 tient le
+            // détail.
             seLit: [...document.querySelectorAll('#bande-haut .bh-etat, '
                 + '#bande-haut .bh-date, #bande-haut .bh-heure')]
                 .filter(e => e.getBoundingClientRect().width > 2)
@@ -209,8 +210,8 @@ module.exports = async function (browser) {
         traverse.dessous, 'board');
     r.egal('et le coin de l\'écran ne porte que le plein écran au repos',
         traverse.coinVu, ['btn-ecran-plein']);
-    r.egal('il ne garde que ce qui se lit : l\'état et la date — l\'heure est sur le cadran',
-        traverse.seLit, ['bh-etat', 'bh-date']);
+    r.egal('il garde ce qui se lit : l\'état, la date et l\'heure',
+        traverse.seLit, ['bh-etat', 'bh-date', 'bh-heure']);
 
     // LA CLASSE ET L'EMPLOI DU TEMPS SONT RANGÉS DANS LA BANDE.
     //
@@ -259,8 +260,8 @@ module.exports = async function (browser) {
             // titre qui finira par se contredire.
             titreEncoreLa: vu('project-name-input'),
             etatEncoreLa: vu('etat-enregistrement'),
-            // L'HORLOGE À AIGUILLES RESTE, ELLE — et elle est la seule à
-            // donner l'heure tant qu'elle est là.
+            // L'HORLOGE FLOTTANTE S'EST TUE AVEC LE RESTE : l'heure est dans
+            // la bande, et nulle part ailleurs.
             //
             // ON MESURE SA BOÎTE, PAS SON « display ». Le sabotage qui la
             // faisait disparaître cachait son PARENT, « #project-name-wrapper »,
@@ -283,17 +284,15 @@ module.exports = async function (browser) {
         suit.etat.trim().length > 0, JSON.stringify(suit.etat));
     r.verifie('le champ d\'origine, lui, s\'est tu', !suit.titreEncoreLa);
     r.verifie('et la pastille d\'enregistrement aussi', !suit.etatEncoreLa);
-    r.verifie('mais l\'horloge à aiguilles reste : c\'est elle qui donne l\'heure',
-        suit.cadran);
+    r.egal('et l\'horloge flottante avec eux : l\'heure est dans la bande', suit.cadran, false);
 
     // L'HEURE EST LISIBLE DU FOND DE LA SALLE. Trente personnes à huit
     // mètres la lisent : elle ne peut pas être à douze pixels comme une
     // mention de panneau de réglages.
     //
-    // ELLE N'EST DANS LA BANDE QUE SI L'ENSEIGNANT L'A VOULUE EN CHIFFRES :
-    // à aiguilles, le cadran la donne et la bande ne la répète pas. On
-    // passe donc « en chiffres » par le réglage lui-même, on lit, et l'on
-    // rend le cadran.
+    // ELLE EST EN CHIFFRES TANT QU'ON N'A RIEN CHOISI, et le réglage « à
+    // aiguilles » la change en petit cadran sans la sortir de la bande. On
+    // passe par le réglage lui-même, on lit, et l'on rend les chiffres.
     const heure = await page.evaluate(async () => {
         const el = document.querySelector('#bande-haut .bh-heure');
         if (!el) return { avant: '(absente)', texte: '', taille: -1 };
@@ -311,9 +310,14 @@ module.exports = async function (browser) {
         };
         choisir('aiguilles');
         await new Promise(k => setTimeout(k, 150));
+        lu.petitCadran = !!el.querySelector('svg');
+        choisir('chiffres');
+        await new Promise(k => setTimeout(k, 150));
         return lu;
     });
-    r.egal('à aiguilles, la bande ne répète pas l\'heure du cadran', heure.avant, '');
+    r.verifie('au premier démarrage, la bande donne déjà l\'heure',
+        /^\d{2}:\d{2}$/.test(heure.avant), JSON.stringify(heure.avant));
+    r.egal('à aiguilles, elle porte un petit cadran', heure.petitCadran, true);
     r.verifie('en chiffres, la bande donne l\'heure', /^\d{2}:\d{2}$/.test(heure.texte), heure.texte);
     r.verifie('assez grosse pour être lue du fond de la salle',
         heure.taille >= 16, heure.taille + 'px');

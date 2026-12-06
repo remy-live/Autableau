@@ -1,40 +1,38 @@
-// UNE SEULE HORLOGE, ET C'EST CELLE DE L'ENSEIGNANT
+// UNE SEULE HORLOGE, ET C'EST CELLE DE LA BANDE
 //
-//   « Du coup il faut sûrement revoir l'horloge en haut à droite et
-//     remplacer celle que l'on a créée. »
-//
-// ─────────────────────────────────────────────────────────────────────────
-// CE QU'ON VOYAIT, MESURÉ DANS LA NOUVELLE DISPOSITION
-//
-// DEUX HORLOGES. La bande du haut écrivait « 13:45 », et le cadran à
-// aiguilles donnait la même heure cinquante pixels plus bas. J'avais défendu
-// les deux — « le chiffre pour le coup d'œil, le cadran pour apprendre ».
-// À l'écran, c'était une redite.
-//
-// ET CELLE QUE J'AVAIS FABRIQUÉE N'ÉCOUTAIT RIEN. Les réglages de la date
-// et de l'heure existent depuis longtemps : cinq formats, « afficher la
-// date », « afficher l'heure », « en chiffres / à aiguilles ». Dans cette
-// disposition, aucun ne changeait plus ce que la bande écrivait — et le
-// champ dont le double-clic ouvrait ces réglages y est caché : avec
-// l'horloge en chiffres, on ne pouvait plus les rouvrir du tout.
-//
-// LE CADRAN PASSAIT DERRIÈRE LA COLONNE. Sa place par défaut est le coin
-// droit ; la colonne d'outils peut s'y poser aussi. Mesuré : colonne de 1172
-// à 1260, cadran de 1194 à 1266, la colonne par-dessus.
+//   « Pas la peine d'avoir deux horloges en haut à droite, c'est celle de la
+//     barre qui prime, et on a les mêmes réglages que l'ancienne. Le bouton
+//     plein écran est moche, intègre-le comme les boutons classes et EDT en
+//     haut à gauche. Il faut pouvoir changer le nom du tableau en haut à
+//     gauche en cliquant dessus. »
 //
 // ─────────────────────────────────────────────────────────────────────────
-// CE QUE CE CHAPITRE TIENT
+// CE QUE J'AVAIS COMPRIS DE TRAVERS
 //
-// 1. L'heure est donnée UNE fois, sous la forme que disent les réglages :
-//    le cadran à aiguilles, ou les chiffres dans la bande, ou rien.
-// 2. La date suit « afficher la date » et son format.
-// 3. Un clic — un vrai — sur la date ou l'heure de la bande ouvre leurs
-//    réglages, qui restent dans l'écran quand le bloc change de taille.
-// 4. Le cadran ne se range pas derrière la colonne, où qu'elle aille ; et
-//    une place que l'enseignant lui a donnée n'est pas reprise.
-// 5. Drapeau baissé, rien de tout cela n'existe et rien ne bouge.
+// La phrase d'avant disait « revoir l'horloge en haut à droite et remplacer
+// celle que l'on a créée ». J'avais lu : la bande se tait, le cadran flottant
+// reste. C'était l'inverse. Ce chapitre affirmait donc, contrôles à l'appui,
+// le contraire de ce qu'on me demandait — il est réécrit en entier.
+//
 // ─────────────────────────────────────────────────────────────────────────
-const { creerRapport, ouvrirApp, APP_URL, rechargerApp } = require('./harness.cjs');
+// CE QUE CE CHAPITRE TIENT, DANS LA NOUVELLE DISPOSITION
+//
+// 1. L'heure est dite UNE fois, et c'est la bande qui la dit. Le cadran
+//    flottant n'existe plus à l'écran.
+// 2. Les réglages sont ceux de toujours et la bande les écoute tous : le
+//    format de la date, « afficher la date », « afficher l'heure », « en
+//    chiffres / à aiguilles » — les aiguilles donnent un petit cadran DANS
+//    la bande.
+// 3. Tout éteint, il reste une porte pour rallumer.
+// 4. Un réglage de date n'efface JAMAIS un nom écrit à la main. (Mesuré avant
+//    la correction : « Fractions décimales » redevenu « Tableau sans nom »
+//    pour avoir demandé des aiguilles.)
+// 5. Le nom se change d'un clic, à la souris et au clavier pour de bon.
+// 6. Le plein écran, et tout le coin pendant une projection, portent l'habit
+//    des boutons « classe » et « emploi du temps ».
+// 7. Drapeau baissé, rien de tout cela n'existe et rien ne bouge.
+// ─────────────────────────────────────────────────────────────────────────
+const { creerRapport, ouvrirApp, APP_URL, rechargerApp, polyDense } = require('./harness.cjs');
 
 // UN CONTRÔLE DOIT TOMBER, PAS PLANTER : tout ce qui peut manquer rend une
 // valeur qui se lit dans le rapport.
@@ -47,34 +45,45 @@ const VU = () => {
     };
     const un = (sel) => document.querySelector(sel);
     const texte = (sel) => ((un(sel) || {}).textContent || '').trim();
-    const cadran = boite(un('#titre-horloge-boite'));
-    const colonne = boite(un('#system-toolbar-main'));
-    const heureBande = boite(un('#bande-haut .bh-heure')) ? texte('#bande-haut .bh-heure') : '';
-    const dateBande = boite(un('#bande-haut .bh-date')) ? texte('#bande-haut .bh-date') : '';
+    const milieu = (b) => b ? (b.h + b.b) / 2 : -99;
+    const flottant = boite(un('#titre-horloge-boite'));
+    const heure = un('#bande-haut .bh-heure');
+    const bHeure = boite(heure);
+    const bDate = boite(un('#bande-haut .bh-date'));
+    const heureBande = bHeure ? texte('#bande-haut .bh-heure') : '';
+    const petitCadran = !!(bHeure && heure.querySelector('svg.hg-cadran'));
+    const porte = !!(bHeure && heure.classList.contains('bh-porte-horloge'));
     // Le champ de l'ancienne disposition : il porte la date, et l'heure
     // quand elle est en chiffres.
     const champ = un('#project-name-input');
     const champVu = boite(champ) ? (champ.value || '') : '';
     // COMBIEN DE FOIS L'HEURE EST-ELLE DITE ? C'est LA question du chapitre.
-    const fois = (cadran ? 1 : 0) + (/\d{2}:\d{2}/.test(heureBande) ? 1 : 0)
-        + (/\d{2}:\d{2}/.test(champVu) ? 1 : 0);
+    const fois = (flottant ? 1 : 0) + (/\d{2}:\d{2}/.test(heureBande) ? 1 : 0)
+        + (petitCadran ? 1 : 0) + (/\d{2}:\d{2}/.test(champVu) ? 1 : 0);
     const menu = un('#reglages-date');
     const menuVu = menu && menu.classList.contains('visible') ? boite(menu) : null;
-    let sousLeDoigt = null;
-    if (cadran) {
-        const e = document.elementFromPoint((cadran.g + cadran.d) / 2, (cadran.h + cadran.b) / 2);
-        sousLeDoigt = !!(e && e.closest('#titre-horloge-boite'));
-    }
+    const seVoit = (sel) => !!boite(un(sel));
     return {
         bande: !!boite(un('#bande-haut')),
-        heureBande, dateBande, champVu, cadran, colonne, fois,
-        cadranSousLeDoigt: sousLeDoigt,
+        heureBande, dateBande: bDate ? texte('#bande-haut .bh-date') : '',
+        petitCadran, porte, flottant: !!flottant, champVu, fois,
+        nom: texte('#bande-haut .bh-seance'),
+        dit: heure ? (heure.getAttribute('aria-label') || '') : '',
+        ecartDeLigne: (bDate && bHeure) ? Math.abs(milieu(bDate) - milieu(bHeure)) : -1,
+        largeurHeure: bHeure ? bHeure.d - bHeure.g : 0,
         menu: menuVu,
-        menuDansLEcran: !!menuVu && menuVu.g >= 0 && menuVu.d <= window.innerWidth,
-        tailleHeure: un('#bande-haut .bh-heure')
-            ? Math.round(parseFloat(getComputedStyle(un('#bande-haut .bh-heure')).fontSize)) : -1,
-        droiteEnLigne: (un('#project-name-wrapper') || { style: {} }).style.right || '',
-        largeur: window.innerWidth
+        menuDansLEcran: !!menuVu && menuVu.g >= 0 && menuVu.d <= window.innerWidth
+            && menuVu.b <= window.innerHeight,
+        menuOffre: {
+            dessus: seVoit('#rd-date-dessus'), replacer: seVoit('#rd-replacer'),
+            remettre: seVoit('#rd-remettre'), aiguilles: seVoit('[data-horloge="aiguilles"]')
+        },
+        choisie: (un('[data-horloge].actif') || { dataset: {} }).dataset.horloge || '',
+        tailleHeure: heure ? Math.round(parseFloat(getComputedStyle(heure).fontSize)) : -1,
+        nomDuTableau: typeof currentBoardName !== 'undefined' ? currentBoardName : '(inconnu)',
+        champDuNom: !!boite(un('#bande-haut .bh-seance-champ')),
+        outil: typeof mode !== 'undefined' ? mode : '(inconnu)',
+        aEnregistrer: typeof hasUnsavedChanges !== 'undefined' ? !!hasUnsavedChanges : null
     };
 };
 
@@ -93,13 +102,28 @@ async function milieuDe(page, selecteur) {
 async function cliquer(page, selecteur) {
     const m = await milieuDe(page, selecteur);
     await page.mouse.click(m.x, m.y);
-    await page.waitForTimeout(220);
+    await page.waitForTimeout(240);
 }
 
-// Ce que le format bref doit donner aujourd'hui, calculé sans l'application.
+// L'habit d'un bouton, tel que le navigateur le calcule.
+const HABIT = (sel) => {
+    const e = document.querySelector(sel);
+    if (!e || !e.getClientRects().length) return null;
+    const cs = getComputedStyle(e);
+    const r = e.getBoundingClientRect();
+    return {
+        bord: cs.borderTopColor, trait: cs.borderTopWidth, fond: cs.backgroundColor,
+        rond: parseFloat(cs.borderTopLeftRadius) >= Math.min(r.width, r.height) / 2 - 1,
+        ombre: cs.boxShadow
+    };
+};
+
+// Ce que les formats doivent donner aujourd'hui, calculé sans l'application.
 const BREF = () => new Date().toLocaleDateString('fr-FR',
     { day: '2-digit', month: '2-digit', year: '2-digit' });
-const croisent = (a, b) => !!a && !!b && a.g < b.d && a.d > b.g && a.h < b.b && a.b > b.h;
+const LONG = () => new Date().toLocaleDateString('fr-FR',
+    { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const memeTexte = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 module.exports = async function (browser) {
     const r = creerRapport('Une seule horloge');
@@ -110,25 +134,34 @@ module.exports = async function (browser) {
     const ancienne = await ouvrirApp(browser, { viewport: { width: 1280, height: 800 } });
     await ancienne.page.waitForTimeout(1500);
     const avant = await ancienne.page.evaluate(VU);
-    r.egal('drapeau baissé : pas de bande, la date dans son champ, le cadran dessous',
-        { bande: avant.bande, date: avant.champVu, cadran: !!avant.cadran },
-        { bande: false, date: BREF(), cadran: true });
+    r.egal('drapeau baissé : pas de bande, la date dans son champ, le cadran flottant dessous',
+        { bande: avant.bande, date: avant.champVu, flottant: avant.flottant },
+        { bande: false, date: BREF(), flottant: true });
     r.egal('l\'heure y est dite une fois', avant.fois, 1);
-    r.egal('et le bloc garde la place que lui donne la feuille de style', avant.droiteEnLigne, '');
-    // ICI, UNE BARRE POSÉE SUR L'HORLOGE L'A ÉTÉ EXPRÈS : les barres flottent
-    // et se rangent à la main. On en pose une sur le cadran, on redemande sa
-    // place au bloc : il ne s'écarte pas. S'écarter est le fait de la
-    // nouvelle disposition, où la colonne se range d'elle-même à droite.
-    const barreDessus = await ancienne.page.evaluate(() => {
-        const b = document.getElementById('system-toolbar-main');
-        const c = document.getElementById('project-name-wrapper');
-        if (!b || !c) return '(introuvable)';
-        b.style.left = (window.innerWidth - 130) + 'px';
-        b.style.top = '40px';
-        if (typeof majPoseDuTitre === 'function') majPoseDuTitre();
-        return c.style.right || '';
+    // LÀ, UN FORMAT CHOISI RÉÉCRIT TOUJOURS LE TITRE. Il n'y a qu'un champ
+    // pour le nom et pour la date : demander un format, c'est demander la
+    // date à la place de ce qu'on avait écrit. La nouvelle disposition a
+    // cessé de le faire — pas celle-ci.
+    const ancienForce = await ancienne.page.evaluate(() => {
+        const champ = document.getElementById('project-name-input');
+        const format = document.querySelector('#reglages-date [data-format="long"]');
+        const bref = document.querySelector('#reglages-date [data-format="bref"]');
+        if (!champ || !format || !bref) return '(introuvable)';
+        champ.value = 'Un nom à la main';
+        champ.dispatchEvent(new Event('change', { bubbles: true }));
+        format.click();
+        const lu = champ.value;
+        bref.click();
+        return lu;
     });
-    r.egal('une barre posée dessus à la main ne le déplace pas', barreDessus, '');
+    r.verifie('drapeau baissé : choisir un format remet la date dans le titre, comme toujours',
+        memeTexte(ancienForce, LONG()), JSON.stringify(ancienForce));
+    await ancienne.page.evaluate(() => { if (typeof basculerReglagesDate === 'function') basculerReglagesDate(); });
+    await ancienne.page.waitForTimeout(200);
+    const ancienMenu = await ancienne.page.evaluate(VU);
+    r.verifie('et son menu garde « Remettre la date du jour »', ancienMenu.menuOffre.remettre === true,
+        JSON.stringify(ancienMenu.menuOffre));
+    r.egal('on n\'y renomme pas dans une bande qui n\'existe pas', ancienMenu.champDuNom, false);
     r.verifie('aucune erreur JS (ancienne disposition)', ancienne.erreurs.length === 0,
         ancienne.erreurs.join(' | '));
     await ancienne.context.close();
@@ -142,194 +175,271 @@ module.exports = async function (browser) {
     await page.waitForTimeout(1800);
 
     // ---------------------------------------------------------------------
-    // 1. AU PREMIER DÉMARRAGE : LE CADRAN, ET LUI SEUL
+    // 1. AU PREMIER DÉMARRAGE : LES CHIFFRES DE LA BANDE, ET EUX SEULS
     // ---------------------------------------------------------------------
     const repos = await page.evaluate(VU);
-    r.verifie('le cadran à aiguilles est là', !!repos.cadran, JSON.stringify(repos.cadran));
-    r.egal('la bande ne répète pas son heure', repos.heureBande, '');
     r.egal('l\'heure est dite une fois', repos.fois, 1);
-    r.egal('la date est au format des réglages — bref, par défaut', repos.dateBande, BREF());
-    r.verifie('le cadran est sous le doigt, rien ne le couvre', repos.cadranSousLeDoigt === true,
-        JSON.stringify(repos.cadran));
+    r.verifie('et c\'est la bande qui la dit, en chiffres', /^\d{2}:\d{2}$/.test(repos.heureBande),
+        JSON.stringify(repos.heureBande));
+    r.egal('le cadran flottant n\'est plus à l\'écran', repos.flottant, false);
+    r.verifie('assez grosse pour être lue du fond de la salle', repos.tailleHeure >= 16,
+        repos.tailleHeure + ' px');
+    r.egal('la date est dans la bande, au format de l\'enseignant', repos.dateBande, BREF());
+    r.egal('et elle n\'est pas prise pour un nom', repos.nom, 'Tableau sans nom');
 
     // ---------------------------------------------------------------------
-    // 2. UN CLIC SUR LA DATE OUVRE LES RÉGLAGES
+    // 2. LES MÊMES RÉGLAGES QU'AVANT, ET LA BANDE LES ÉCOUTE
     // ---------------------------------------------------------------------
-    await cliquer(page, '#bande-haut .bh-date');
+    await cliquer(page, '#bande-haut .bh-heure');
     const ouvert = await page.evaluate(VU);
-    r.verifie('un clic sur la date de la bande ouvre ses réglages', !!ouvert.menu,
+    r.verifie('un clic sur l\'heure de la bande ouvre ses réglages', !!ouvert.menu,
         JSON.stringify(ouvert.menu));
     r.verifie('et le menu tient dans l\'écran', ouvert.menuDansLEcran, JSON.stringify(ouvert.menu));
+    r.egal('il dit ce qu\'on voit : « en chiffres »', ouvert.choisie, 'chiffres');
+    // Trois lignes du menu ne parlaient que du bloc flottant : la date
+    // au-dessus du cadran, « replacer », et « remettre la date » — dans le
+    // TITRE, qui ici n'est plus une date.
+    r.egal('le menu n\'offre plus ce qui ne concernait que le bloc flottant',
+        { dessus: ouvert.menuOffre.dessus, replacer: ouvert.menuOffre.replacer, remettre: ouvert.menuOffre.remettre },
+        { dessus: false, replacer: false, remettre: false });
+    r.egal('mais il offre toujours les aiguilles', ouvert.menuOffre.aiguilles, true);
 
-    // Et au clavier : la date est une cible comme une autre.
-    await page.mouse.click(500, 500);
-    await page.waitForTimeout(220);
-    await page.evaluate(() => {
-        const e = document.querySelector('#bande-haut .bh-date');
-        if (e) e.focus();
-    });
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(220);
-    const auClavier = await page.evaluate(VU);
-    r.verifie('Entrée sur la date les ouvre aussi', !!auClavier.menu, JSON.stringify(auClavier.menu));
-
-    // ---------------------------------------------------------------------
-    // 3. « EN CHIFFRES » : LE CADRAN S'EN VA, LA BANDE PREND L'HEURE
-    // ---------------------------------------------------------------------
-    await cliquer(page, '#reglages-date [data-horloge="chiffres"]');
-    const chiffres = await page.evaluate(VU);
-    r.egal('en chiffres, il n\'y a plus de cadran', chiffres.cadran, null);
-    r.verifie('et c\'est la bande qui donne l\'heure — tout de suite, sans attendre sa relecture',
-        /^\d{2}:\d{2}$/.test(chiffres.heureBande), JSON.stringify(chiffres.heureBande));
-    r.verifie('assez grosse pour être lue du fond de la salle', chiffres.tailleHeure >= 16,
-        chiffres.tailleHeure + 'px');
-    r.egal('l\'heure est toujours dite une fois', chiffres.fois, 1);
-    r.verifie('le menu resté ouvert tient encore dans l\'écran, bien que le bloc ait rétréci',
-        !!chiffres.menu && chiffres.menuDansLEcran, JSON.stringify(chiffres.menu));
-
-    // On referme, et l'on rouvre par L'HEURE cette fois.
-    await page.mouse.click(500, 500);
-    await page.waitForTimeout(220);
-    const ferme = await page.evaluate(VU);
-    r.egal('un clic ailleurs referme le menu', ferme.menu, null);
-    await cliquer(page, '#bande-haut .bh-heure');
-    const parLHeure = await page.evaluate(VU);
-    r.verifie('un clic sur l\'heure de la bande les rouvre — sans cadran, c\'est la seule porte',
-        !!parLHeure.menu && parLHeure.menuDansLEcran, JSON.stringify(parLHeure.menu));
-
-    // ---------------------------------------------------------------------
-    // 4. « AFFICHER L'HEURE » ÉTEINT TOUT, ET RALLUME CE QUI ÉTAIT CHOISI
-    // ---------------------------------------------------------------------
-    await cliquer(page, '#rd-heure');
-    const eteinte = await page.evaluate(VU);
-    r.egal('heure éteinte : ni chiffres ni cadran',
-        { bande: eteinte.heureBande, cadran: eteinte.cadran, fois: eteinte.fois },
-        { bande: '', cadran: null, fois: 0 });
-    await cliquer(page, '#rd-heure');
-
-    // ---------------------------------------------------------------------
-    // 5. LA DATE SUIT SON FORMAT, ET S'ÉTEINT
-    // ---------------------------------------------------------------------
-    await cliquer(page, '#reglages-date [data-format="court"]');
-    const lettres = await page.evaluate(VU);
-    const attendu = await page.evaluate(() => {
-        const t = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-        return t.charAt(0).toUpperCase() + t.slice(1);
-    });
-    r.egal('le format choisi est celui que la bande écrit', lettres.dateBande, attendu);
-    await cliquer(page, '#rd-date');
-    const sansDate = await page.evaluate(VU);
-    r.egal('« afficher la date » éteint, la bande ne l\'écrit plus', sansDate.dateBande, '');
-    r.verifie('l\'heure en chiffres reste, elle', /^\d{2}:\d{2}$/.test(sansDate.heureBande),
-        JSON.stringify(sansDate.heureBande));
-    await cliquer(page, '#rd-date');
-    await cliquer(page, '#reglages-date [data-format="bref"]');
-
-    // ---------------------------------------------------------------------
-    // 6. « À AIGUILLES » REND LE CADRAN, ET LA BANDE SE TAIT
-    // ---------------------------------------------------------------------
     await cliquer(page, '#reglages-date [data-horloge="aiguilles"]');
-    await page.mouse.click(500, 500);
+    const aiguilles = await page.evaluate(VU);
+    r.verifie('« à aiguilles » : un petit cadran DANS la bande', aiguilles.petitCadran === true,
+        JSON.stringify({ cadran: aiguilles.petitCadran, texte: aiguilles.heureBande }));
+    r.egal('toujours pas de cadran flottant', aiguilles.flottant, false);
+    r.egal('et l\'heure reste dite une fois', aiguilles.fois, 1);
+    r.verifie('le cadran se lit aussi sans les yeux', /^Il est \d{2}:\d{2}$/.test(aiguilles.dit),
+        JSON.stringify(aiguilles.dit));
+    // Un dessin n'a pas de ligne d'écriture : aligné comme un texte, il
+    // tirait la date sept pixels au-dessus du milieu de la bande.
+    r.verifie('la date reste sur la même ligne que le cadran',
+        aiguilles.ecartDeLigne >= 0 && aiguilles.ecartDeLigne <= 2, 'écart ' + aiguilles.ecartDeLigne + ' px');
+    r.verifie('le menu resté ouvert tient encore dans l\'écran', aiguilles.menuDansLEcran,
+        JSON.stringify(aiguilles.menu));
+    await page.mouse.click(520, 420);
     await page.waitForTimeout(220);
-    const retour = await page.evaluate(VU);
-    r.egal('à aiguilles : le cadran revient, la bande se tait, l\'heure est dite une fois',
-        { cadran: !!retour.cadran, bande: retour.heureBande, fois: retour.fois, date: retour.dateBande },
-        { cadran: true, bande: '', fois: 1, date: BREF() });
-    // Une cible vide au milieu de la bande serait un piège : rien à cliquer.
-    const vide = await page.evaluate(() => {
-        const e = document.querySelector('#bande-haut .bh-heure');
-        return e ? e.getClientRects().length : -1;
-    });
-    r.egal('l\'heure vide de la bande ne prend aucune place, donc aucun clic', vide, 0);
 
-    // ---------------------------------------------------------------------
-    // 7. LE CADRAN NE PASSE PAS DERRIÈRE LA COLONNE
-    // ---------------------------------------------------------------------
-    await page.evaluate(() => {
-        if (typeof window.basculerLaColonneADroite === 'function') window.basculerLaColonneADroite();
+    // RELUE SANS QUE L'HEURE AIT CHANGÉ, LA BANDE NE REDESSINE RIEN. Elle se
+    // relit toutes les vingt secondes et à chaque frappe dans le nom :
+    // refaire le même cadran ferait clignoter son infobulle et perdre le
+    // survol à qui s'apprêtait à cliquer. La première relecture met à
+    // l'heure, la seconde doit laisser le dessin en place.
+    const memeDessin = await page.evaluate(() => {
+        const el = document.querySelector('#bande-haut .bh-heure');
+        if (!el || typeof window.rafraichirLeBandeauDuHaut !== 'function') return '(introuvable)';
+        window.rafraichirLeBandeauDuHaut();
+        const dessin = el.firstElementChild;
+        window.rafraichirLeBandeauDuHaut();
+        return !!dessin && dessin === el.firstElementChild;
     });
-    await page.waitForTimeout(700);
-    const aDroite = await page.evaluate(VU);
-    r.verifie('la colonne est bien passée à droite',
-        !!aDroite.colonne && aDroite.colonne.g > aDroite.largeur / 2, JSON.stringify(aDroite.colonne));
-    r.verifie('le cadran ne la croise pas', !!aDroite.cadran && !croisent(aDroite.cadran, aDroite.colonne),
-        JSON.stringify({ cadran: aDroite.cadran, colonne: aDroite.colonne }));
-    r.verifie('il est posé juste à sa gauche',
-        !!aDroite.cadran && !!aDroite.colonne && aDroite.cadran.d <= aDroite.colonne.g
-            && aDroite.colonne.g - aDroite.cadran.d <= 24,
-        JSON.stringify({ cadran: aDroite.cadran, colonne: aDroite.colonne }));
-    r.verifie('et il reste sous le doigt', aDroite.cadranSousLeDoigt === true);
+    r.egal('relue sans que l\'heure ait changé, la bande garde le même dessin', memeDessin, true);
 
-    // ET AU CHARGEMENT, QUAND ELLE Y EST DÉJÀ. C'est le cas de tous les
-    // jours pour qui l'a rangée à droite une fois : personne ne la bascule,
-    // elle arrive là, et le cadran doit s'être écarté sans qu'on y touche.
+    // Le choix se RETIENT. On recharge par « rechargerApp » : en file://,
+    // Chromium perd parfois une clé écrite juste avant de naviguer.
     //
-    // « rechargerApp », et non un « goto » : sur une origine « file:// » le
-    // navigateur perd de loin en loin une clé écrite juste avant de
-    // recharger — mesuré ici même, deux fois sur quatorze, la colonne
-    // revenue à gauche sans que le tableau y soit pour rien. Le harnais sait
-    // distinguer cette perte-là d'un réglage que le tableau n'aurait pas écrit.
+    // ET ON LAISSE AU PASSAGE UNE PLACE DONNÉE JADIS AU BLOC FLOTTANT : dans
+    // l'ancienne disposition on le pose où l'on veut, et cette place se
+    // retient. Le bloc n'est plus ici que le point où pend le menu — une
+    // vieille place l'emmènerait pendre au milieu du tableau.
+    await page.evaluate(() => localStorage.setItem('auTableau_titre_pose', JSON.stringify({ x: 300, y: 320 })));
     await rechargerApp(page);
     await page.waitForFunction(() => !!document.getElementById('bande-haut'), { timeout: 20000 });
-    await page.waitForTimeout(1800);
-    const auChargement = await page.evaluate(VU);
-    r.verifie('rechargée avec la colonne à droite, le cadran s\'est écarté de lui-même',
-        !!auChargement.colonne && auChargement.colonne.g > auChargement.largeur / 2
-            && !!auChargement.cadran && !croisent(auChargement.cadran, auChargement.colonne)
-            && auChargement.cadranSousLeDoigt === true,
-        JSON.stringify({ cadran: auChargement.cadran, colonne: auChargement.colonne }));
-
-    // La colonne dépliée est plus large : le cadran recule d'autant.
-    await page.evaluate(() => {
-        if (typeof window.basculerLaColonneDepliee === 'function') window.basculerLaColonneDepliee();
-    });
-    await page.waitForTimeout(700);
-    const depliee = await page.evaluate(VU);
-    r.verifie('dépliée, la colonne s\'élargit et le cadran s\'écarte encore',
-        !!depliee.cadran && !croisent(depliee.cadran, depliee.colonne) && depliee.cadranSousLeDoigt === true,
-        JSON.stringify({ cadran: depliee.cadran, colonne: depliee.colonne }));
-    await page.evaluate(() => {
-        if (typeof window.basculerLaColonneDepliee === 'function') window.basculerLaColonneDepliee();
-    });
-    await page.waitForTimeout(500);
-
-    // Elle repart à gauche : le cadran reprend son coin.
-    await page.evaluate(() => {
-        if (typeof window.basculerLaColonneADroite === 'function') window.basculerLaColonneADroite();
-    });
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(1500);
     const revenu = await page.evaluate(VU);
-    r.egal('la colonne repartie à gauche, le cadran reprend son coin', revenu.cadran, repos.cadran);
+    r.verifie('rechargée, la bande a gardé les aiguilles qu\'on lui a choisies',
+        revenu.petitCadran === true && revenu.flottant === false,
+        JSON.stringify({ cadran: revenu.petitCadran, flottant: revenu.flottant, texte: revenu.heureBande }));
+
+    // Un clic sur le petit cadran rouvre le menu : c'est la porte.
+    await cliquer(page, '#bande-haut .bh-heure');
+    const parLeCadran = await page.evaluate(VU);
+    r.verifie('un clic sur le petit cadran rouvre les réglages', !!parLeCadran.menu,
+        JSON.stringify(parLeCadran.menu));
+    r.verifie('et le menu pend sous la bande, à droite — pas où le bloc flottant avait été posé',
+        !!parLeCadran.menu && parLeCadran.menu.h <= 60 && parLeCadran.menu.d >= 1180,
+        JSON.stringify(parLeCadran.menu));
+    await page.evaluate(() => localStorage.removeItem('auTableau_titre_pose'));
+    await cliquer(page, '#reglages-date [data-horloge="chiffres"]');
+    const chiffres = await page.evaluate(VU);
+    r.verifie('« en chiffres » rend les chiffres, sans attendre',
+        /^\d{2}:\d{2}$/.test(chiffres.heureBande) && !chiffres.petitCadran,
+        JSON.stringify({ texte: chiffres.heureBande, cadran: chiffres.petitCadran }));
+
+    // Le format de la date.
+    await cliquer(page, '#reglages-date [data-format="long"]');
+    const long = await page.evaluate(VU);
+    r.verifie('un autre format de date change la date de la bande', memeTexte(long.dateBande, LONG()),
+        JSON.stringify(long.dateBande));
+    r.egal('et une date en toutes lettres n\'est toujours pas un nom', long.nom, 'Tableau sans nom');
+    await cliquer(page, '#reglages-date [data-format="bref"]');
+
+    // « Afficher l'heure », puis « afficher la date ».
+    await cliquer(page, '#rd-heure');
+    const sansHeure = await page.evaluate(VU);
+    r.egal('« afficher l\'heure » éteinte : la bande ne donne plus d\'heure',
+        { fois: sansHeure.fois, texte: sansHeure.heureBande, cadran: sansHeure.petitCadran, porte: sansHeure.porte },
+        { fois: 0, texte: '', cadran: false, porte: false });
+    r.egal('la date reste, elle', sansHeure.dateBande, BREF());
+    await page.mouse.click(520, 420);
+    await page.waitForTimeout(220);
+    await page.evaluate(() => {
+        const d = document.querySelector('#bande-haut .bh-date');
+        if (d) d.focus();
+    });
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(240);
+    const auClavier = await page.evaluate(VU);
+    r.verifie('sans heure, la date ouvre les réglages — et Entrée suffit', !!auClavier.menu,
+        JSON.stringify(auClavier.menu));
 
     // ---------------------------------------------------------------------
-    // 8. UNE PLACE CHOISIE PAR L'ENSEIGNANT N'EST PAS REPRISE
+    // 3. TOUT ÉTEINT, IL RESTE UNE PORTE
     // ---------------------------------------------------------------------
-    //
-    // On tire le cadran au milieu du tableau, à la souris. Puis la colonne
-    // passe à droite et revient : il ne doit pas avoir bougé d'un pixel.
-    const prise = await milieuDe(page, '#titre-horloge-boite');
-    await page.mouse.move(prise.x, prise.y);
-    await page.mouse.down();
-    await page.mouse.move(prise.x - 300, prise.y + 200, { steps: 8 });
-    await page.mouse.up();
-    await page.waitForTimeout(300);
-    const pose = await page.evaluate(VU);
-    r.verifie('le cadran se déplace à la main',
-        !!pose.cadran && !!repos.cadran && pose.cadran.g < repos.cadran.g - 200,
-        JSON.stringify(pose.cadran));
-    await page.evaluate(() => {
-        if (typeof window.basculerLaColonneADroite === 'function') window.basculerLaColonneADroite();
+    await cliquer(page, '#rd-date');
+    await page.mouse.click(520, 420);
+    await page.waitForTimeout(220);
+    const eteint = await page.evaluate(VU);
+    r.egal('date et heure éteintes : ni l\'une ni l\'autre dans la bande',
+        { date: eteint.dateBande, fois: eteint.fois }, { date: '', fois: 0 });
+    r.verifie('mais il reste une porte, assez large pour le doigt',
+        eteint.porte === true && eteint.largeurHeure >= 18,
+        JSON.stringify({ porte: eteint.porte, largeur: eteint.largeurHeure }));
+    r.egal('fermé d\'un clic à côté, le menu n\'est plus là', !!eteint.menu, false);
+    await cliquer(page, '#bande-haut .bh-heure');
+    const parLaPorte = await page.evaluate(VU);
+    r.verifie('un clic sur la porte rouvre les réglages : on peut tout rallumer', !!parLaPorte.menu,
+        JSON.stringify(parLaPorte.menu));
+    await cliquer(page, '#rd-date');
+    await cliquer(page, '#rd-heure');
+    await page.mouse.click(520, 420);
+    await page.waitForTimeout(220);
+    const rallume = await page.evaluate(VU);
+    r.egal('rallumées, la date et l\'heure sont revenues, et la porte est partie',
+        { date: rallume.dateBande, heure: /^\d{2}:\d{2}$/.test(rallume.heureBande), porte: rallume.porte },
+        { date: BREF(), heure: true, porte: false });
+
+    // ---------------------------------------------------------------------
+    // 4. ET 5. LE NOM : ON LE CHANGE D'UN CLIC, ET RIEN NE L'EFFACE
+    // ---------------------------------------------------------------------
+    const outilAvant = rallume.outil;
+    await cliquer(page, '#bande-haut .bh-seance');
+    const champOuvert = await page.evaluate(() => {
+        const c = document.querySelector('#bande-haut .bh-seance-champ');
+        const ancien = document.querySelector('#bande-haut .bh-seance');
+        return {
+            la: !!(c && c.getClientRects().length), valeur: c ? c.value : '(absent)',
+            aLaMain: !!c && document.activeElement === c,
+            ancienCache: !!ancien && !ancien.getClientRects().length
+        };
     });
-    await page.waitForTimeout(600);
-    const tenu = await page.evaluate(VU);
-    r.egal('la colonne passe à droite : la place choisie n\'est pas reprise', tenu.cadran, pose.cadran);
-    await page.evaluate(() => {
-        if (typeof window.basculerLaColonneADroite === 'function') window.basculerLaColonneADroite();
-        if (typeof replacerLeTitre === 'function') replacerLeTitre();
-    });
-    await page.waitForTimeout(500);
-    const range = await page.evaluate(VU);
-    r.egal('« remettre en haut à droite » le rend à son coin', range.cadran, repos.cadran);
+    r.egal('un clic sur le nom pose un champ à sa place, vide, le curseur dedans',
+        champOuvert, { la: true, valeur: '', aLaMain: true, ancienCache: true });
+    // « p », « t », « e » sont des raccourcis d'outils : tapés dans le nom,
+    // ils ne doivent rien prendre.
+    await page.keyboard.type('Petite leçon de géométrie');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(260);
+    const nomme = await page.evaluate(VU);
+    r.egal('Entrée valide : le nom est dans la bande', nomme.nom, 'Petite leçon de géométrie');
+    r.egal('et c\'est bien le nom du tableau', nomme.nomDuTableau, 'Petite leçon de géométrie');
+    r.egal('le champ est reparti', nomme.champDuNom, false);
+    r.egal('taper le nom n\'a pris aucun outil', nomme.outil, outilAvant);
+    r.egal('et le tableau sait qu\'il a changé', nomme.aEnregistrer, true);
+
+    // UN RÉGLAGE DE DATE N'EFFACE PAS CE NOM.
+    await cliquer(page, '#bande-haut .bh-date');
+    await cliquer(page, '#reglages-date [data-horloge="aiguilles"]');
+    await cliquer(page, '#reglages-date [data-format="long"]');
+    await cliquer(page, '#reglages-date [data-format="bref"]');
+    await cliquer(page, '#reglages-date [data-horloge="chiffres"]');
+    await page.mouse.click(520, 420);
+    await page.waitForTimeout(220);
+    const garde = await page.evaluate(VU);
+    r.egal('après quatre réglages de date, le nom écrit à la main est toujours là',
+        { bande: garde.nom, tableau: garde.nomDuTableau },
+        { bande: 'Petite leçon de géométrie', tableau: 'Petite leçon de géométrie' });
+
+    // Échap rend l'ancien nom.
+    await cliquer(page, '#bande-haut .bh-seance');
+    const repris = await page.evaluate(() => (document.querySelector('#bande-haut .bh-seance-champ') || {}).value);
+    r.egal('rouvert, le champ part du nom qu\'on lit', repris, 'Petite leçon de géométrie');
+    await page.keyboard.type('Autre chose');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(240);
+    const annule = await page.evaluate(VU);
+    r.egal('Échap rend l\'ancien nom', { nom: annule.nom, champ: annule.champDuNom },
+        { nom: 'Petite leçon de géométrie', champ: false });
+
+    // Un clic ailleurs valide.
+    await cliquer(page, '#bande-haut .bh-seance');
+    await page.keyboard.type('Pythagore');
+    await page.mouse.click(640, 420);
+    await page.waitForTimeout(260);
+    const ailleurs = await page.evaluate(VU);
+    r.egal('un clic ailleurs valide ce qu\'on a tapé', { nom: ailleurs.nom, champ: ailleurs.champDuNom },
+        { nom: 'Pythagore', champ: false });
+
+    // Vider le champ retire le nom.
+    await cliquer(page, '#bande-haut .bh-seance');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(260);
+    const retire = await page.evaluate(VU);
+    r.egal('vider le champ retire le nom : le tableau redevient « sans nom »', retire.nom, 'Tableau sans nom');
+    r.egal('et la date n\'a pas bougé pour autant', retire.dateBande, BREF());
+
+    // Ouvrir par curiosité un tableau sans nom, et refermer : rien n'a changé.
+    await cliquer(page, '#bande-haut .bh-seance');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(240);
+    const curieux = await page.evaluate(VU);
+    r.egal('ouvrir puis valider un champ vide ne nomme rien', curieux.nom, 'Tableau sans nom');
+
+    // ---------------------------------------------------------------------
+    // 6. LE COIN PORTE L'HABIT DE « CLASSE » ET « EMPLOI DU TEMPS »
+    // ---------------------------------------------------------------------
+    const modele = await page.evaluate(HABIT, '#classe-edt');
+    const plein = await page.evaluate(HABIT, '#btn-ecran-plein');
+    r.verifie('le modèle est là : le bouton « emploi du temps »', !!modele, JSON.stringify(modele));
+    r.egal('le plein écran a le même bord, le même fond et la même ombre que lui',
+        plein && { bord: plein.bord, trait: plein.trait, fond: plein.fond, ombre: plein.ombre },
+        modele && { bord: modele.bord, trait: modele.trait, fond: modele.fond, ombre: modele.ombre });
+    r.verifie('il est rond, comme lui', !!plein && plein.rond === true && !!modele && modele.rond === true,
+        JSON.stringify({ plein: plein && plein.rond, modele: modele && modele.rond }));
+    r.verifie('et il a perdu son contour noir', !!plein && plein.bord !== 'rgb(0, 0, 0)',
+        JSON.stringify(plein && plein.bord));
+
+    // Pendant une projection : « on retrouve les anciens boutons en haut à
+    // droite ». Ce sont les mêmes boutons — ils changent d'habit eux aussi.
+    await page.evaluate(async ({ octets }) => {
+        if (typeof poserPdfFeuilletable !== 'function') return;
+        await poserPdfFeuilletable(new File([new Uint8Array(octets)], 'poly.pdf', { type: 'application/pdf' }));
+        await new Promise(k => setTimeout(k, 1200));
+        if (typeof basculerLePleinEcranDuDocument === 'function') basculerLePleinEcranDuDocument();
+    }, { octets: Array.from(polyDense()) });
+    await page.waitForTimeout(1500);
+    const croix = await page.evaluate(HABIT, '#exit-focus-cross');
+    const pleinProjete = await page.evaluate(HABIT, '#btn-ecran-plein');
+    const feuilleteur = await page.evaluate(HABIT, '#ecran-pages');
+    r.verifie('en projection, la croix du coin est là', !!croix, JSON.stringify(croix));
+    r.egal('et elle porte le même habit', croix && { bord: croix.bord, fond: croix.fond, rond: croix.rond },
+        modele && { bord: modele.bord, fond: modele.fond, rond: true });
+    r.egal('le feuilleteur du coin aussi', feuilleteur && { bord: feuilleteur.bord, fond: feuilleteur.fond },
+        modele && { bord: modele.bord, fond: modele.fond });
+    const fleche = await page.evaluate(HABIT, '#ecran-pages button');
+    r.egal('le feuilleteur est UNE pastille : ses flèches n\'ont pas de cerne à elles',
+        fleche && { trait: fleche.trait, ombre: fleche.ombre, fond: fleche.fond },
+        { trait: '0px', ombre: 'none', fond: 'rgba(0, 0, 0, 0)' });
+    const traits = await page.evaluate(() => ['ecran-sep', 'ecran-sep-2'].filter(id => {
+        const e = document.getElementById(id);
+        return !!e && e.getClientRects().length > 0;
+    }));
+    r.egal('les traits noirs qui séparaient les boutons du coin sont partis', traits, []);
+    r.verifie('et aucun des trois n\'a gardé le contour noir',
+        [croix, pleinProjete, feuilleteur].every(h => !!h && h.bord !== 'rgb(0, 0, 0)'),
+        JSON.stringify([croix, pleinProjete, feuilleteur].map(h => h && h.bord)));
 
     r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
     await context.close();

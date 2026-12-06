@@ -101,10 +101,10 @@ module.exports = async function (browser) {
         /^\d{2}\/\d{2}\/\d{2}$/.test(ligne.date), ligne.date);
     // ET L'HEURE UNE SEULE FOIS, CADRAN COMPRIS. Ce contrôle ne regardait que
     // la bande : il passait pendant qu'elle disait « 13:45 » à cinquante
-    // pixels du cadran. « Remplacer celle que l'on a créée » — tant que le
-    // cadran est là, c'est lui qui la donne.
-    r.egal('et l\'heure est donnée une seule fois : par le cadran, pas par la bande',
-        { bande: ligne.heure, cadran: ligne.cadran }, { bande: '', cadran: true });
+    // pixels du cadran flottant. « C'est celle de la barre qui prime » — la
+    // bande la donne, et le cadran flottant n'est plus là.
+    r.egal('et l\'heure est donnée une seule fois : par la bande, sans cadran flottant',
+        { bande: /^\d{2}:\d{2}$/.test(ligne.heure), cadran: ligne.cadran }, { bande: true, cadran: false });
 
     // --- LE TIROIR DES PLUGINS S'EN VA ---
     //

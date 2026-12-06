@@ -54427,6 +54427,27 @@ try {
     if (brut) reglagesDate = { ...reglagesDate, ...JSON.parse(brut) };
 } catch (e) { /* réglages illisibles : on garde les valeurs par défaut */ }
 
+// LA FORME DE L'HEURE : EN CHIFFRES OU À AIGUILLES.
+//
+//   « Pas la peine d'avoir deux horloges en haut à droite, c'est celle de la
+//     barre qui prime, et on a les mêmes réglages que l'ancienne. »
+//
+// Dans la nouvelle disposition l'heure vit DANS la bande du haut, et nulle
+// part ailleurs. Les réglages sont ceux de toujours ; un seul diffère, et
+// c'est celui du premier démarrage. L'ancienne disposition ouvre sur le
+// cadran à aiguilles, parce qu'il y flotte en soixante-douze pixels et qu'une
+// sixième y apprend à lire l'heure. Dans une bande de trente-huit pixels, un
+// cadran en fait vingt-six : c'est une vignette, et « celle de la barre »
+// dont on me parle, ce sont des chiffres. Tant que l'enseignant n'a pas
+// CHOISI une forme, la bande donne donc des chiffres ; dès qu'il choisit « à
+// aiguilles », il a son cadran — « horlogeChoisie » retient qu'il l'a dit.
+function formeDeLHorloge() {
+    const nouvelle = typeof window.dispositionNouvelle === 'function' && window.dispositionNouvelle();
+    if (nouvelle && !reglagesDate.horlogeChoisie) return 'chiffres';
+    return reglagesDate.horloge || 'chiffres';
+}
+window.formeDeLHorloge = formeDeLHorloge;
+
 const FORMATS_DATE = {
     long: (d) => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
     moyen: (d) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }),
@@ -54731,6 +54752,15 @@ function poserDateDansTitre(force) {
         return;
     }
     if (!force && !automatique) return;
+    // DANS LA NOUVELLE DISPOSITION, LE NOM ET LA DATE SONT DEUX CHOSES.
+    //
+    // « force » date du titre flottant : il n'y avait qu'UN champ pour le nom
+    // et pour la date, et choisir un format de date voulait bien dire « écris
+    // la date à la place de ce que j'avais mis ». La bande du haut les sépare
+    // — le nom à gauche, la date à droite — et le même clic y effaçait un nom
+    // sans rien avoir à mettre à sa place : mesuré, « Fractions décimales »
+    // redevenu « Tableau sans nom » pour avoir demandé des aiguilles.
+    if (!automatique && typeof window.dispositionNouvelle === 'function' && window.dispositionNouvelle()) return;
     dernierTitreDate = texte;
     champ.value = texte;
     ajusterLargeurDuTitre();
@@ -54798,12 +54828,16 @@ function retenirLaPoseDuTitre() {
 function majPoseDuTitre() {
     const cadre = document.getElementById('project-name-wrapper');
     if (!cadre) return;
-    if (!titrePose) {
+    // DANS LA NOUVELLE DISPOSITION, CE BLOC NE MONTRE PLUS RIEN : le titre, la
+    // date et l'heure sont dans la bande. Il ne reste que le point où pend le
+    // menu des réglages, et ce point est sous la bande, à droite — pas à
+    // l'endroit où l'on avait un jour glissé la date dans l'autre disposition.
+    if (!titrePose
+        || (typeof window.dispositionNouvelle === 'function' && window.dispositionNouvelle())) {
         // On rend la main à la feuille de style : la place par défaut est
         // en haut à droite, hors de la bande d'onglets des plugins.
         cadre.style.left = ''; cadre.style.right = '';
         cadre.style.top = ''; cadre.style.transform = '';
-        ecarterLHorlogeDeLaColonne(cadre);
         return;
     }
     // On borne à l'affichage ET à l'enregistrement (voir plus bas) : une
@@ -54818,31 +54852,6 @@ function majPoseDuTitre() {
     cadre.style.top = Math.max(4, Math.min(window.innerHeight - h - 4, titrePose.y)) + 'px';
 }
 window.majPoseDuTitre = majPoseDuTitre;
-
-// LE CADRAN NE SE RANGE PAS DERRIÈRE LA COLONNE.
-//
-// « Du coup il faut sûrement revoir l'horloge en haut à droite. » Sa place
-// par défaut est le coin droit, sous les boutons — et la colonne d'outils
-// peut maintenant se poser à droite. Mesuré : colonne de 1172 à 1260, cadran
-// de 1194 à 1266, la colonne par-dessus. On ne voyait plus de l'horloge que
-// le haut de son cercle.
-//
-// On ne l'écrit pas en dur : la colonne se déplie, se déplace, se détache.
-// On MESURE celle qui est là, et si elle couvre la place par défaut, le
-// cadran se pose juste à sa gauche. Une place que l'enseignant a choisie
-// lui-même n'est pas concernée : « titrePose » prime, et l'on ne passe pas
-// ici.
-function ecarterLHorlogeDeLaColonne(cadre) {
-    if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
-    if (!cadre.getClientRects().length) return;
-    const colonne = document.getElementById('system-toolbar-main');
-    if (!colonne || !colonne.getClientRects().length) return;
-    const h = cadre.getBoundingClientRect();
-    const c = colonne.getBoundingClientRect();
-    const seCroisent = h.left < c.right && h.right > c.left && h.top < c.bottom && h.bottom > c.top;
-    if (!seCroisent) return;
-    cadre.style.right = Math.round(window.innerWidth - c.left + 8) + 'px';
-}
 
 function replacerLeTitre() {
     titrePose = null;
@@ -55025,12 +55034,14 @@ function majReglagesDate() {
     const forme = document.getElementById('rd-forme-heure');
     if (forme) forme.classList.add('visible');
     document.querySelectorAll('[data-horloge]').forEach(b => {
-        b.classList.toggle('actif', b.dataset.horloge === (reglagesDate.horloge || 'chiffres'));
+        b.classList.toggle('actif', b.dataset.horloge === formeDeLHorloge());
     });
-    // Sans cadran, « au-dessus du cadran » n'a rien à quoi s'appliquer.
+    // Sans cadran, « au-dessus du cadran » n'a rien à quoi s'appliquer. (Dans
+    // la bande il n'y a pas de dessus du tout — la date est à côté — et c'est
+    // la feuille de style qui y retire cette ligne, avec deux autres.)
     const dessus = document.getElementById('rd-date-dessus');
     if (dessus) {
-        dessus.style.display = (reglagesDate.horloge === 'aiguilles') ? '' : 'none';
+        dessus.style.display = reglagesDate.horloge === 'aiguilles' ? '' : 'none';
         dessus.classList.toggle('actif', !!reglagesDate.dateDessus);
     }
     // Deux interrupteurs indépendants : l'horloge tient debout sans la date.
@@ -55110,6 +55121,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-horloge]').forEach(b => {
         b.addEventListener('click', () => {
             reglagesDate.horloge = b.dataset.horloge;
+            // Il l'a CHOISIE : la bande cesse de décider à sa place.
+            reglagesDate.horlogeChoisie = true;
             // Demander un cadran, c'est demander l'heure : on l'allume.
             reglagesDate.heure = true;
             enregistrerReglagesDate();
@@ -59838,28 +59851,26 @@ window.addEventListener('load', () => {
         return bande;
     }
 
-    // UNE SEULE HORLOGE, ET C'EST CELLE DE L'ENSEIGNANT.
+    // UNE SEULE HORLOGE, ET ELLE EST ICI.
     //
-    //   « Du coup il faut sûrement revoir l'horloge en haut à droite et
-    //     remplacer celle que l'on a créée. »
+    //   « Pas la peine d'avoir deux horloges en haut à droite, c'est celle de
+    //     la barre qui prime, et on a les mêmes réglages que l'ancienne. »
     //
-    // J'avais écrit ici que deux heures affichées avaient chacune leur office
-    // — le chiffre pour le coup d'œil, le cadran pour apprendre à lire. À
-    // l'écran cela donnait « 13:45 » dans la bande et le cadran juste
-    // dessous : la même heure deux fois, à cinquante pixels d'écart. Et celle
-    // que j'avais fabriquée n'écoutait rien : ni « afficher l'heure », ni
-    // « en chiffres / à aiguilles », ni le format de la date. Cinq réglages
-    // qui ne réglaient plus rien dans cette disposition.
+    // J'avais lu la demande précédente à l'envers — « remplacer celle que
+    // l'on a créée » — et rendu la main au cadran flottant, en faisant taire
+    // la bande. C'était le contraire : la bande garde l'heure, le cadran
+    // flottant s'en va, et ce qui manquait à la bande, c'étaient les RÉGLAGES.
     //
-    // La bande ne fabrique donc plus d'heure : elle MONTRE celle des
-    // réglages, sous la forme qu'ils disent.
-    //   — à aiguilles : c'est le cadran qui la donne, et la bande se tait ;
-    //   — en chiffres : il n'y a pas de cadran, et les chiffres sont ici ;
-    //   — éteinte : ni l'un ni l'autre.
-    // La date suit de même « afficher la date » et son format. Et un clic
-    // sur l'une ou l'autre ouvre leurs réglages — le champ du titre, dont le
-    // double-clic les ouvrait, est caché dans cette disposition, et le
-    // cadran n'est pas toujours là pour le remplacer.
+    // Elle les a tous, et ce sont les mêmes :
+    //   — « afficher l'heure » et « afficher la date », chacun de son côté ;
+    //   — les cinq formats de date ;
+    //   — « en chiffres » ou « à aiguilles » : un petit cadran prend alors la
+    //     place des chiffres, dans la bande ;
+    //   — « l'heure sur tout l'écran », pour le moment où la classe entière
+    //     doit la voir.
+    // Un clic sur la date ou sur l'heure ouvre ce menu. Et si l'on a tout
+    // éteint, il reste une petite horloge grise pour le rouvrir : un réglage
+    // qu'on ne peut plus défaire n'est pas un réglage.
     //
     // Le titre et l'état, eux, ne sont montrés qu'ICI une fois le drapeau
     // levé : la feuille de style cache les originaux.
@@ -59882,10 +59893,17 @@ window.addEventListener('load', () => {
         // ne fait plus double emploi.
         const champ = document.getElementById('project-name-input');
         const nom = champ ? (champ.value || '').trim() : '';
-        const dateSeule = /^\s*\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?\s*$/.test(nom)
+        // ET LA DATE EN TOUTES LETTRES N'EST PAS UN TITRE NON PLUS. Les deux
+        // expressions ne reconnaissent que les chiffres : au format « Mardi 26
+        // août 2026 », le champ passait pour un nom et la bande l'écrivait à
+        // gauche. L'application sait pourtant ce qu'elle a écrit elle-même —
+        // « dernierTitreDate » — et c'est la seule réponse sûre.
+        const dateSeule = nom === (typeof dernierTitreDate !== 'undefined' ? dernierTitreDate : null)
+            || /^\s*\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?\s*$/.test(nom)
             || /^\s*\d{1,2}:\d{2}(:\d{2})?\s*$/.test(nom);
-        bande.querySelector('.bh-seance').textContent =
-            (nom && !dateSeule) ? nom : 'Tableau sans nom';
+        const seance = bande.querySelector('.bh-seance');
+        seance.textContent = (nom && !dateSeule) ? nom : 'Tableau sans nom';
+        seance.classList.toggle('sans-nom', !(nom && !dateSeule));
         bande.querySelector('.bh-date').textContent = laDate();
 
         // La classe vient de la séance ouverte, quand il y en a une.
@@ -59936,15 +59954,123 @@ window.addEventListener('load', () => {
     function majLHeure() {
         const bande = document.getElementById(ID);
         if (!bande) return;
-        let texte = '';
+        const el = bande.querySelector('.bh-heure');
+        const d = new Date();
+        const chiffres = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        let forme = 'chiffres', allumee = true, rien = false;
         try {
-            // À aiguilles, l'heure est sur le cadran : on ne la redit pas.
-            if (reglagesDate.heure && reglagesDate.horloge !== 'aiguilles') {
-                const d = new Date();
-                texte = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-            }
-        } catch (e) { /* réglages illisibles : la bande se tait */ }
-        bande.querySelector('.bh-heure').textContent = texte;
+            forme = formeDeLHorloge();
+            allumee = !!reglagesDate.heure;
+            rien = !reglagesDate.heure && !reglagesDate.affichee;
+        } catch (e) { /* réglages illisibles : on donne l'heure en chiffres */ }
+        // ON NE REDESSINE QUE SI QUELQUE CHOSE A CHANGÉ. Cette fonction passe
+        // toutes les vingt secondes et à chaque relecture de la bande :
+        // réécrire le même cadran ferait clignoter son infobulle et perdre le
+        // survol à qui s'apprêtait à cliquer.
+        const etat = rien ? 'porte' : !allumee ? 'eteinte' : forme + ' ' + chiffres;
+        if (el.dataset.etat === etat) return;
+        el.dataset.etat = etat;
+        el.classList.toggle('bh-cadran', allumee && forme === 'aiguilles');
+        el.classList.toggle('bh-porte-horloge', rien);
+        if (rien) {
+            // TOUT EST ÉTEINT : IL RESTE LA PORTE. Sans elle, celui qui a
+            // éteint la date et l'heure ne pourrait plus jamais les rallumer
+            // — le champ dont le double-clic ouvrait ce menu est caché ici.
+            el.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"'
+                + ' stroke-width="2" stroke-linecap="round" aria-hidden="true">'
+                + '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+            el.setAttribute('aria-label', 'Afficher la date ou l\u2019heure');
+        } else if (!allumee) {
+            el.textContent = '';
+            el.removeAttribute('aria-label');
+        } else if (forme === 'aiguilles' && typeof dessinDuCadran === 'function') {
+            el.innerHTML = dessinDuCadran(d);
+            // Un cadran de vingt-six pixels se lit, mais ne se dicte pas : le
+            // lecteur d'écran et l'infobulle reçoivent les chiffres.
+            el.setAttribute('aria-label', 'Il est ' + chiffres);
+        } else {
+            el.textContent = chiffres;
+            el.removeAttribute('aria-label');
+        }
+    }
+
+    // LE NOM DU TABLEAU SE CHANGE LÀ OÙ ON LE LIT.
+    //
+    //   « Il faut pouvoir changer le nom du tableau en haut à gauche en
+    //     cliquant dessus. »
+    //
+    // La bande recopie « #project-name-input », que cette disposition cache :
+    // on lisait le nom sans pouvoir l'écrire. Un clic pose un champ à la
+    // place du nom ; Entrée ou un clic ailleurs valide, Échap rend l'ancien.
+    //
+    // IL N'ÉCRIT PAS LE NOM LUI-MÊME : il le rend au champ d'origine et lui
+    // envoie son « change ». C'est ce champ qui sait ce que renommer veut
+    // dire — poser « currentBoardName », marquer le tableau comme modifié —
+    // et le refaire ici donnerait deux façons de nommer un tableau.
+    function brancherLeNom(bande) {
+        const nom = bande.querySelector('.bh-seance');
+        if (!nom) return;
+        nom.setAttribute('role', 'button');
+        nom.setAttribute('tabindex', '0');
+        nom.setAttribute('data-tooltip', 'Renommer le tableau');
+        const ecrire = () => {
+            if (bande.querySelector('.bh-seance-champ')) return;
+            const source = document.getElementById('project-name-input');
+            if (!source) return;
+            const champ = document.createElement('input');
+            champ.type = 'text';
+            champ.className = 'bh-seance-champ';
+            champ.setAttribute('aria-label', 'Nom du tableau');
+            champ.placeholder = 'Nom du tableau';
+            // On part du nom qu'on lit — et de rien si le tableau n'en a pas :
+            // personne ne veut corriger « Tableau sans nom » lettre à lettre.
+            const depart = nom.classList.contains('sans-nom') ? '' : nom.textContent.trim();
+            champ.value = depart;
+            nom.hidden = true;
+            nom.after(champ);
+            poserLeDebutDesClasses();
+            champ.focus();
+            champ.select();
+            let fini = false;
+            const finir = (valider) => {
+                if (fini) return;
+                fini = true;
+                const texte = champ.value.trim();
+                champ.remove();
+                nom.hidden = false;
+                if (valider && texte !== depart) {
+                    if (texte) {
+                        source.value = texte;
+                        source.dispatchEvent(new Event('input', { bubbles: true }));
+                        source.dispatchEvent(new Event('change', { bubbles: true }));
+                    } else {
+                        // VIDER LE CHAMP RETIRE LE NOM. Il y avait un nom, on
+                        // l'a effacé jusqu'au bout et validé : c'est dit. Le
+                        // tableau redevient « sans nom », c'est-à-dire que
+                        // son titre redevient celui que l'application écrit
+                        // elle-même — on le lui laisse refaire, plutôt que de
+                        // passer par « change », qui écrirait « Sans titre ».
+                        source.value = '';
+                        if (typeof poserDateDansTitre === 'function') poserDateDansTitre(false);
+                        if (!source.value.trim() && typeof currentBoardName !== 'undefined') currentBoardName = 'Sans titre';
+                        if (typeof hasUnsavedChanges !== 'undefined') hasUnsavedChanges = true;
+                        if (typeof updateUnsavedIndicator === 'function') updateUnsavedIndicator();
+                    }
+                }
+                rafraichir();
+            };
+            champ.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); finir(true); }
+                else if (e.key === 'Escape') { e.preventDefault(); finir(false); }
+            });
+            champ.addEventListener('blur', () => finir(true));
+        };
+        nom.addEventListener('click', ecrire);
+        nom.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            ecrire();
+        });
     }
 
     // UN CLIC SUR LA DATE OU SUR L'HEURE OUVRE LEURS RÉGLAGES. C'est la seule
@@ -60050,7 +60176,11 @@ window.addEventListener('load', () => {
 
     function lever() {
         if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
-        if (!document.getElementById(ID)) brancherLesReglages(construire());
+        if (!document.getElementById(ID)) {
+            const neuve = construire();
+            brancherLesReglages(neuve);
+            brancherLeNom(neuve);
+        }
         rafraichir();
 
         // ON REGARDE LES SOURCES BOUGER, ON NE LES INTERROGE PAS EN BOUCLE.
@@ -60075,23 +60205,6 @@ window.addEventListener('load', () => {
                 // muet, il ne servait à rien.
                 childList: true, subtree: true, attributes: true,
                 attributeFilter: ['style', 'class']
-            });
-        }
-
-        // LA COLONNE BOUGE, LE CADRAN S'ÉCARTE. Elle passe à droite, se
-        // déplie, se détache : à chaque fois la place par défaut de l'horloge
-        // se remesure. On n'écoute que le bac des barres — le bloc de
-        // l'horloge n'y est pas, et se replacer ne nous réveille donc pas.
-        //
-        // PAS DE PREMIÈRE MESURE ICI : la colonne naît après nous et se pose
-        // en écrivant son style, ce qui réveille déjà cette écoute. J'en avais
-        // ajouté une par précaution ; le sabotage qui la retirait est resté
-        // muet, colonne à droite dès le chargement comprise.
-        const bacDesBarres = document.getElementById('custom-bars-container');
-        if (bacDesBarres && typeof majPoseDuTitre === 'function') {
-            new MutationObserver(() => majPoseDuTitre()).observe(bacDesBarres, {
-                childList: true, subtree: true,
-                attributes: true, attributeFilter: ['style', 'class']
             });
         }
 
