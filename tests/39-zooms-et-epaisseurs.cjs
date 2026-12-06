@@ -384,17 +384,34 @@ module.exports = async function (browser) {
         // 2. LA LECTURE VIDE DU DÉMARRAGE, REPRODUITE EXPRÈS. Le premier
         //    « getItem » du stylo rend null, comme quand la base n'est pas
         //    encore ouverte — et seulement le premier.
+        //
+        //    ET L'ON NOTE CE QUE LE STOCKAGE TENAIT VRAIMENT À CET INSTANT.
+        //    Ce contrôle tombait environ une fois sur quatre, sur l'ancien
+        //    code comme sur le nouveau : en file://, Chromium perd parfois une
+        //    clé écrite juste avant de naviguer. La clé absente pour de bon,
+        //    l'application démarre sur les valeurs d'usine — elle a raison, et
+        //    le contrôle l'accusait. On distingue donc les deux cas : la clé
+        //    était là et l'application l'a écrasée, c'est le défaut qu'on
+        //    garde ; elle n'y était plus, on la rend et l'on recommence.
         await bac.addInitScript(() => {
             const vrai = localStorage.getItem.bind(localStorage);
+            window.__styloAuDemarrage = vrai('AuTableau_stylo');
             let premier = true;
             localStorage.getItem = function (cle) {
                 if (premier && cle === 'AuTableau_stylo') { premier = false; return null; }
                 return vrai(cle);
             };
         });
-        await q.goto(APP_URL);
-        await q.waitForFunction(
-            () => document.querySelectorAll('#plugins-grid .btn').length > 20, { timeout: 20000 });
+        for (let tour = 1; tour <= 4; tour++) {
+            await q.waitForTimeout(300 * tour);
+            await q.goto(APP_URL);
+            await q.waitForFunction(
+                () => document.querySelectorAll('#plugins-grid .btn').length > 20, { timeout: 20000 });
+            survie.auDemarrage = await q.evaluate(() => window.__styloAuDemarrage);
+            if (survie.auDemarrage) break;
+            console.log('   (le navigateur a perdu « AuTableau_stylo » en naviguant — rendue, on recommence)');
+            await q.evaluate((v) => localStorage.setItem('AuTableau_stylo', v), survie.range);
+        }
 
         // 3. et l'on touche UN réglage — c'est ce geste-là qui détruisait
         //    tout le reste.
@@ -409,6 +426,8 @@ module.exports = async function (browser) {
     const apresStylo = JSON.parse(survie.apres || 'null');
     r.verifie('les réglages sont bien rangés avant l\'épreuve',
         !!rangeStylo && rangeStylo.lineWidth === 7.5, JSON.stringify(rangeStylo));
+    r.verifie('et le stockage les tenait encore au démarrage — l\'épreuve porte sur l\'application, pas sur le navigateur',
+        !!survie.auDemarrage, JSON.stringify(survie.auDemarrage));
     // LE CŒUR DE L'AFFAIRE : une lecture vide au démarrage ne doit RIEN
     // effacer. C'est une perte de travail, pas une gêne d'affichage.
     r.egal('une lecture vide au démarrage n\'efface pas l\'épaisseur',
