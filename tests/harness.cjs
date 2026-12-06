@@ -242,6 +242,41 @@ async function rechargerApp(page) {
 }
 
 // Vide le tableau entre deux cas de test
+// FRANCHIR LA PORTE COMME L'ENSEIGNANT.
+//
+// Un chapitre qui recharge la page après avoir travaillé retrouve la question
+// « Sauvegarde trouvée ». Pendant longtemps aucun ne s'en est aperçu : son
+// voile était dissous, on pouvait cliquer et tracer À CÔTÉ sans y répondre —
+// sur un tableau qui n'avait alors aucune page. C'est exactement le défaut qui
+// a fait partir un fichier « .prof » vide (chapitre 152), et deux chapitres
+// travaillaient dedans sans le savoir.
+//
+// La question garde maintenant son voile : on y répond, ou rien ne passe. Ce
+// qui suit attend que le démarrage ait tranché — une page ouverte, ou la
+// question posée — puis répond « Nouveau tableau » d'un clic sur son bouton.
+// Rend « true » si la question était posée.
+async function repartirDUnePageBlanche(page) {
+    const posee = () => {
+        const m = document.getElementById('restore-modal');
+        return !!(m && m.getClientRects().length);
+    };
+    await page.waitForFunction(() => {
+        const m = document.getElementById('restore-modal');
+        const question = !!(m && m.getClientRects().length);
+        return typeof pages !== 'undefined' && (pages.length > 0 || question);
+    }, { timeout: 30000 });
+    if (!(await page.evaluate(posee))) return false;
+    await page.evaluate(() => {
+        const b = document.querySelector('#restore-modal .btn-action.secondary');
+        if (b) b.click();
+    });
+    await page.waitForFunction(() => {
+        const m = document.getElementById('restore-modal');
+        return !(m && m.getClientRects().length) && pages.length > 0;
+    }, { timeout: 30000 });
+    return true;
+}
+
 async function tableauVierge(page) {
     await page.evaluate(() => {
         points.length = 0; segments.length = 0; circles.length = 0; rectangles.length = 0;
@@ -857,4 +892,4 @@ function classeurOds(lignes, options) {
     return faireUnZip(entrees);
 }
 
-module.exports = { APP_URL, CHROMIUM, creerRapport, ouvrirApp, tableauVierge, petitPdf, pdfA4, fichePdf, edtPdf, polyDense, polyEnCases, polyEnCouleur, tableDAddition, rechargerApp, faireUnZip, classeurXlsx, classeurOds, crc32};
+module.exports = { APP_URL, CHROMIUM, creerRapport, ouvrirApp, tableauVierge, petitPdf, pdfA4, fichePdf, edtPdf, polyDense, polyEnCases, polyEnCouleur, tableDAddition, rechargerApp, repartirDUnePageBlanche, faireUnZip, classeurXlsx, classeurOds, crc32};

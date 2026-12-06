@@ -98,7 +98,8 @@
 // La limite est donc écrite ici, pour qui lira ce chapitre après moi : la
 // peinture n'est pas gardée, le modèle et la toile le sont.
 // ─────────────────────────────────────────────────────────────────────────
-const { creerRapport, ouvrirApp, APP_URL, tableauVierge, pdfA4, polyDense } = require('./harness.cjs');
+const { creerRapport, ouvrirApp, APP_URL, tableauVierge, pdfA4, polyDense,
+    repartirDUnePageBlanche } = require('./harness.cjs');
 
 // Tout ce qu'on lit, à chaque état.
 const VU = () => {
@@ -169,6 +170,13 @@ const VU = () => {
 
 async function poserLePdf(page, fabrique) {
     await page.waitForFunction(() => typeof poserPdfFeuilletable === 'function', { timeout: 20000 });
+    // ON RÉPOND À « SAUVEGARDE TROUVÉE » AVANT DE TRAVAILLER. Ce chapitre
+    // recharge trois fois après avoir posé un document, et la séance
+    // précédente lui est donc proposée à chaque retour. Il passait outre sans
+    // le savoir — le voile de la question était dissous — et traçait ses
+    // traits sur un tableau sans page. Le voile est revenu : sans réponse,
+    // le crayon ne touche plus le tableau, et c'est le chapitre qui avait tort.
+    await repartirDUnePageBlanche(page);
     await tableauVierge(page);
     await page.evaluate(async ({ octets }) => {
         panX = 0; panY = 0; zoom = 1; images.length = 0;

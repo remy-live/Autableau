@@ -49,17 +49,29 @@ module.exports = async function (browser) {
     await page.reload();
     await page.waitForFunction(() => window.PluginManager && Object.keys(PluginManager.plugins).length > 50, { timeout: 20000 });
     await page.waitForTimeout(400);
+    // ON RÉPOND « RESTAURER », COMME L'ENSEIGNANT. Ce chapitre appelait
+    // « restoreState » lui-même et laissait la question « Sauvegarde
+    // trouvée » posée jusqu'à la fin — il travaillait dessous. Or rien ne
+    // s'enregistre plus tant qu'elle attend sa réponse (chapitre 152 : c'est
+    // ce qui protège la séance d'hier), et l'écriture du post-it, plus bas,
+    // était donc refusée. Le chapitre avait tort, pas le refus.
     const recharge = await page.evaluate(async () => {
-        const saved = await localforage.getItem('AuTableau_AutoSave');
-        restoreState(saved);
-        await new Promise(res => setTimeout(res, 500));
+        const bouton = document.querySelector('#restore-modal .btn-action.primary');
+        const posee = !!(bouton && bouton.getClientRects().length);
+        if (posee) bouton.click();
+        await new Promise(res => setTimeout(res, 900));
+        const m = document.getElementById('restore-modal');
         return {
+            posee,
+            fermee: !(m && m.getClientRects().length),
             images: images.length,
             sourcesValides: images.every(i => typeof i.src === 'string' && i.src.startsWith('data:image')),
             sansReference: images.every(i => !i.srcRef),
             distinctes: new Set(images.map(i => i.src)).size
         };
     });
+    r.egal('au retour, la séance est proposée, et « Restaurer » ferme la question',
+        { posee: recharge.posee, fermee: recharge.fermee }, { posee: true, fermee: true });
     r.egal('images retrouvées après rechargement', recharge.images, 13);
     r.verifie('sources d\'images restaurées', recharge.sourcesValides);
     r.verifie('aucune référence résiduelle', recharge.sansReference);

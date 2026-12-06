@@ -92,6 +92,30 @@ module.exports = async function (browser) {
         () => document.querySelectorAll('#plugins-grid .btn').length > 20,
         { timeout: 20000 });
     await page.waitForTimeout(600);
+    // LA COURSE DU NAVIGATEUR, DISTINGUÉE D'UN DÉFAUT DU TABLEAU.
+    //
+    // Sur une origine « file:// », une clé écrite juste avant de changer de
+    // page se perd de loin en loin EN TRAVERSANT la navigation — le harnais
+    // le mesure et le raconte (« rechargerApp »). Ce chapitre est tombé là en
+    // suite complète : « obtenu null, attendu "nouvelle" », alors que la
+    // mesure d'avant, trois lignes plus haut, lisait bien « nouvelle ».
+    //
+    // Même filet que le harnais, et même garde-fou : on ne rend que ce que
+    // l'application avait ELLE-MÊME écrit — « parLaPorte.retenu » le prouve —
+    // et on le DIT. Si elle n'avait rien écrit, rien n'est rendu et les
+    // contrôles tombent, comme ils le doivent.
+    const perdueEnRoute = parLaPorte.retenu === 'nouvelle'
+        && await page.evaluate(() => localStorage.getItem('au_tableau_disposition') === null);
+    if (perdueEnRoute) {
+        console.log('   (le navigateur a perdu « au_tableau_disposition » en changeant de page : rendue, et rouvert)');
+        await page.evaluate(() => localStorage.setItem('au_tableau_disposition', 'nouvelle'));
+        await page.waitForTimeout(250);
+        await page.goto(APP_URL);
+        await page.waitForFunction(
+            () => document.querySelectorAll('#plugins-grid .btn').length > 20,
+            { timeout: 20000 });
+        await page.waitForTimeout(600);
+    }
     // DEUX MESURES, PAS UNE. Le premier jet les joignait par un « et » : quand
     // le contrôle tombait en suite complète — et seulement là, jamais seul ni
     // avec ses voisins — on ne savait pas laquelle des deux avait cédé. Un
