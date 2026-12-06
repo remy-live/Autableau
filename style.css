@@ -16175,6 +16175,13 @@ body.disposition-nouvelle .bb-instrument.bb-mini svg {
 }
 
 /* LE CŒUR : au trait, et rouge au survol seulement. */
+/* Le cœur cède sa place aux épingles quand un document tient la bande et
+   que la place manque (voir « ajusterLesEpingles ») : en plein cours, une
+   épingle sert, le cœur non. Il revient quand le document s'en va. */
+body.disposition-nouvelle #bande-bas.coeur-cede .bb-soutenir {
+    display: none;
+}
+
 body.disposition-nouvelle .bb-btn.bb-coeur:hover {
     color: #e74c3c;
     background: rgba(231, 76, 60, 0.12);
@@ -17043,18 +17050,42 @@ body.disposition-nouvelle:not(.bandes-rentrees) #dock {
 }
 
 /* L'ICÔNE DE CLOISON — ET SEULEMENT DE CLOISON.
-   Elle est GRISE comme le titre, pas colorée : elle désigne un domaine, elle
-   n'appelle pas le clic. Une icône plus visible que le mot qu'elle
-   accompagne apprend à lire les images au lieu des noms, et le jour où deux
-   domaines se ressemblent on ne sait plus lequel on a ouvert.
-   « flex: none » : sans lui l'icône se laisse écraser par un titre long. */
+   Elle désigne un domaine, elle n'appelle pas le clic : une icône plus
+   visible que le mot qu'elle accompagne apprend à lire les images au lieu
+   des noms. « flex: none » : sans lui l'icône se laisse écraser par un
+   titre long.
+
+   TEINTES NUANCÉES. « La nuance des teintes : oui. » Le gris seul faisait
+   des neuf cloisons neuf fois la même chose ; une couleur franche aurait
+   crié plus fort que le titre. La teinte du domaine est donc MÊLÉE au gris
+   du thème, à peine plus qu'à moitié : elle se reconnaît sans s'imposer, et
+   comme le gris change avec le thème — sombre sur fond clair, clair sur
+   ardoise ou de nuit — la nuance le suit d'elle-même, sans une règle par
+   thème. Seule l'icône est teintée ; le titre reste gris. */
 #panneau-seance .ps-ico,
 #panneau-reglages .ps-ico {
     flex: none;
     display: inline-flex;
     width: 14px;
     height: 14px;
-    opacity: .85;
+    color: var(--muted);
+    color: color-mix(in srgb, var(--teinte, var(--muted)) 55%, var(--muted));
+}
+#panneau-seance .ps-ico[data-teinte="ardoise"],
+#panneau-reglages .ps-ico[data-teinte="ardoise"] { --teinte: #5b67c9; }
+#panneau-seance .ps-ico[data-teinte="sauge"],
+#panneau-reglages .ps-ico[data-teinte="sauge"] { --teinte: #2f9c80; }
+#panneau-seance .ps-ico[data-teinte="mauve"],
+#panneau-reglages .ps-ico[data-teinte="mauve"] { --teinte: #9b55b5; }
+#panneau-seance .ps-ico[data-teinte="ocre"],
+#panneau-reglages .ps-ico[data-teinte="ocre"] { --teinte: #b4882c; }
+#panneau-seance .ps-ico[data-teinte="ciel"],
+#panneau-reglages .ps-ico[data-teinte="ciel"] { --teinte: #3a82c9; }
+/* En contraste renforcé, aucune nuance : tout ce qui n'est pas le texte
+   plein y est un bruit. */
+body[data-theme-fenetre="contraste"] #panneau-seance .ps-ico,
+body[data-theme-fenetre="contraste"] #panneau-reglages .ps-ico {
+    color: var(--muted);
 }
 
 #panneau-seance .ps-ico svg,

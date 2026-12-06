@@ -54,6 +54,7 @@ const VU = () => {
             .map(b => b.dataset.instrument),
         dansLaColonne: document.querySelectorAll('#system-toolbar-main .ci-instrument').length,
         coeur: !!boite(un('#bande-bas #bb-coeur')),
+        zoneCoeur: boite(un('#bande-bas .bb-soutenir')),
         pastille: !!boite(un('#donate-float-btn')),
         ouvrir: !!boite(un('#bande-bas #bb-doc-ouvrir')),
         zoneDoc: boite(un('#bande-bas .bb-document')),
@@ -210,13 +211,18 @@ module.exports = async function (browser) {
     r.verifie('à la place du document, son bord droit contre la vue',
         !!tenu.barre && !!tenu.zoneDoc && Math.abs(tenu.barre.boite.d - tenu.zoneDoc.d) <= 2,
         JSON.stringify({ barre: tenu.barre && tenu.barre.boite, zone: tenu.zoneDoc }));
-    // ET CE BORD NE BOUGE QUE DE CE QUE LES PORTES ONT RENDU. La place du
-    // document est toujours la même ; quand les portes passent en icônes
-    // pour garder des épingles, tout ce qui est à leur gauche glisse d'autant
-    // — et de rien d'autre : un écart de plus serait la barre qui pousse.
+    // ET CE BORD NE BOUGE QUE DE CE QUE LES PORTES ET LE CŒUR ONT RENDU. La
+    // place du document est toujours la même ; quand les portes passent en
+    // icônes et que le cœur s'efface pour garder des épingles, tout ce qui
+    // est à leur gauche glisse d'autant — et de rien d'autre : un écart de
+    // plus serait la barre qui pousse. Le cœur rend sa largeur ET l'écart
+    // qui le séparait des portes : c'est la distance entre leurs bords droits.
+    const renduParLeCoeur = (!tenu.coeur && repos.zoneCoeur && repos.zonePortes)
+        ? repos.zoneCoeur.d - repos.zonePortes.d : 0;
     const renduParLesPortes = (repos.zonePortes && tenu.zonePortes)
-        ? (repos.zonePortes.d - repos.zonePortes.g) - (tenu.zonePortes.d - tenu.zonePortes.g) : null;
-    r.verifie('et ce bord droit ne bouge que de la place rendue par les portes',
+        ? (repos.zonePortes.d - repos.zonePortes.g) - (tenu.zonePortes.d - tenu.zonePortes.g)
+            + renduParLeCoeur : null;
+    r.verifie('et ce bord droit ne bouge que de la place rendue par les portes et le cœur',
         !!tenu.zoneDoc && bordDroit !== null && renduParLesPortes !== null
             && Math.abs((tenu.zoneDoc.d - bordDroit) - renduParLesPortes) <= 2,
         JSON.stringify({ repos: bordDroit, tenu: tenu.zoneDoc && tenu.zoneDoc.d, renduParLesPortes }));
@@ -246,9 +252,12 @@ module.exports = async function (browser) {
     });
     r.egal('sa capsule porte l\'étiquette « PDF »', etiquette, '"PDF"');
 
-    r.verifie('les épingles lui ont cédé la place, et le disent',
-        tenu.epingles < sixEpingles.epingles && /^\+\d+$/.test(tenu.reste),
-        JSON.stringify({ avant: sixEpingles.epingles, pendant: tenu.epingles, reste: tenu.reste }));
+    // À 1280, LE CŒUR SUFFIT : les noms des portes et lui partis, les six
+    // épingles tiennent à côté du document. Elles ne cèdent qu'ensuite, et
+    // ce cas-là — qui dit « +N » — se mesure à 1024, plus bas.
+    r.egal('un PDF en main à 1280 : le cœur lui a cédé sa place', tenu.coeur, false);
+    r.egal('et les six épingles tiennent', { pendant: tenu.epingles, reste: tenu.reste },
+        { pendant: sixEpingles.epingles, reste: '' });
 
     // Ses flèches tournent les pages du PDF : c'est la vraie barre.
     const page2 = await page.evaluate(async () => {
@@ -328,10 +337,11 @@ module.exports = async function (browser) {
         { vue: !!lache.barre && lache.barre.vue, ouvrir: lache.ouvrir }, { vue: false, ouvrir: true });
     r.egal('et les épingles reviennent toutes', lache.epingles, sixEpingles.epingles);
     r.egal('et les portes reprennent leur nom', lache.portesNommees, 3);
+    r.egal('et le cœur revient', lache.coeur, true);
 
     // 5. EN PROJECTION
     await page.evaluate(async () => {
-        const doc = typeof objects !== 'undefined' && objects.find(o => o.pluginData && o.pluginData.id === 'pdfDoc');
+        const doc = typeof images !== 'undefined' && images.find(o => o.pluginData && o.pluginData.id === 'pdfDoc');
         if (doc && typeof selectObject === 'function') selectObject(doc);
         if (typeof basculerLePleinEcranDuDocument === 'function') basculerLePleinEcranDuDocument();
     });
@@ -368,6 +378,30 @@ module.exports = async function (browser) {
         await e.page.waitForFunction(() => !!document.getElementById('bande-bas'), { timeout: 20000 });
         await e.page.waitForTimeout(1300);
         await epingler(e.page, 6);
+        // SANS DOCUMENT, LE CŒUR RESTE, même si la place manque : il ne cède
+        // que devant un document ouvert, pas devant une épingle de plus. À
+        // 1024 les six épingles tiennent ; c'est une fenêtre étroite — un
+        // écran partagé en deux, 820 pixels — qui fait vraiment manquer la
+        // place sans document.
+        if (largeur === 1024) {
+            await e.page.setViewportSize({ width: 820, height: 768 });
+            await e.page.waitForTimeout(700);
+            const sansDoc = await e.page.evaluate(() => {
+                if (typeof window.ajusterLesEpingles === 'function') window.ajusterLesEpingles(true);
+                const c = document.getElementById('bb-coeur');
+                return {
+                    coeur: !!c && c.getClientRects().length > 0,
+                    attendent: !!document.querySelector('#bande-bas .bb-reste')
+                };
+            });
+            r.egal('820 px, des épingles qui attendent et pas de document : le cœur reste', sansDoc,
+                { coeur: true, attendent: true });
+            await e.page.setViewportSize({ width: 1024, height: 768 });
+            await e.page.waitForTimeout(700);
+            await e.page.evaluate(() => {
+                if (typeof window.ajusterLesEpingles === 'function') window.ajusterLesEpingles(true);
+            });
+        }
         await poserUnPdf(e.page, 3);
         const v = await e.page.evaluate(VU);
         r.egal(largeur + ' px, un PDF en main : rien ne dépasse de l\'écran', v.dehors, []);
@@ -379,6 +413,38 @@ module.exports = async function (browser) {
             const famille = await e.page.evaluate(() => ['doc-zones', 'doc-decoupe-forme', 'doc-rogner']
                 .filter(id => { const b = document.getElementById(id); return !!b && b.getClientRects().length > 0; }));
             r.egal('1024 px : la famille de découpe attend sous les ciseaux', famille, []);
+            // LE CŒUR CÈDE AVANT LES ÉPINGLES QUAND UN DOCUMENT TIENT LA PLACE.
+            //
+            // « 1024 px avec un PDF : aucun outil épinglé ne tient. — Oui :
+            // cacher le cœur quand un PDF est ouvert et que la place manque. »
+            const coeur = () => e.page.evaluate(() => {
+                const c = document.getElementById('bb-coeur');
+                return {
+                    vu: !!c && c.getClientRects().length > 0,
+                    epingles: document.querySelectorAll('#bande-bas .bb-epingles .bb-outil').length
+                };
+            });
+            const tenu = await coeur();
+            r.egal('1024 px, un PDF en main : le cœur s\'efface', tenu.vu, false);
+            r.verifie('et au moins une épingle tient à sa place', tenu.epingles >= 1, JSON.stringify(tenu));
+            // Celles qui n'ont pas tenu le disent : rien ne part en silence.
+            const reste = await e.page.evaluate(() =>
+                ((document.querySelector('#bande-bas .bb-reste') || {}).textContent || '').trim());
+            r.egal('celles qui attendent sont comptées', reste, tenu.epingles < 6 ? '+' + (6 - tenu.epingles) : '');
+            await e.page.mouse.click(990, 140);
+            await e.page.evaluate(() => {
+                if (typeof deselectAll === 'function') deselectAll();
+                if (typeof draw === 'function') draw();
+            });
+            await e.page.waitForTimeout(600);
+            const libre = await coeur();
+            r.egal('le document lâché, le cœur revient', libre.vu, true);
+            await e.page.evaluate(() => {
+                const doc = typeof images !== 'undefined' && images.find(o => o.pluginData && o.pluginData.id === 'pdfDoc');
+                if (doc && typeof selectObject === 'function') selectObject(doc);
+                if (typeof draw === 'function') draw();
+            });
+            await e.page.waitForTimeout(600);
             // SANS ÉPINGLE, LA PHRASE QUI ENSEIGNE LE CATALOGUE S'EFFACE SI ELLE
             // NE TIENT PAS : coupée en « Épinglez depu… », elle ne dirait plus
             // rien, et elle mordrait sur la place du document.

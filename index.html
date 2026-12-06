@@ -6,8 +6,8 @@
     <!-- CETTE PAGE-CI NE SE GARDE PAS EN CACHE.
          « Le lecteur de dictée a deux étages » — il ne les avait plus depuis
          des heures, mais le navigateur servait une page d'avant. Tout le
-         dépôt est protégé par des numéros de version — « style.css?v=293 »,
-         « script.js?v=506 » — et ces numéros sont écrits DANS CETTE PAGE.
+         dépôt est protégé par des numéros de version — « style.css?v=294 »,
+         « script.js?v=507 » — et ces numéros sont écrits DANS CETTE PAGE.
          Gardée en cache, elle réclame les anciens fichiers : le mécanisme
          entier ne sert alors à rien, et l'on croit un correctif absent quand
          il est simplement pas encore reçu. La page se revalide donc à chaque
@@ -43,7 +43,7 @@
     <script src="./lib/localforage/localforage.min.js?v=1"></script>
     <script src="./lib/qrcode/qrcode.min.js?v=1"></script>
     <script src="./lib/fonts/nunito-base64.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=293">
+    <link rel="stylesheet" href="style.css?v=294">
 
     <!-- S'INSTALLER, POUR OUVRIR LES PDF DEPUIS WINDOWS.
          « Comment faire pour ouvrir un PDF par défaut avec Au Tableau, ou le
@@ -4106,6 +4106,23 @@
         <h3 id="export-popover-title" style="margin: 0 0 15px 0; color: #2d3436; font-size: 16px; text-align: center;">
             Choisir le format d'export</h3>
 
+        <!-- TOUT, OU UNE PARTIE : LA PREMIÈRE QUESTION DE LA FENÊTRE.
+             « Exporter » portait deux entrées côte à côte, « En image ou en
+             PDF… » et « Une partie seulement », qui répondaient à la même
+             envie — sortir le tableau — et ne différaient que par l'étendue.
+             On choisissait l'une ou l'autre avant même de savoir quel format
+             on voulait. Elles n'en font plus qu'une, comme « Importer » a
+             réuni ses quatre portes : la fenêtre demande d'abord ce qui sort,
+             puis comment. « Une partie… » la referme le temps de tracer le
+             rectangle, et elle revient, la partie choisie, pour le format. -->
+        <div id="export-etendue" role="group" aria-label="Ce qui sort"
+            style="display:flex; gap:8px; margin:10px 0 15px;">
+            <button type="button" class="btn-etendue" data-etendue="tout" aria-pressed="true"
+                style="flex:1; padding:8px 4px; border:2px solid #0984e3; border-radius:8px; cursor:pointer; background: white; font-weight: bold; font-size: 13px; color:#2d3436;">La page entière</button>
+            <button type="button" class="btn-etendue" data-etendue="partie" aria-pressed="false"
+                style="flex:1; padding:8px 4px; border:2px solid #dfe6e9; border-radius:8px; cursor:pointer; background: white; font-weight: bold; font-size: 13px; color:#2d3436;">Une partie…</button>
+        </div>
+
         <div style="display: flex; gap: 8px; margin-bottom: 20px;">
             <button class="btn-format-choice" data-format="png"
                 style="flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 4px; border:2px solid #dfe6e9; border-radius:8px; cursor:pointer; background: white; font-weight: bold; font-size: 13px; transition: all 0.2s; color:#2d3436;">
@@ -4539,7 +4556,7 @@
     <!-- Le fond de carte du monde (Natural Earth, domaine public) est livré
          avec l'application : la géographie doit marcher sans connexion. -->
     <script src="./lib/maps/monde.js?v=1"></script>
-    <script src="script.js?v=506"></script>
+    <script src="script.js?v=507"></script>
     <script src="pc-figures.js?v=1"></script>
     <script src="plugin.js?v=142"></script>
     <script src="./lib/documents/documents.js?v=2"></script>

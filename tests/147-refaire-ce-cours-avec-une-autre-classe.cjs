@@ -103,7 +103,9 @@ module.exports = async function (browser) {
     // propose.
     r.egal('et le mot « préparation » a disparu du panneau',
         dansLePanneau.quiParlentDePreparation, []);
-    r.egal('le panneau porte seize entrées', dansLePanneau.total, 16);
+    // QUINZE depuis qu'« Une partie seulement » est devenue la première
+    // question de la fenêtre d'export (chapitre 136).
+    r.egal('le panneau porte quinze entrées', dansLePanneau.total, 15);
 
     // =====================================================================
     // LA BOÎTE PROPOSE LE GESTE, ET LE NOMME SUR SON BOUTON

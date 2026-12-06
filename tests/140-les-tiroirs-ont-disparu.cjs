@@ -45,7 +45,7 @@ const TEMOINS = [
     // sélecteur de l'aiguilleur, lui, n'est pas dans le tiroir. On prend donc
     // un autre bouton du tiroir, servi en direct : le nuage.
     { nom: 'Depuis l’ordinateur ou le nuage', source: 'btn-drive' },
-    { nom: 'En image ou en PDF…', source: 'btn-export-page' },
+    { nom: 'En image ou en PDF, tout ou partie…', source: 'btn-export-page' },
     { nom: 'Tout effacer', source: 'btn-trash-now' }
 ];
 

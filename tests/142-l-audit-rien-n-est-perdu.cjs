@@ -62,7 +62,10 @@ const ROUTES = {
     // PARTI DANS RÉGLAGES, où il devait être : il dit COMMENT un document se
     // pose au tableau, pas comment il y entre.
     'btn-reglages-media': { ou: 'Réglages' },
-    'btn-export-page': { ou: 'Séance' }, 'btn-capture': { ou: 'Séance' },
+    // « Une partie seulement » est la première question de la fenêtre
+    // d'« En image ou en PDF… » : sa route est cette entrée-là. Le chemin
+    // entier — ouvrir, choisir « Une partie… », tracer — est fait au 136.
+    'btn-export-page': { ou: 'Séance' }, 'btn-capture': { parUneAutreEntree: 'btn-export-page' },
     'btn-imprimer': { ou: 'Séance' }, 'btn-record-canvas': { ou: 'Séance' },
     'btn-export-current-board': { ou: 'Séance' }, 'btn-dossier-securite': { ou: 'Séance' },
     // SERVI PAR LA BOÎTE DE « REFAIRE ». Il n'a plus d'entrée à son nom : le
@@ -91,7 +94,9 @@ const ROUTES = {
     'rp-barre-courte': { ou: 'Réglages' }, 'rp-encre-accrochee': { ou: 'Réglages' },
     'rp-pdf-en-grand': { ou: 'Réglages' }, 'rp-astuces': { ou: 'Réglages' },
     'btn-reglages-barre': { sansObjet: 'c’était la porte du panneau : la porte « Réglages » la remplace' },
-    'rp-tiroirs-auto': { sansObjet: 'il refermait les tiroirs, qui n’existent plus ici' },
+    // IL N'ÉTAIT PAS SANS OBJET. Les tiroirs sont partis, mais ce qui mange
+    // l'écran ici, ce sont les bandes : le réglage les rentre.
+    'rp-tiroirs-auto': { ou: 'Réglages' },
     'plugin-search-btn': { sansObjet: 'la loupe ouvrait la recherche : le catalogue a la sienne' },
     // --- le coin de l'écran, qui reste à sa place ---
     // LE COIN S'EST VIDÉ AU REPOS, ET CHACUN A SUIVI SON SENS.

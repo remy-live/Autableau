@@ -57,8 +57,7 @@ const DEMENAGEES = [
     { nom: 'Ouvrir un fichier…', source: 'ouvrir-loader' },
     { nom: 'Depuis l’ordinateur ou le nuage', source: 'btn-drive' },
     { nom: 'Retrouver les images manquantes', source: 'btn-retrouver-images' },
-    { nom: 'En image ou en PDF…', source: 'btn-export-page' },
-    { nom: 'Une partie seulement', source: 'btn-capture' },
+    { nom: 'En image ou en PDF, tout ou partie…', source: 'btn-export-page' },
     { nom: 'Imprimer : feuille blanche, encre lisible', source: 'btn-imprimer' },
     { nom: 'Filmer l’écran', source: 'btn-record-canvas' },
     { nom: 'La visionneuse', source: 'btn-visionneuse' },
@@ -222,7 +221,7 @@ module.exports = async function (browser) {
     // donc en vérifiant chaque bouton d'origine ; si l'un disparaît un jour,
     // son entrée s'en va avec lui plutôt que de rester en vitrine.
     const vitrine = await page.evaluate(async () => {
-        const src = document.getElementById('btn-capture');
+        const src = document.getElementById('btn-imprimer');
         if (!src) return { avant: -1, apres: -2 };
         if (typeof window.ouvrirLaSeance !== 'function') return { avant: -1, apres: -3 };
         window.ouvrirLaSeance();
@@ -253,7 +252,10 @@ module.exports = async function (browser) {
     // SEIZE, et non plus dix-sept : les deux entrées de la préparation n'en
     // font plus qu'une. Aucune fonction perdue — « Garder comme préparation »
     // vit dans la boîte de « Refaire », et l'audit garde sa route.
-    r.egal('le panneau porte les seize fonctions déménagées', vitrine.avant, 16);
+    // QUINZE, et non plus seize : « Une partie seulement » est devenue la
+    // première question de la fenêtre d'« En image ou en PDF… ». Aucune
+    // fonction perdue — le contrôle juste en dessous le prouve en traçant.
+    r.egal('le panneau porte les quinze fonctions déménagées', vitrine.avant, 15);
     r.egal('un bouton d\'origine disparu emporte son entrée avec lui',
         vitrine.apres, vitrine.avant - 1);
     r.egal('et elle revient quand il revient', vitrine.remis, vitrine.avant);
@@ -440,6 +442,119 @@ module.exports = async function (browser) {
             routage.accepte.indexOf(ext) >= 0, routage.accepte);
     }
 
+    // =====================================================================
+    // TOUT, OU UNE PARTIE : UNE SEULE ENTRÉE POUR SORTIR LE TABLEAU
+    // =====================================================================
+    //
+    // « Une partie seulement » n'a plus d'entrée à son nom : c'est la
+    // première question de la fenêtre d'export. On le vérifie en faisant le
+    // chemin entier, comme l'enseignant le fera — sinon l'audit croirait la
+    // fonction rangée alors qu'on ne pourrait plus tracer de rectangle.
+    const avantTrace = await page.evaluate(async () => {
+        window.ouvrirLaSeance();
+        await new Promise(k => setTimeout(k, 200));
+        const pa = document.getElementById('panneau-seance');
+        const toutes = [...pa.querySelectorAll('.ps-entree')];
+        const sortir = toutes.find(x => /En image ou en PDF/.test(x.textContent));
+        const unePartieAuPanneau = toutes.some(x => /Une partie seulement/.test(x.textContent));
+        if (!sortir) return { sortir: false, unePartieAuPanneau };
+        sortir.click();
+        await new Promise(k => setTimeout(k, 250));
+        const pop = document.getElementById('export-popover');
+        const partie = pop.querySelector('.btn-etendue[data-etendue="partie"]');
+        const tout = pop.querySelector('.btn-etendue[data-etendue="tout"]');
+        const ouverte = pop.classList.contains('visible');
+        // On compte les messages « Dessinez un rectangle » : il en faut un.
+        window.__messagesDuTrace = 0;
+        const montrer = window.showToast;
+        window.showToast = function (m) {
+            if (/rectangle/i.test(String(m))) window.__messagesDuTrace++;
+            return montrer.apply(this, arguments);
+        };
+        const toutChoisi = tout && tout.getAttribute('aria-pressed') === 'true';
+        const partieVue = !!(partie && partie.offsetParent);
+        if (partie) partie.click();
+        await new Promise(k => setTimeout(k, 200));
+        return {
+            sortir: true, unePartieAuPanneau, ouverte, toutChoisi,
+            partieVue,
+            fermeePourTracer: !pop.classList.contains('visible'),
+            enTrace: isCropMode === true
+        };
+    });
+    r.egal('« Une partie seulement » n\'a plus d\'entrée à part', avantTrace.unePartieAuPanneau, false);
+    r.egal('« En image ou en PDF… » ouvre la fenêtre', avantTrace.ouverte, true);
+    r.egal('qui propose d\'abord la page entière', avantTrace.toutChoisi, true);
+    r.egal('et « Une partie… » juste à côté', avantTrace.partieVue, true);
+    r.egal('« Une partie… » referme la fenêtre pour laisser tracer', avantTrace.fermeePourTracer, true);
+    r.egal('et met le tableau en tracé de rectangle', avantTrace.enTrace, true);
+
+    // On trace, pour de vrai, à la souris.
+    const boite = await page.evaluate(() => {
+        const b = document.getElementById('board').getBoundingClientRect();
+        return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    });
+    await page.mouse.move(boite.x - 120, boite.y - 80);
+    await page.mouse.down();
+    await page.mouse.move(boite.x, boite.y - 20, { steps: 4 });
+    await page.mouse.move(boite.x + 120, boite.y + 80, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    const apresTrace = await page.evaluate(() => {
+        const pop = document.getElementById('export-popover');
+        const partie = pop.querySelector('.btn-etendue[data-etendue="partie"]');
+        const scope = document.getElementById('export-scope-container');
+        return {
+            barre: (pop.querySelector('.fen-tete .fen-nom') || {}).textContent || '',
+            bouton: document.getElementById('btn-do-export').innerText.trim(),
+            messages: window.__messagesDuTrace,
+            revenue: pop.classList.contains('visible'),
+            partieChoisie: partie && partie.getAttribute('aria-pressed') === 'true',
+            rectangle: !!cropRect,
+            porteeCachee: !scope || getComputedStyle(scope).display === 'none'
+        };
+    });
+    r.egal('le rectangle tracé, la fenêtre revient', apresTrace.revenue, true);
+    r.egal('avec « Une partie… » choisie', apresTrace.partieChoisie, true);
+    r.egal('et le rectangle gardé', apresTrace.rectangle, true);
+    r.egal('« toutes les pages » s\'efface pour une partie', apresTrace.porteeCachee, true);
+    // ET LA FENÊTRE DIT CE QUI SORTIRA. Sa barre de titre recopie le titre une
+    // fois pour toutes : elle disait « Exporter cette page » sur une zone, et
+    // le bouton « Exporter la page ».
+    r.egal('la barre de titre dit « une zone »', apresTrace.barre, 'Exporter une zone');
+    r.egal('et le bouton aussi', apresTrace.bouton, 'Exporter la zone');
+    r.egal('« Dessinez un rectangle » n\'est dit qu\'une fois', apresTrace.messages, 1);
+    const retour = await page.evaluate(async () => {
+        const pop = document.getElementById('export-popover');
+        pop.querySelector('.btn-etendue[data-etendue="tout"]').click();
+        await new Promise(k => setTimeout(k, 200));
+        const r = {
+            ouverte: pop.classList.contains('visible'),
+            plusDeTrace: isCropMode === false && cropRect === null,
+            titre: (pop.querySelector('.fen-tete .fen-nom') || {}).textContent || '',
+            bouton: document.getElementById('btn-do-export').innerText.trim()
+        };
+        document.getElementById('btn-cancel-export').click();
+        return r;
+    });
+    r.egal('revenir à la page entière garde la fenêtre ouverte', retour.ouverte, true);
+    r.egal('et défait le rectangle', retour.plusDeTrace, true);
+    r.verifie('et le titre ne parle plus de zone', !!retour.titre && !/zone/i.test(retour.titre), retour.titre);
+    r.egal('ni le bouton', retour.bouton, 'Exporter la page');
+    // Et l'on ne rouvre pas la fenêtre sur la partie d'une fois précédente :
+    // une sortie abandonnée en cours de route ne doit pas décider de la
+    // suivante.
+    const reouverte = await page.evaluate(async () => {
+        window.montrerLEtendue('partie');
+        document.getElementById('btn-cancel-export').click();
+        document.getElementById('btn-export-page').click();
+        await new Promise(k => setTimeout(k, 150));
+        const t = document.querySelector('#export-popover .btn-etendue[data-etendue="tout"]');
+        const oui = t && t.getAttribute('aria-pressed') === 'true';
+        document.getElementById('btn-cancel-export').click();
+        return oui;
+    });
+    r.egal('rouverte, la fenêtre repart de la page entière', reouverte, true);
 
     r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
     await context.close();

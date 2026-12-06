@@ -6522,20 +6522,9 @@ function getAutoBoundingBox(padding = 40) {
 }
 
 // --- 2. Clic sur l'appareil photo ---
-// --- 2. Clic sur l'appareil photo (RETOUR AU MANUEL) ---
-btnCapture.addEventListener('click', (e) => {
-    isCropMode = true;
-    cropRect = null; // On réinitialise pour te laisser dessiner la zone
-    exportPopover.classList.remove('visible'); // On cache la modale !
-
-    setMode('pointer');
-    document.querySelectorAll('#bar-tools .btn').forEach(b => b.classList.remove('active'));
-
-    showToast("✂️ Dessinez un rectangle pour capturer la zone");
-    draw();
-    e.stopPropagation();
-    if (typeof closeAllPopups === 'function') closeAllPopups();
-});
+// UN SEUL ÉCOUTEUR, PLUS BAS (« Action A »). Il y en avait deux, qui
+// faisaient la même chose : le message « Dessinez un rectangle » paraissait
+// deux fois, marqué « ×2 », comme si l'on avait appuyé deux fois.
 
 document.getElementById('btn-cancel-export').addEventListener('click', () => {
     isCropMode = false; cropRect = null; exportPopover.classList.remove('visible'); draw();
@@ -6937,9 +6926,22 @@ function plusieursPagesASortir() {
 }
 window.plusieursPagesASortir = plusieursPagesASortir;
 
+// LE TITRE SE DIT DEUX FOIS : dans le titre d'origine, et dans la barre de
+// titre que l'équipement des fenêtres a posée par-dessus en le recopiant une
+// fois pour toutes. Changer le premier seul laissait la barre dire
+// « Exporter cette page » pendant qu'on exportait une zone.
+function direLeTitreDeLExport(texte) {
+    const title = document.getElementById('export-popover-title');
+    if (title) title.innerText = texte;
+    const barre = exportPopover && exportPopover.querySelector('.fen-tete .fen-nom');
+    if (barre) barre.textContent = texte;
+}
+
 function updateExportButtonLabel() {
     const btn = document.getElementById('btn-do-export');
     if (!btn) return;
+    // Une zone tracée n'est pas « la page » : le bouton dit ce qui sortira.
+    if (isCropMode && selectedFormat !== 'lien') { btn.innerText = 'Exporter la zone'; annoncerLaPorteeDuDocument(); return; }
     // « Exporter la page » devant un lien serait faux deux fois : rien n'est
     // exporté, et ce n'est pas une page mais le tableau qui part.
     if (selectedFormat === 'lien') { btn.innerText = 'Copier le lien'; annoncerLaPorteeDuDocument(); return; }
@@ -7002,8 +7004,7 @@ if (btnCapture) {
         cropRect = null;
         if (exportPopover) exportPopover.classList.remove('visible');
 
-        const title = document.getElementById('export-popover-title');
-        if (title) title.innerText = "Exporter une zone";
+        direLeTitreDeLExport('Exporter une zone');
 
         setMode('pointer');
         document.querySelectorAll('#bar-tools .btn').forEach(b => b.classList.remove('active'));
@@ -7025,12 +7026,9 @@ if (btnExportPage) {
         // courante » annonçait le contraire de ce que la fenêtre sait faire :
         // « je n'ai pas trouvé l'export pdf des pages ». Il dit maintenant ce
         // qu'on y trouve — et seulement quand c'est vrai.
-        const title = document.getElementById('export-popover-title');
-        if (title) {
-            title.innerText = plusieursPagesASortir()
-                ? 'Exporter — cette page, ou toutes'
-                : 'Exporter cette page';
-        }
+        direLeTitreDeLExport(plusieursPagesASortir()
+            ? 'Exporter — cette page, ou toutes'
+            : 'Exporter cette page');
 
         // ET LA PORTÉE SE VOIT DÈS L'OUVERTURE, sans attendre qu'on ait
         // cliqué « PDF ». C'était tout le défaut : la capacité existait,
@@ -7040,10 +7038,52 @@ if (btnExportPage) {
         if (typeof annoncerLaPorteeDuDocument === 'function') annoncerLaPorteeDuDocument();
 
         if (typeof closeAllPopups === 'function') closeAllPopups();
+        montrerLEtendue('tout');
         if (exportPopover) exportPopover.classList.add('visible');
         e.stopPropagation();
     });
 }
+
+// TOUT, OU UNE PARTIE — la première question de la fenêtre.
+//
+// « Exporter » avait deux entrées, « En image ou en PDF… » et « Une partie
+// seulement », qui ne différaient que par l'étendue de ce qui sort. On devait
+// trancher avant même d'avoir vu les formats. Elles n'en font plus qu'une : la
+// fenêtre demande d'abord ce qui sort, puis comment. « Une partie… » la
+// referme le temps de tracer le rectangle — le tableau doit se voir pour
+// qu'on y trace — et elle revient, la partie choisie, pour le format.
+function montrerLEtendue(etendue) {
+    document.querySelectorAll('#export-etendue .btn-etendue').forEach(b => {
+        const oui = b.dataset.etendue === etendue;
+        b.setAttribute('aria-pressed', oui ? 'true' : 'false');
+        b.style.borderColor = oui ? '#0984e3' : '#dfe6e9';
+    });
+    // « Toutes les pages » n'a pas de sens pour un rectangle tracé sur
+    // celle-ci : le choix s'efface tant qu'on sort une partie.
+    if (etendue === 'partie') {
+        const scope = document.getElementById('export-scope-container');
+        if (scope) scope.style.display = 'none';
+        selectedScope = 'page';
+    }
+    updateExportButtonLabel();
+}
+window.montrerLEtendue = montrerLEtendue;
+
+document.querySelectorAll('#export-etendue .btn-etendue').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (btn.dataset.etendue === 'partie') {
+            // On retrace même si un rectangle existe déjà : appuyer ici,
+            // c'est vouloir choisir la partie, pas la garder.
+            if (btnCapture) btnCapture.click();
+        } else if (isCropMode) {
+            // Revenir à la page entière défait le rectangle et rend à la
+            // fenêtre son titre — c'est l'entrée ordinaire qui le sait.
+            if (btnExportPage) btnExportPage.click();
+            draw();
+        }
+    });
+});
 
 // Logique de sélection du format
 document.querySelectorAll('.btn-format-choice').forEach(btn => {
@@ -7080,7 +7120,7 @@ document.querySelectorAll('.btn-format-choice').forEach(btn => {
         // pas en faire plusieurs ramène simplement le choix sur « cette
         // page » — sans faire disparaître le choix lui-même.
         const plusieurs = (typeof plusieursPagesASortir === 'function') && plusieursPagesASortir();
-        if (scopeContainer) scopeContainer.style.display = (plusieurs && !unLien) ? 'block' : 'none';
+        if (scopeContainer) scopeContainer.style.display = (plusieurs && !unLien && !isCropMode) ? 'block' : 'none';
         const ligneRegle = document.getElementById('export-portee-pdf');
         if (ligneRegle) ligneRegle.style.display = supportsMultiPage ? 'none' : 'block';
         if (!supportsMultiPage) {
@@ -16396,6 +16436,7 @@ function handlePointerUp(e) {
         const cw = Math.abs(cropRect.endX - cropRect.startX);
         const ch = Math.abs(cropRect.endY - cropRect.startY);
         if (cw > 10 && ch > 10) {
+            if (typeof montrerLEtendue === 'function') montrerLEtendue('partie');
             document.getElementById('export-popover').classList.add('visible');
         } else {
             cropRect = null;
@@ -55898,6 +55939,11 @@ window.basculerLesTiroirsAuto = basculerLesTiroirsAuto;
 // ainsi le chevron reste d'accord avec ce qu'on voit.
 function refermerLesTiroirs() {
     if (!tiroirsAuto) return false;
+    // Dans la nouvelle disposition, ces deux tiroirs n'existent plus à
+    // l'écran : les basculer en coulisse changerait seulement l'état qu'on
+    // retrouverait en revenant à l'ancienne. Ce sont les bandes qui se
+    // rentrent — voir « LES BANDES SE RENTRENT TOUTES SEULES ».
+    if (window.dispositionNouvelle && window.dispositionNouvelle()) return false;
     let ferme = false;
     const haut = document.getElementById('bar-plugins');
     if (haut && !haut.classList.contains('closed')
@@ -56066,8 +56112,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (bTiroirs) bTiroirs.addEventListener('click', () => {
         const actif = basculerLesTiroirsAuto();
         if (typeof showToast === 'function') {
-            showToast(actif ? 'Les tiroirs se refermeront dès que vous reviendrez au tableau'
-                            : 'Les tiroirs restent ouverts tant que vous ne les fermez pas');
+            const bandes = window.dispositionNouvelle && window.dispositionNouvelle();
+            showToast(bandes
+                ? (actif ? 'Les bandes se rentreront dès que vous écrirez — la poignée du bas les rend'
+                         : 'Les bandes restent là tant que vous ne les cachez pas')
+                : (actif ? 'Les tiroirs se refermeront dès que vous reviendrez au tableau'
+                         : 'Les tiroirs restent ouverts tant que vous ne les fermez pas'));
         }
     });
 
@@ -59787,7 +59837,7 @@ window.addEventListener('load', () => {
         // ET LES PORTES REPRENNENT LEUR NOM : c'est le premier sacrifice
         // qu'on a fait pour la place, c'est le premier qu'on rend.
         if (aNeuf) {
-            bande.classList.remove('portes-en-icones');
+            bande.classList.remove('portes-en-icones', 'coeur-cede');
             remplirLesEpingles(z);
         }
         const total = (typeof getFavoriteToolIds === 'function')
@@ -59838,6 +59888,21 @@ window.addEventListener('load', () => {
         // La porte, elle, ne disparaît jamais.
         if (deTrop() && z.querySelectorAll('.bb-outil').length > 0) {
             bande.classList.add('portes-en-icones');
+        }
+        // PUIS LE CŒUR, QUAND UN DOCUMENT TIENT LA PLACE.
+        //
+        // « 1024 px avec un PDF : aucun outil épinglé ne tient. Faut-il
+        // sacrifier autre chose pour en garder un ou deux ? — Oui : cacher le
+        // cœur quand un PDF est ouvert et que la place manque. »
+        //
+        // Devant une classe, en plein cours, le cœur ne sert à personne ; une
+        // épingle, si. Il ne cède que dans ce cas-là — un document ouvert ET
+        // des épingles qui allaient partir — et revient dès que le document
+        // rend sa place : c'est la remise à neuf, plus haut, qui le rend.
+        const doc = bande.querySelector('.bb-document');
+        if (deTrop() && z.querySelectorAll('.bb-outil').length > 0
+            && doc && doc.classList.contains('tenu')) {
+            bande.classList.add('coeur-cede');
         }
         let garde = 8;   // une boucle de mise en page ne tourne jamais sans borne
         while (deTrop() && z.querySelectorAll('.bb-outil').length > 0 && garde-- > 0) {
@@ -60682,6 +60747,14 @@ const CLOISON_ICONES = {
         + '<path d="M5.6 7.6a9 9 0 1012.8 0"/>'
 };
 
+// Cinq teintes pour neuf domaines : deux cloisons voisines d'un même
+// panneau n'ont jamais la même. La couleur elle-même est dans la feuille de
+// style, mêlée au gris du thème pour rester une nuance et suivre le thème.
+const CLOISON_TEINTES = {
+    seance: 'ardoise', importer: 'sauge', exporter: 'ciel', classe: 'mauve', interfaces: 'ciel',
+    ecran: 'ardoise', colonne: 'sauge', tableau: 'mauve', demarrage: 'ocre'
+};
+
 function poserLIconeDeCloison(h3, cle) {
     const d = CLOISON_ICONES[cle];
     if (!d) return;
@@ -60692,6 +60765,11 @@ function poserLIconeDeCloison(h3, cle) {
     const enveloppe = document.createElement('span');
     enveloppe.className = 'ps-ico';
     enveloppe.setAttribute('aria-hidden', 'true');
+    // UNE TEINTE PAR DOMAINE, ET NON PAR RANG. « Teintes nuancées : oui. »
+    // La couleur suit ce que la cloison désigne — « Exporter » garde la
+    // sienne si l'on réordonne le panneau —, sans quoi elle ne servirait
+    // pas de repère : un repère qui change de place n'en est pas un.
+    if (CLOISON_TEINTES[cle]) enveloppe.dataset.teinte = CLOISON_TEINTES[cle];
     enveloppe.innerHTML = '<svg viewBox="0 0 24 24" fill="none" '
         + 'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" '
         + 'stroke-linejoin="round">' + d + '</svg>';
@@ -60885,8 +60963,11 @@ function equilibrerLesCloisons(corps) {
         },
         {
             titre: 'Exporter', icone: 'exporter', entrees: [
-                { id: 'btn-export-page', nom: 'En image ou en PDF…' },
-                { id: 'btn-capture', nom: 'Une partie seulement' },
+                // UNE SEULE ENTRÉE POUR SORTIR LE TABLEAU. « Une partie
+                // seulement » vivait à côté et ne différait que par
+                // l'étendue : c'est maintenant la première question de la
+                // fenêtre, « La page entière » ou « Une partie… ».
+                { id: 'btn-export-page', nom: 'En image ou en PDF, tout ou partie…' },
                 { id: 'btn-imprimer', nom: 'Imprimer : feuille blanche, encre lisible' },
                 { id: 'btn-record-canvas', nom: 'Filmer l\u2019écran' },
                 // LA VISIONNEUSE, RETROUVÉE PAR L'AUDIT. Je l'avais dans
@@ -61379,6 +61460,46 @@ function equilibrerLesCloisons(corps) {
             rentrer(!!document.fullscreenElement && !enProjection);
         });
 
+        // LES BANDES SE RENTRENT TOUTES SEULES, SI ON L'A DEMANDÉ.
+        //
+        // « Et les tiroirs ne pouvaient-ils pas être auto-rétractables ? »
+        //
+        // On va chercher une page, une épingle, un réglage ; on revient
+        // écrire — et les bandes n'ont plus de raison de manger le haut et le
+        // bas du tableau. C'est une OPTION (Réglages › L'écran) : rien ne se
+        // rentre chez qui ne l'a pas demandé.
+        //
+        // AU LEVER DU GESTE, PAS À SON DÉBUT. Rentrer les bandes agrandit le
+        // tableau ; le faire au premier contact changerait la toile sous la
+        // pointe, au milieu du trait. On attend donc que le geste soit fini —
+        // le dernier doigt levé — et la page ne bouge pas : la toile se remet
+        // à la taille de sa boîte sans toucher au cadrage (voir « rentrer »).
+        //
+        // Elles reviennent comme toujours : la poignée, Échap, et le bord pour
+        // la main qui n'écrit pas. Aucun appui long ni court n'entre en jeu.
+        //
+        // PAS PENDANT UNE PROJECTION : la bande du bas y porte les flèches du
+        // document, et la règle de « fullscreenchange » vaut ici aussi.
+        let gesteAuTableau = false;
+        const toile = document.getElementById('board');
+        if (toile) {
+            toile.addEventListener('pointerdown', (e) => {
+                if (e.target === toile) gesteAuTableau = true;
+            }, true);
+        }
+        window.addEventListener('pointerup', () => {
+            if (!gesteAuTableau) return;
+            if (typeof activePointers !== 'undefined' && activePointers.size > 0) return;
+            gesteAuTableau = false;
+            if (typeof tiroirsAuto === 'undefined' || !tiroirsAuto) return;
+            if (document.body.classList.contains(CLASSE)) return;
+            if (typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0) return;
+            // Un rectangle d'export qu'on vient de tracer ouvre sa fenêtre :
+            // ce n'est pas un retour au tableau.
+            if (typeof isCropMode !== 'undefined' && isCropMode) return;
+            rentrer(true);
+        });
+
         // LE BORD LES RAPPELLE — MAIS SEULEMENT LA MAIN QUI N'ÉCRIT PAS.
         //
         // « Les barres du bas et du haut peuvent s'enlever, et elles
@@ -61561,7 +61682,17 @@ function equilibrerLesCloisons(corps) {
                 { id: 'rp-apparence', nom: 'Apparence des fenêtres…' },
                 { id: 'rp-libelles', nom: 'Le nom sous chaque outil' },
                 { id: 'rp-date', nom: 'Afficher la date' },
-                { id: 'rp-barre-courte', nom: 'Barre d’outils courte' }
+                { id: 'rp-barre-courte', nom: 'Barre d’outils courte' },
+                // LES TIROIRS RENTRENT TOUT SEULS — ET CE SONT LES BANDES.
+                //
+                // « Et les tiroirs ne pouvaient-ils pas être auto-rétractables ? »
+                //
+                // Le réglage existait pour l'ancienne disposition, et l'audit
+                // l'avait déclaré sans objet ici : « les tiroirs n'existent
+                // plus ». C'était lire le mot et non la demande. Ce qui mange
+                // l'écran ici, ce sont les deux bandes ; ce sont elles qui se
+                // rentrent quand on revient écrire.
+                { id: 'rp-tiroirs-auto', nom: 'Les bandes se rentrent quand on écrit' }
             ]
         },
         {
@@ -61645,6 +61776,10 @@ function equilibrerLesCloisons(corps) {
     function remplir(boite) {
         const corps = boite.querySelector('.ps-corps');
         corps.innerHTML = '';
+        // L'état se relit à la source avant d'être recopié : les
+        // interrupteurs d'origine ne se tiennent à jour que lorsqu'on les
+        // regarde.
+        if (typeof majReglagesBarre === 'function') majReglagesBarre();
         GROUPES.forEach(g => {
             const bloc = document.createElement('div');
             bloc.className = 'ps-bloc';
@@ -61666,9 +61801,14 @@ function equilibrerLesCloisons(corps) {
                 // ET L'ÉTAT SE LIT, pour les réglages qui s'allument : savoir
                 // si le tableau sombre est déjà mis évite de l'éteindre en
                 // croyant l'allumer, devant la classe.
+                // « actif » AUSSI : c'est le mot des interrupteurs de l'ancien
+                // tiroir, d'où viennent presque tous ces réglages. Sans lui,
+                // aucun ne paraissait jamais allumé — « Le nom sous chaque
+                // outil » était mis, et le panneau le disait éteint.
                 const allume = e.allume ? e.allume()
                     : (src.getAttribute('aria-pressed') === 'true'
                         || src.classList.contains('active')
+                        || src.classList.contains('actif')
                         || src.classList.contains('on'));
                 if (allume) b.classList.add('ps-allume');
                 b.addEventListener('click', () => {

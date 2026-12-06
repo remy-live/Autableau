@@ -125,11 +125,10 @@ module.exports = async function (browser) {
                     la: !!i,
                     dessins: svg ? svg.children.length : 0,
                     carree: r ? Math.round(r.width) === Math.round(r.height) : false,
-                    // GRISE COMME LE TITRE : une icône plus voyante que le mot
-                    // qu'elle accompagne apprend à lire les images au lieu des
-                    // noms, et deux domaines qui se ressemblent deviennent
-                    // alors impossibles à distinguer.
-                    memeGris: i ? getComputedStyle(i).color === getComputedStyle(h).color : false,
+                    // LA COULEUR DE L'ICÔNE ET CELLE DU TITRE, pour mesurer la
+                    // nuance plus bas.
+                    ico: i ? getComputedStyle(i).color : '',
+                    gris: getComputedStyle(h).color,
                     surLaLigne: r ? Math.abs((r.top + r.height / 2) - (rh.top + rh.height / 2)) < 2 : false,
                     // L'ÉCART ENTRE L'ICÔNE ET LE MOT, mesuré sur le texte
                     // lui-même et non sur la boîte du titre.
@@ -218,8 +217,48 @@ module.exports = async function (browser) {
     r.egal('et aucune n\'est vide de dessin',
         ouverture.icones.filter(i => i.dessins < 2).map(i => i.titre), []);
     r.egal('aucune icône sur les entrées', ouverture.iconesSurEntrees, 0);
-    r.egal('l\'icône est grise comme son titre, jamais plus voyante',
-        ouverture.icones.filter(i => !i.memeGris).map(i => i.titre), []);
+    // TEINTES NUANCÉES. « La nuance des teintes : oui. » Elle était grise
+    // comme le titre ; chaque domaine prend maintenant une nuance à lui —
+    // mais une NUANCE : mêlée au gris du titre, jamais plus voyante que le
+    // mot qu'elle accompagne.
+    // « color-mix » se lit en « color(srgb 0.3 0.47 0.63) », de zéro à un.
+    const rvb = (c) => {
+        const n = (c.replace(/^color\(srgb/, '').match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+        return /^color\(srgb/.test(c) ? n.map(x => x * 255) : n;
+    };
+    const ecartDe = (a, b) => { const x = rvb(a), y = rvb(b);
+        return Math.round(Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2])); };
+    r.egal('chaque icône prend une nuance à elle',
+        ouverture.icones.filter(i => ecartDe(i.ico, i.gris) < 12).map(i => [i.titre, i.ico, i.gris]), []);
+    r.egal('mais reste une nuance du gris de son titre, pas une couleur franche',
+        ouverture.icones.filter(i => ecartDe(i.ico, i.gris) > 90).map(i => [i.titre, i.ico, i.gris]), []);
+    r.egal('deux cloisons voisines n\'ont jamais la même',
+        ouverture.icones.slice(1).filter((i, k) => i.ico === ouverture.icones[k].ico).map(i => i.titre), []);
+    // ET LA NUANCE SUIT LE THÈME. Mêlée au gris du thème, elle s'éclaircit
+    // d'elle-même sur un fond sombre ; une teinte fixe y serait une tache
+    // sombre sur l'ardoise. Et en contraste renforcé, plus de nuance du tout.
+    const themes = await page.evaluate(() => {
+        const pa = document.getElementById('panneau-reglages');
+        const lire = () => [...pa.querySelectorAll('.ps-bloc h3')].map(h => ({
+            ico: getComputedStyle(h.querySelector('.ps-ico')).color,
+            gris: getComputedStyle(h).color
+        }));
+        document.body.classList.add('dark-mode');
+        const sombre = lire();
+        document.body.classList.remove('dark-mode');
+        const avant = document.body.dataset.themeFenetre;
+        document.body.dataset.themeFenetre = 'contraste';
+        const contraste = lire();
+        if (avant === undefined) delete document.body.dataset.themeFenetre;
+        else document.body.dataset.themeFenetre = avant;
+        return { sombre, contraste };
+    });
+    const clarte = (c) => { const x = rvb(c); return (x[0] * 299 + x[1] * 587 + x[2] * 114) / 1000; };
+    r.egal('sur fond sombre, la nuance reste claire comme le titre',
+        themes.sombre.filter(i => Math.abs(clarte(i.ico) - clarte(i.gris)) > 60)
+            .map(i => [i.ico, i.gris]), []);
+    r.egal('en contraste renforcé, l\'icône redevient grise comme le titre',
+        themes.contraste.filter(i => i.ico !== i.gris).map(i => [i.ico, i.gris]), []);
     r.egal('et posée sur la ligne du mot, pas en dessous',
         ouverture.icones.filter(i => !i.surLaLigne).map(i => i.titre), []);
     r.egal('avec un vrai espace entre le dessin et le mot',
@@ -231,7 +270,10 @@ module.exports = async function (browser) {
     // réglage des médias venu d'« Importer » — où il n'avait rien à faire.
     // ET LE PAPIER, QUI FAIT SEIZE : « je ne trouve pas l'endroit pour changer
     // le fond (cahier et autre) ». Qui cherche un réglage ouvre « Réglages ».
-    r.egal('il porte les seize entrées', ouverture.entrees.length, 16);
+    // ET LES BANDES QUI SE RENTRENT, QUI FONT DIX-SEPT : « les tiroirs ne
+    // pouvaient-ils pas être auto-rétractables ? » Le réglage existait ; il
+    // avait été déclaré sans objet, à tort (chapitre 155).
+    r.egal('il porte les dix-sept entrées', ouverture.entrees.length, 17);
 
     // =====================================================================
     // UN CONTRÔLE PAR RÉGLAGE RETROUVÉ
