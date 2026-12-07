@@ -599,6 +599,9 @@ let isPanningView = false; let isSpacePressed = false;
 let isDraggingObjs = false; let draggedHandle = null;
 let lastMouseX = 0, lastMouseY = 0; let lastRawX = 0, lastRawY = 0;
 
+let sommetsDuGeste = new Set();
+// Vrai entre le dessin et le menu qui le suit, et seulement là (voir « updateQuickMenu »).
+let barreDuDocumentDejaFaite = false;   // voir « UNE FIGURE, UN « ANNULER » »
 let creationStartPointId = null; let mouseLogicalPos = null; let editingTextId = null; let tempTextLogicalPos = null;
 // Ce qui naît pendant un geste passe par la règle d'appartenance au relâcher :
 // un seul endroit pour tous les outils, ceux d'aujourd'hui comme ceux de demain.
@@ -1474,6 +1477,11 @@ function loadPage(index) {
     // et le mot n'est plus nulle part. « Du texte qui disparaît quand je me
     // déplace dans la page » : c'était ce chemin-ci.
     if (typeof poserLaFrappeEnCours === 'function') poserLaFrappeEnCours();
+    // Une figure commencée ne suit pas sur l'autre page : ses sommets non plus.
+    abandonnerLesSommetsDuGeste();
+    // Changer de page laisse partir la page jetée (voir « rendreLaPageJetee »).
+    if (typeof pageJetee !== 'undefined') pageJetee = null;
+    creationStartPointId = null; currentCurvePoints = []; currentPolygonPoints = [];
     // QUITTER LA PAGE DU DOCUMENT PROJETÉ MET LA PROJECTION EN PAUSE.
     //
     // « On reste dans le mode dans lequel on est. » Elle s'éteignait ici toute
@@ -1499,7 +1507,7 @@ function loadPage(index) {
     // Un tableau d'avant la temporisation n'a pas de rythme : tableau vide, et
     // le lecteur retombe sur la cadence constante.
     filmTemps = (Array.isArray(p.rythme) && p.rythme.length === filmPas.length) ? p.rythme : [];
-    filmDernierEtat = null;
+    filmDernieresChaines = null;
     // Un tableau qui revient du disque n'a que son film : l'historique s'en
     // redéroule, et l'annulation comme le lecteur retrouvent leurs cent étapes.
     if (!history.length && filmPas.length) {
@@ -1639,7 +1647,7 @@ function demanderUneLigne(titre, label, valeur = '', placeholder = '') {
             [{ label, type: 'text', value: valeur, placeholder }],
             null,
             (vals) => resolve((vals[0] || '').trim() || null),
-            () => resolve(null));
+            () => resolve(null), 'Valider');
     });
 }
 
@@ -2725,6 +2733,19 @@ let autoSaveWriting = false;
 let derniereErreurDEnregistrement = null;
 
 // Écriture réelle dans IndexedDB
+// L'ÉCHEC SE DIT UNE FOIS. Quand le disque refuse, chaque geste retente
+// l'écriture — c'est ce qui la rattrapera dès qu'il y aura de la place — et
+// chaque refus répétait le même message, cinq gestes, cinq bandeaux. On le
+// dit au premier refus ; ensuite la pastille rouge le rappelle seule, et le
+// message ne revient qu'au bout de cinq minutes si rien n'a changé.
+const RAPPEL_DE_L_ECHEC = 5 * 60 * 1000;
+let dernierAvisDEchec = 0;
+function direLEchecDeLEnregistrement(dejaEnEchec, message) {
+    if (dejaEnEchec && Date.now() - dernierAvisDEchec < RAPPEL_DE_L_ECHEC) return;
+    dernierAvisDEchec = Date.now();
+    if (typeof showToast === 'function') showToast(message);
+}
+
 function writeAppLocal() {
     // UN TABLEAU SANS PAGE N'ÉCRASE JAMAIS UNE SÉANCE ENREGISTRÉE.
     //
@@ -2749,6 +2770,7 @@ function writeAppLocal() {
     // partait avant la promesse : ni « Enregistrement impossible », ni
     // pastille d'erreur — et l'on croyait le travail conservé.
     let appState;
+    const dejaEnEchec = !!derniereErreurDEnregistrement;
     try {
         donnerUnePageAuTableau();
         syncPage();
@@ -2756,9 +2778,7 @@ function writeAppLocal() {
     } catch (e) {
         derniereErreurDEnregistrement = (e && e.message) || 'tableau illisible';
         console.error('Enregistrement local impossible :', e);
-        if (typeof showToast === 'function') {
-            showToast('⚠ Enregistrement impossible — exportez votre espace dans un fichier');
-        }
+        direLEchecDeLEnregistrement(dejaEnEchec, '⚠ Enregistrement impossible — exportez votre espace dans un fichier');
         if (typeof updateUnsavedIndicator === 'function') updateUnsavedIndicator();
         return Promise.resolve(false);
     }
@@ -2794,9 +2814,7 @@ function writeAppLocal() {
         // du disque du navigateur.
         derniereErreurDEnregistrement = (e && e.message) || 'écriture refusée';
         console.error('Enregistrement local impossible :', e);
-        if (typeof showToast === 'function') {
-            showToast('⚠ Enregistrement impossible sur cet ordinateur — exportez votre espace dans un fichier');
-        }
+        direLEchecDeLEnregistrement(dejaEnEchec, '⚠ Enregistrement impossible sur cet ordinateur — exportez votre espace dans un fichier');
     }).finally(() => {
         autoSaveWriting = false;
         if (typeof enregistrementEnCours !== 'undefined') enregistrementEnCours = false;
@@ -3079,7 +3097,78 @@ let filmPas = [];             // parallèle à `history` : chaque case dit ce qu
 let filmTemps = [];           // parallèle à `filmPas` : quand chaque étape a eu lieu
 const RYTHME_MINI = 60;       // ms : au-dessous, l'étape passe inaperçue
 const RYTHME_MAXI = 2500;     // ms : au-dessus, on regarde un tableau figé
-let filmDernierEtat = null;   // la dernière case, déjà relue : évite un JSON.parse par geste
+let filmDernieresChaines = null;   // la dernière case, objet par objet, déjà écrite
+
+// ==============================================================================
+// LEVER LE CRAYON NE FIGE PLUS L'ÉCRAN
+//
+// Chaque geste écrivait tout le tableau en une chaîne, la relisait aussitôt,
+// puis comparait chaque objet à celui de l'étape d'avant en le réécrivant DEUX
+// fois. Mesuré sur cinq mille traits : 76 ms pour écrire, 25 pour relire, 71
+// pour comparer — un accroc après chaque mot.
+//
+// On écrit maintenant chaque objet UNE fois, séparément. Les morceaux, mis bout
+// à bout, donnent exactement la même chaîne que l'écriture d'un bloc (c'est
+// toujours elle qui va dans l'historique) ; gardés à part, ils se comparent à
+// ceux de l'étape d'avant sans rien réécrire ; et l'on ne relit que ce qui a
+// changé — d'ordinaire, le seul trait qu'on vient de poser.
+// ==============================================================================
+function chainesDuTableau() {
+    const etat = { points, segments, circles, rectangles, texts, freehands, curves, polygons,
+                   images: packImages(images), arcs, htmlPostits };
+    const chaines = {};
+    for (const f of FILM_FAMILLES) {
+        const arr = etat[f];
+        // Une famille qui ne serait pas une liste : on ne sait pas la découper.
+        if (!Array.isArray(arr)) return null;
+        chaines[f] = arr.map(chaineDUnObjet);
+    }
+    return chaines;
+}
+
+// SANS FILTRE, L'ÉCRITURE VA TROIS FOIS PLUS VITE. Un filtre de clés oblige
+// le navigateur à passer par le chemin lent, appelé pour chaque x et chaque y
+// de chaque trait. Les caches « _ » ne se posent qu'à la surface d'un objet —
+// l'image d'une formule, la largeur mesurée d'un texte —, c'est la règle que
+// suit déjà l'enregistrement (« sansLesCachesEnSurface ») : on les retire là,
+// et l'on écrit le reste d'un trait. Un objet qui résisterait (une boucle, un
+// élément du document glissé plus bas) repasse par le filtre complet.
+function chaineDUnObjet(o) {
+    let c;
+    try { c = JSON.stringify(sansLesCachesEnSurface(o)); }
+    catch (e) { c = JSON.stringify(o, sansLesCaches); }
+    return c === undefined ? 'null' : c;
+}
+
+function etatEnUneChaine(chaines) {
+    return '{' + FILM_FAMILLES.map(f => JSON.stringify(f) + ':[' + chaines[f].join(',') + ']').join(',') + '}';
+}
+
+// La même différence qu'« etapeDuFilm », lue sur les chaînes.
+function etapeDuFilmParChaines(precedent, courant) {
+    const pas = {};
+    for (const f of FILM_FAMILLES) {
+        const arr = courant[f];
+        const old = precedent ? precedent[f] : null;
+        let prolonge = !!old && old.length <= arr.length;
+        if (prolonge) {
+            for (let i = 0; i < old.length; i++) if (old[i] !== arr[i]) { prolonge = false; break; }
+        }
+        if (prolonge) {
+            if (old.length !== arr.length) pas[f] = { '+': JSON.parse('[' + arr.slice(old.length).join(',') + ']') };
+        } else pas[f] = JSON.parse('[' + arr.join(',') + ']');
+    }
+    return pas;
+}
+
+// Les chaînes d'un état déjà écrit (l'historique) : le seul cas où l'on
+// relit tout, quand la dernière case a changé sans passer par ici.
+function chainesDUnEtatEcrit(texte) {
+    const etat = JSON.parse(texte);
+    const chaines = {};
+    for (const f of FILM_FAMILLES) chaines[f] = (etat[f] || []).map(o => JSON.stringify(o));
+    return chaines;
+}
 
 // Ce qui sépare deux états. `precedent` à null donne l'étape entière : c'est
 // toujours le cas de la première case, sur laquelle tout le reste s'appuie.
@@ -3124,6 +3213,19 @@ function deroulerLeFilm(film) {
     return etats.map(e => JSON.stringify(e));
 }
 
+// Une case entière, suivie d'une différence, donne la case entière d'après —
+// la règle même de « deroulerLeFilm ».
+function composerDeuxCases(entiere, suite) {
+    if (!entiere || !suite || typeof suite !== 'object') throw new Error('case absente');
+    const etat = {};
+    for (const f of FILM_FAMILLES) {
+        const avant = Array.isArray(entiere[f]) ? entiere[f] : [];
+        const d = suite[f];
+        etat[f] = (d === undefined) ? avant : Array.isArray(d) ? d : avant.concat(d['+'] || []);
+    }
+    return etat;
+}
+
 // L'historique perd ses premières cases quand il déborde. La case qui devient
 // la première ne peut plus être une simple différence : on la redonne entière.
 function recalerLeDebutDuFilm() {
@@ -3143,7 +3245,7 @@ function refaireLeFilm() {
     // repassera à la cadence constante, qui est honnête, là où des instants
     // fabriqués mentiraient sur ce qui s'est passé devant la classe.
     filmTemps = [];
-    filmDernierEtat = null;
+    filmDernieresChaines = null;
     let prec = null;
     for (const e of history) {
         let etat;
@@ -3925,7 +4027,17 @@ function trimHistory() {
         historyIndex--;
         coupe++;
     }
-    if (coupe) { filmPas.splice(0, coupe); filmTemps.splice(0, coupe); recalerLeDebutDuFilm(); }
+    if (coupe) {
+        // La case qui devient la première se COMPOSE avec celles qu'on jette,
+        // plutôt que de se relire dans l'historique : relire tout un tableau
+        // chargé coûtait 25 ms à chaque geste, une fois l'historique plein.
+        let debut = filmPas[0];
+        try {
+            for (let k = 1; k <= coupe; k++) debut = composerDeuxCases(debut, filmPas[k]);
+        } catch (e) { debut = null; }
+        filmPas.splice(0, coupe); filmTemps.splice(0, coupe);
+        if (debut && filmPas.length) filmPas[0] = debut; else recalerLeDebutDuFilm();
+    }
     if (historyIndex < 0) historyIndex = 0;
 }
 
@@ -4347,34 +4459,37 @@ function saveState() {
     // Le premier trait posé sur un tableau sans page lui en donne une : on ne
     // découvre pas à l'export qu'on écrivait dans le vide.
     donnerUnePageAuTableau();
+    // Un geste après la suppression : la page jetée ne reviendra plus.
+    if (typeof pageJetee !== 'undefined') pageJetee = null;
     if (historyIndex < history.length - 1) {
         history = history.slice(0, historyIndex + 1);
         filmPas = filmPas.slice(0, historyIndex + 1);
         filmTemps = filmTemps.slice(0, historyIndex + 1);
-        filmDernierEtat = null;   // la dernière case a changé : on la relira
+        filmDernieresChaines = null;   // la dernière case a changé : on la relira
     }
-    const state = JSON.stringify({ points, segments, circles, rectangles, texts, freehands, curves, polygons, images: packImages(images), arcs, htmlPostits }, sansLesCaches);
+    const chaines = chainesDuTableau();
+    const state = chaines ? etatEnUneChaine(chaines)
+        : JSON.stringify({ points, segments, circles, rectangles, texts, freehands, curves, polygons, images: packImages(images), arcs, htmlPostits }, sansLesCaches);
     if (historyIndex >= 0 && history[historyIndex] === state) return;
     // Le film se tient à jour au fil de l'eau : reconstruire les différences de
     // toute la séance à chaque enregistrement coûterait 220 ms, une par étape
     // en coûte 3.
     //
-    // On repart de l'état RELU, pas des tableaux du tableau : ranger `texts`
-    // tel quel dans le film y rangeait le tableau vivant, qui continuait
-    // ensuite de grandir. La première étape du film finissait par contenir
-    // toute la leçon, et le replay démarrait à la fin.
-    let etatDetache = null;
-    try { etatDetache = JSON.parse(state); } catch (e) { etatDetache = null; }
-    if (etatDetache) {
+    // On range des objets RELUS, pas ceux du tableau : ranger `texts` tel quel
+    // dans le film y rangeait le tableau vivant, qui continuait ensuite de
+    // grandir. La première étape du film finissait par contenir toute la
+    // leçon, et le replay démarrait à la fin.
+    try {
+        if (!chaines) throw new Error('famille illisible');
         let precedent = null;
         if (filmPas.length) {
-            precedent = filmDernierEtat;
-            if (!precedent && history.length) { try { precedent = JSON.parse(history[history.length - 1]); } catch (e) { precedent = null; } }
+            precedent = filmDernieresChaines;
+            if (!precedent && history.length) precedent = chainesDUnEtatEcrit(history[history.length - 1]);
         }
-        filmPas.push(etapeDuFilm(precedent, etatDetache));
+        filmPas.push(etapeDuFilmParChaines(precedent, chaines));
         filmTemps.push(Date.now());
-        filmDernierEtat = etatDetache;
-    }
+        filmDernieresChaines = chaines;
+    } catch (e) { filmDernieresChaines = null; }
     history.push(state); historyIndex++;
     if (filmPas.length !== history.length) refaireLeFilm();   // désaccord : on repart du vrai historique
     trimHistory();
@@ -4491,6 +4606,7 @@ function appliquerEtatDuTableau(brut, sauver) {
     texts = assainirLesTextes(state.texts || []); freehands = state.freehands || []; curves = state.curves || [];
     polygons = state.polygons || []; images = unpackImages(state.images || []); arcs = state.arcs || []; htmlPostits = state.htmlPostits || [];
     creationStartPointId = null; currentCurvePoints = []; currentPolygonPoints = []; mouseLogicalPos = null; currentTracingArc = null;
+    sommetsDuGeste.clear();
     // ON NE TIENT PAS CE QUI N'EXISTE PLUS. Revenir en arrière peut effacer
     // l'objet même qu'on avait sous la main : « selectedItems » gardait alors
     // son identifiant, et la barre de style continuait d'offrir la couleur, la
@@ -4524,6 +4640,7 @@ function appliquerEtatDuTableau(brut, sauver) {
 window.appliquerEtatDuTableau = appliquerEtatDuTableau;
 
 function undo() {
+    if (typeof rendreLaPageJetee === 'function' && rendreLaPageJetee()) return;
     if (historyIndex > 0) {
         historyIndex--;
         appliquerEtatDuTableau(history[historyIndex], true);
@@ -8643,9 +8760,10 @@ window.addEventListener('keydown', (e) => {
         if (isCropMode) { isCropMode = false; cropRect = null; exportPopover.classList.remove('visible'); draw(); return; }
         let canceledSomething = false;
         if (mode === 'legende' && legendeEnCours) { legendeEnCours = null; isDrawingLegende = false; canceledSomething = true; }
-        if (mode === 'polygon' && currentPolygonPoints.length > 0) { currentPolygonPoints.pop(); canceledSomething = true; }
-        else if (mode === 'curve' && currentCurvePoints.length > 0) { currentCurvePoints.pop(); canceledSomething = true; }
-        else if ((mode === 'segment' || mode === 'droite' || mode === 'demi-droite' || mode === 'circle' || mode === 'rectangle') && creationStartPointId !== null) { creationStartPointId = null; canceledSomething = true; }
+        // Échap retire le dernier sommet posé — de la figure ET du tableau.
+        if (mode === 'polygon' && currentPolygonPoints.length > 0) { reprendreUnSommetDuGeste(currentPolygonPoints.pop()); canceledSomething = true; }
+        else if (mode === 'curve' && currentCurvePoints.length > 0) { reprendreUnSommetDuGeste(currentCurvePoints.pop()); canceledSomething = true; }
+        else if ((mode === 'segment' || mode === 'droite' || mode === 'demi-droite' || mode === 'circle' || mode === 'rectangle') && creationStartPointId !== null) { abandonnerLesSommetsDuGeste(); creationStartPointId = null; canceledSomething = true; }
         if (canceledSomething) { mouseLogicalPos = null; draw(); if (e.key === 'Backspace') e.preventDefault(); return; }
 
         // L'aide annonce « Échap : quitter le mode spécial ». Sans ceci, on
@@ -8661,8 +8779,11 @@ window.addEventListener('keydown', (e) => {
         }
     }
     if (e.ctrlKey || e.metaKey) {
-        if (e.key === 'z') { e.preventDefault(); undo(); }
-        if (e.key === 'y' || (e.shiftKey && e.key === 'Z')) { e.preventDefault(); redo(); }
+        // VERR. MAJ ALLUMÉ, LA TOUCHE DIT « Z » SANS QUE MAJ SOIT TENUE : on lit
+        // la lettre sans sa casse, et c'est Maj seule qui fait « Refaire ».
+        const lettre = (e.key || '').toLowerCase();
+        if (lettre === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+        if (lettre === 'y' || (lettre === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
         if ((e.key === 'd' || e.key === 'D') && selectedItems.length > 0) { e.preventDefault(); duplicateSelection(); }
     }
     // La barre d'espace fait glisser le tableau — sauf lecteur ouvert, où elle
@@ -10793,8 +10914,8 @@ window.tiroirEnPlace = tiroirEnPlace;
 function tournerLesFlechesDePage(debout) {
     const p = document.getElementById('doc-prec');
     const s = document.getElementById('doc-suiv');
-    if (p) p.textContent = debout ? '▲' : '◀';
-    if (s) s.textContent = debout ? '▼' : '▶';
+    if (p) poserTexte(p, debout ? '▲' : '◀');
+    if (s) poserTexte(s, debout ? '▼' : '▶');
     return !!(p && s);
 }
 window.tournerLesFlechesDePage = tournerLesFlechesDePage;
@@ -12339,6 +12460,7 @@ function setMode(newMode) {
     // « poserLaFrappeEnCours ». Le « display = none » qui était ici jetait le
     // mot en cours sans l'enregistrer nulle part.
     if (typeof poserLaFrappeEnCours === 'function') poserLaFrappeEnCours();
+    abandonnerLesSommetsDuGeste();
     creationStartPointId = null; currentCurvePoints = []; currentPolygonPoints = []; editingTextId = null; if (typeof oublierSelectionSaisie === 'function') oublierSelectionSaisie();
     isDrawingEllipse = false; boiteEllipse = null;   // une boîte en cours ne survit pas au changement d'outil
     boiteTexte = null;
@@ -12383,6 +12505,7 @@ function changerLaFaconDuCercle() {
     // Un cercle commencé dans l'autre façon ne se finit pas dans celle-ci :
     // son premier point resterait seul sur la page, à attendre un second clic
     // qui ne viendra plus.
+    abandonnerLesSommetsDuGeste();
     creationStartPointId = null; mouseLogicalPos = null;
     isDrawingEllipse = false; boiteEllipse = null;
     majLaFaconDuCercle();
@@ -12410,7 +12533,7 @@ document.querySelectorAll('.btn[data-mode]').forEach(btn => {
             let img = new Image();
             img.onload = () => {
                 window.postitStamp = { img: img, w: s, h: s, src: img.src };
-                if (typeof showToast === 'function') showToast("📌 Cliquez sur le tableau pour coller le Post-It !");
+                if (typeof showToast === 'function') showToast("📌 Touchez le tableau pour poser le post-it, ou tracez-en le cadre");
             };
             img.src = b64;
         } else {
@@ -12989,7 +13112,7 @@ function poserUnLienSurLObjet(item) {
            placeholder: 'https://www.geogebra.org/…' }],
         null,
         (vals) => appliquerLeLienSurLObjet(item, vals[0] === undefined ? '' : vals[0]),
-        () => { /* renoncé : rien ne bouge */ });
+        () => { /* renoncé : rien ne bouge */ }, 'Valider');
     return true;
 }
 window.poserUnLienSurLObjet = poserUnLienSurLObjet;
@@ -14278,6 +14401,18 @@ function findObjectAt(lx, ly) {
             }
             continue;
         }
+        // D'abord la boîte du trait, à la marge près : de simples
+        // comparaisons, là où la distance à chaque segment demande des
+        // divisions. Avec des milliers de traits, presque tous s'arrêtent là.
+        // Elle se recalcule à chaque fois : un cache serait plus rapide encore,
+        // mais un trait déplacé sans que le cache le sache ne se prendrait
+        // plus — on a déjà payé ce genre d'erreur.
+        let g = Infinity, d = -Infinity, h = Infinity, b = -Infinity;
+        for (let j = 0; j < pts.length; j++) {
+            const p = pts[j];
+            if (p.x < g) g = p.x; if (p.x > d) d = p.x; if (p.y < h) h = p.y; if (p.y > b) b = p.y;
+        }
+        if (lx < g - marge || lx > d + marge || ly < h - marge || ly > b + marge) continue;
         for (let j = 1; j < pts.length; j++) {
             if (distToSegment(lx, ly, pts[j - 1].x, pts[j - 1].y, pts[j].x, pts[j].y) < marge) {
                 updateHit({ type: 'freehand', id: f.id });
@@ -14380,7 +14515,20 @@ function formeDuPoint(obj) {
 }
 window.formeDuPoint = formeDuPoint;
 
-function isSelected(type, id) { return selectedItems.some(item => item.type === type && item.id === id); }
+// « TOUT SÉLECTIONNER » SUR UN GROS TABLEAU coûtait le carré du nombre
+// d'objets : chaque objet peint parcourait toute la sélection pour savoir s'il
+// en était — 205 ms par image avec cinq mille traits. Au-delà de quelques
+// objets, on range la sélection dans un index, refait dès qu'elle change de
+// liste ou de longueur, et à chaque image par prudence.
+let indexDeLaSelection = null, indexDeLaSelectionDe = null, indexDeLaSelectionLongueur = -1;
+function isSelected(type, id) {
+    if (selectedItems.length < 16) return selectedItems.some(item => item.type === type && item.id === id);
+    if (indexDeLaSelectionDe !== selectedItems || indexDeLaSelectionLongueur !== selectedItems.length) {
+        indexDeLaSelection = new Set(selectedItems.map(item => item.type + ':' + item.id));
+        indexDeLaSelectionDe = selectedItems; indexDeLaSelectionLongueur = selectedItems.length;
+    }
+    return indexDeLaSelection.has(type + ':' + id);
+}
 
 // UN OUTIL EN MAIN, C'EST DÉJÀ QUELQUE CHOSE À RÉGLER.
 // « On n'a pas l'opacité pour le marqueur. » Le curseur ne paraissait que sur
@@ -15032,6 +15180,163 @@ function effacerSousLePoint(pos) {
     return true;
 }
 
+// ==============================================================================
+// LA GOMME FROTTE — ET ELLE COUPE POUR DE VRAI
+//
+// « Pour la gomme il faut les deux je pense : mais la gomme finalement ne va
+// que cacher si on frotte, non, car on est sur du vectoriel ? »
+//
+// Justement non : parce qu'on est en vectoriel, on peut faire MIEUX que
+// cacher. Un trait à main levée est une suite de points. Frotter retire les
+// points qui passent sous la gomme, et ce qui reste de part et d'autre devient
+// deux traits. Ce qui est gommé n'existe plus — ni à l'écran, ni dans le
+// fichier, ni dans l'export. Rien n'est recouvert de blanc.
+//
+// LES DEUX GESTES, sans appui long ni appui court (on ne compte pas le temps,
+// on regarde si la gomme a BOUGÉ) :
+//   - un clic efface l'objet touché, entier, comme avant ;
+//   - frotter coupe les traits à main levée, et eux seuls. Une figure, un
+//     texte, une image ne se coupent pas en morceaux : traversés en frottant,
+//     ils restent ; on les efface d'un clic.
+//
+// UNE SEULE ÉTAPE D'ANNULATION pour tout le geste : on enregistre au relâcher,
+// pas à chaque passage.
+// ==============================================================================
+const RAYON_DE_LA_GOMME = 12;     // en pixels d'écran, quel que soit le zoom
+const SEUIL_DU_FROTTEMENT = 4;    // en deçà, c'est un clic
+let gommeAuDoigt = null;
+
+function distanceAuSegment(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    let t = l2 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+// Coupe un trait le long du passage de la gomme, de « a » à « b ». Rend les
+// morceaux qui restent, ou « null » si la gomme ne l'a pas touché.
+function couperUnTrait(f, a, b, rayon) {
+    const portee = rayon + (f.width || 2) / 2;
+    const pts = f.points || [];
+    if (pts.length < 1) return null;
+    // Rejet rapide : la boîte du trait ne croise pas celle du passage.
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
+    if (Math.max(a.x, b.x) < x0 - portee || Math.min(a.x, b.x) > x1 + portee
+        || Math.max(a.y, b.y) < y0 - portee || Math.min(a.y, b.y) > y1 + portee) return null;
+
+    // ON RESSERRE LES POINTS LÀ OÙ ILS SONT ÉPARS. Un trait tiré vite n'a
+    // qu'un point tous les trente pixels : la gomme passerait entre deux sans
+    // rien toucher, ou emporterait un pan entier. Les points ajoutés ne
+    // restent que là où ils servent : au bord de la coupure.
+    const pas = Math.max(rayon / 2, 1);
+    const fins = [];
+    for (let i = 0; i < pts.length; i++) {
+        if (i > 0) {
+            const q = pts[i - 1], p = pts[i];
+            const d = Math.hypot(p.x - q.x, p.y - q.y);
+            const n = Math.floor(d / pas);
+            for (let k = 1; k < n; k++) {
+                const t = k / n;
+                fins.push({ x: q.x + (p.x - q.x) * t, y: q.y + (p.y - q.y) * t,
+                            p: (q.p !== undefined && p.p !== undefined) ? q.p + (p.p - q.p) * t : (p.p !== undefined ? p.p : q.p),
+                            ajoute: true });
+            }
+        }
+        fins.push(Object.assign({}, pts[i], { premier: i === 0, dernier: i === pts.length - 1 }));
+    }
+    const sous = fins.map(p => distanceAuSegment(p, a, b) <= portee);
+    if (!sous.some(Boolean)) return null;
+
+    const morceaux = [];
+    let cours = [];
+    const fermer = () => {
+        // Seuls restent les points d'origine, et ceux qui bordent la coupure.
+        const garde = cours.filter((p, i) => !p.ajoute || i === 0 || i === cours.length - 1);
+        if (garde.length >= 2) morceaux.push(garde);
+        cours = [];
+    };
+    fins.forEach((p, i) => { if (sous[i]) fermer(); else cours.push(p); });
+    fermer();
+    return morceaux;
+}
+
+// Le passage de la gomme de « a » à « b » sur tous les traits de la page.
+function frotterLesTraits(a, b) {
+    const rayon = RAYON_DE_LA_GOMME / (zoom || 1);
+    let change = false;
+    const neufs = [];
+    for (const f of freehands) {
+        if (f.locked) continue;
+        if (typeof surUneAutrePage === 'function' && surUneAutrePage(f)) continue;
+        const morceaux = couperUnTrait(f, a, b, rayon);
+        if (!morceaux) { neufs.push(f); continue; }
+        change = true;
+        // Le modèle est pris AVANT de toucher au trait : le premier morceau,
+        // qui est le trait lui-même, perd peut-être une flèche que le dernier
+        // doit garder.
+        const modele = JSON.stringify(Object.assign({}, f, { points: [] }));
+        const fleches = { debut: f.arrowStart, fin: f.arrowEnd };
+        morceaux.forEach((m, i) => {
+            const garderLeDebut = m[0].premier, garderLaFin = m[m.length - 1].dernier;
+            const points = m.map(({ x, y, p }) => (p === undefined ? { x, y } : { x, y, p }));
+            // Le premier morceau garde l'identité du trait ; les autres sont
+            // des copies fidèles (couleur, épaisseur, page, accroche…).
+            const morceau = i === 0 ? f : JSON.parse(modele);
+            if (i > 0) morceau.id = nextId++;
+            morceau.points = points;
+            // LA FLÈCHE RESTE À SON BOUT. Coupé au milieu, un trait fléché ne
+            // devient pas deux flèches.
+            morceau.arrowStart = garderLeDebut ? fleches.debut : false;
+            morceau.arrowEnd = garderLaFin ? fleches.fin : false;
+            neufs.push(morceau);
+        });
+    }
+    if (change) {
+        freehands = neufs;
+        // Ce qui était sélectionné a peut-être changé de forme ou disparu.
+        if (selectedItems.some(s => s.type === 'freehand')) clearSelection();
+    }
+    return change;
+}
+window.frotterLesTraits = frotterLesTraits;
+
+// ==============================================================================
+// UNE FIGURE, UN « ANNULER »
+//
+// L'audit : un rectangle tracé, un Annuler — le rectangle s'en va, mais une
+// croix rouge reste sur le tableau ; un triangle en demandait quatre. Chaque
+// sommet posé enregistrait son étape, puis la figure la sienne.
+//
+// Les sommets qu'on pose EN TRAÇANT ne sont plus des étapes : ils attendent la
+// figure. Elle finie, une seule étape les enregistre ensemble. Le geste
+// abandonné (Échap, autre outil, autre forme de cercle) les reprend : ils ne
+// restent pas, orphelins, sur le tableau. Un point qui existait déjà et qu'on
+// a pris pour sommet, lui, n'est pas à nous : on n'y touche pas.
+// ==============================================================================
+// (« sommetsDuGeste » est déclaré en tête, avec « creationStartPointId » :
+// annuler peut le vider avant que ce passage du script ait été lu.)
+function poserUnSommetDuGeste(pt) {
+    points.push(pt);
+    sommetsDuGeste.add(pt.id);
+}
+function figureFinie() {
+    sommetsDuGeste.clear();
+}
+function reprendreUnSommetDuGeste(id) {
+    if (!sommetsDuGeste.has(id)) return;
+    sommetsDuGeste.delete(id);
+    points = points.filter(p => p.id !== id);
+}
+function abandonnerLesSommetsDuGeste() {
+    if (!sommetsDuGeste.size) return;
+    const partis = sommetsDuGeste;
+    sommetsDuGeste = new Set();
+    points = points.filter(p => !partis.has(p.id));
+}
+window.abandonnerLesSommetsDuGeste = abandonnerLesSommetsDuGeste;
+
 function donnerUnCadreAuBloc(alignMode) {
     if (alignMode === 'left') return;
     const t = editingTextId ? getObjectById('text', editingTextId) : null;
@@ -15190,6 +15495,17 @@ canvas.addEventListener('pointerdown', (e) => {
     }
 
     if (activePointers.size === 2) {
+        // LE SECOND DOIGT DIT « JE ZOOME », PAS « J'ÉCRIS ». Le premier doigt,
+        // arrivé trente millisecondes plus tôt, avait commencé un trait ; il
+        // était posé au relâcher — un point d'encre à chaque pincement, et la
+        // pile « Refaire » vidée par cette étape fantôme. On le retire avant
+        // qu'il n'existe. Idem pour la gomme et la boîte d'une forme.
+        if (isDrawingFreehand) { isDrawingFreehand = false; currentFreehand = null; libererLeCalque(); }
+        gommeBlancheEnCours = false;
+        if (gommeAuDoigt) { if (gommeAuDoigt.change) saveState(); gommeAuDoigt = null; }
+        isDrawingEllipse = false; boiteEllipse = null;
+        isDrawingPostit = false; postitBox = null;
+        isSelectingBox = false;
         isPanningView = true; const pts = Array.from(activePointers.values());
         balayageFait = false;
         initialPinchDist = Math.hypot(pts[0].clientX - pts[1].clientX, pts[0].clientY - pts[1].clientY);
@@ -15283,12 +15599,16 @@ canvas.addEventListener('pointerdown', (e) => {
     }
 
 
+    // LA GOMME NE DÉCIDE RIEN À L'APPUI : clic ou frottement, on ne le sait
+    // qu'en la voyant bouger (voir « LA GOMME FROTTE »). L'effacement entier
+    // de l'objet touché se fait donc au relâcher, si elle n'a pas bougé.
     if (mode === 'eraser') {
-        if (clickedObj && clickedObj.type !== 'handle') {
-            const obj = getObjectById(clickedObj.type, clickedObj.id);
-            if (obj && obj.locked) { showToast("Cet objet est verrouillé"); return; }
-            deleteObject(clickedObj.type, clickedObj.id); clearSelection(); saveState(); draw();
-        }
+        gommeAuDoigt = {
+            cible: (clickedObj && clickedObj.type !== 'handle') ? clickedObj : null,
+            x: e.clientX, y: e.clientY,
+            dernier: { x: rawPos.x, y: rawPos.y },
+            frotte: false, change: false
+        };
         return;
     }
 
@@ -15437,7 +15757,7 @@ canvas.addEventListener('pointerdown', (e) => {
     }
     else if (mode === 'segment' || mode === 'droite' || mode === 'demi-droite' || mode === 'circle' || mode === 'rectangle') {
         let ptId = (clickedObj && clickedObj.type === 'point') ? clickedObj.id : nextId++;
-        if (!clickedObj || clickedObj.type !== 'point') { points.push({ id: ptId, x: actionPos.x, y: actionPos.y, color: activeStyle.strokeColor, shape: activeStyle.pointShape, z: globalZ++ }); saveState(); }
+        if (!clickedObj || clickedObj.type !== 'point') poserUnSommetDuGeste({ id: ptId, x: actionPos.x, y: actionPos.y, color: activeStyle.strokeColor, shape: activeStyle.pointShape, z: globalZ++ });
 
         if (creationStartPointId === null) { creationStartPointId = ptId; mouseLogicalPos = actionPos; }
         else {
@@ -15445,7 +15765,12 @@ canvas.addEventListener('pointerdown', (e) => {
                 if (mode === 'segment' || mode === 'droite' || mode === 'demi-droite') segments.push({ id: nextId++, p1_id: creationStartPointId, p2_id: ptId, lineType: mode, color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, arrowStart: activeStyle.arrowStart, arrowEnd: activeStyle.arrowEnd, z: globalZ++ });
                 if (mode === 'circle') circles.push({ id: nextId++, center_id: creationStartPointId, edge_id: ptId, color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, isFilled: activeStyle.isFilled, fillColor: activeStyle.fillColor, fillOpacity: activeStyle.fillOpacity, z: globalZ++ });
                 if (mode === 'rectangle') rectangles.push({ id: nextId++, p1_id: creationStartPointId, p2_id: ptId, ...styleDuRectangle(), z: globalZ++ });
+                figureFinie();
                 saveState();
+            } else {
+                // Second clic sur le premier sommet : pas de figure, pas de
+                // sommet laissé seul.
+                abandonnerLesSommetsDuGeste();
             }
             creationStartPointId = null; mouseLogicalPos = null;
         }
@@ -15454,10 +15779,11 @@ canvas.addEventListener('pointerdown', (e) => {
         if (currentCurvePoints.length > 2 && clickedObj && clickedObj.id === currentCurvePoints[0]) {
             curves.push({ id: nextId++, points: [...currentCurvePoints], color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, closed: true, z: globalZ++ });
             accrocherLesNouvellesFormes(curves[curves.length - 1].id);
+            figureFinie();
             saveState(); showToast("Boucle fermée !"); currentCurvePoints = []; mouseLogicalPos = null;
         } else {
             let ptId = (clickedObj && clickedObj.type === 'point') ? clickedObj.id : nextId++;
-            if (!clickedObj || clickedObj.type !== 'point') { points.push({ id: ptId, x: actionPos.x, y: actionPos.y, color: activeStyle.strokeColor, shape: activeStyle.pointShape, z: globalZ++ }); saveState(); }
+            if (!clickedObj || clickedObj.type !== 'point') poserUnSommetDuGeste({ id: ptId, x: actionPos.x, y: actionPos.y, color: activeStyle.strokeColor, shape: activeStyle.pointShape, z: globalZ++ });
             currentCurvePoints.push(ptId); mouseLogicalPos = actionPos;
         }
     }
@@ -15465,10 +15791,11 @@ canvas.addEventListener('pointerdown', (e) => {
         if (currentPolygonPoints.length >= 3 && clickedObj && clickedObj.id === currentPolygonPoints[0]) {
             polygons.push({ id: nextId++, points: [...currentPolygonPoints], color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, isFilled: activeStyle.isFilled, fillColor: activeStyle.fillColor, fillOpacity: activeStyle.fillOpacity, isClosed: true, z: globalZ++ });
             accrocherLesNouvellesFormes(polygons[polygons.length - 1].id);
+            figureFinie();
             saveState(); showToast("Polygone fermé !"); currentPolygonPoints = []; mouseLogicalPos = null;
         } else {
             let ptId = (clickedObj && clickedObj.type === 'point') ? clickedObj.id : nextId++;
-            if (!clickedObj || clickedObj.type !== 'point') { points.push({ id: ptId, x: actionPos.x, y: actionPos.y, color: activeStyle.strokeColor, shape: activeStyle.pointShape, z: globalZ++ }); saveState(); }
+            if (!clickedObj || clickedObj.type !== 'point') poserUnSommetDuGeste({ id: ptId, x: actionPos.x, y: actionPos.y, color: activeStyle.strokeColor, shape: activeStyle.pointShape, z: globalZ++ });
             currentPolygonPoints.push(ptId); mouseLogicalPos = actionPos;
         }
     }
@@ -15897,15 +16224,19 @@ canvas.addEventListener('dblclick', (e) => {
     }
     else if (mode === 'curve' && currentCurvePoints.length > 0) {
         const avantValidation = nextId;
-        if (currentCurvePoints.length > 2) { currentCurvePoints.pop(); curves.push({ id: nextId++, points: [...currentCurvePoints], color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, arrowStart: activeStyle.arrowStart, arrowEnd: activeStyle.arrowEnd, closed: false, z: globalZ++ }); saveState(); showToast("Courbe validée !"); }
-        else if (currentCurvePoints.length === 2) { segments.push({ id: nextId++, p1_id: currentCurvePoints[0], p2_id: currentCurvePoints[1], color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, arrowStart: activeStyle.arrowStart, arrowEnd: activeStyle.arrowEnd, z: globalZ++ }); saveState(); }
+        if (currentCurvePoints.length > 2) { { const parti = currentCurvePoints.pop(); if (!currentCurvePoints.includes(parti)) reprendreUnSommetDuGeste(parti); } curves.push({ id: nextId++, points: [...currentCurvePoints], color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, arrowStart: activeStyle.arrowStart, arrowEnd: activeStyle.arrowEnd, closed: false, z: globalZ++ }); figureFinie(); saveState(); showToast("Courbe validée !"); }
+        else if (currentCurvePoints.length === 2) { segments.push({ id: nextId++, p1_id: currentCurvePoints[0], p2_id: currentCurvePoints[1], color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, arrowStart: activeStyle.arrowStart, arrowEnd: activeStyle.arrowEnd, z: globalZ++ }); figureFinie(); saveState(); }
+        // Un seul sommet validé ne fait pas de figure : il ne reste pas seul.
+        abandonnerLesSommetsDuGeste();
         accrocherLesNouvellesFormes(avantValidation);
         currentCurvePoints = []; mouseLogicalPos = null; draw();
     }
     else if (mode === 'polygon' && currentPolygonPoints.length > 0) {
         const avantValidation = nextId;
-        if (currentPolygonPoints.length >= 3) { currentPolygonPoints.pop(); polygons.push({ id: nextId++, points: [...currentPolygonPoints], color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, isFilled: activeStyle.isFilled, fillColor: activeStyle.fillColor, fillOpacity: activeStyle.fillOpacity, isClosed: false, z: globalZ++ }); saveState(); showToast("Ligne brisée validée !"); }
-        else if (currentPolygonPoints.length === 2) { segments.push({ id: nextId++, p1_id: currentPolygonPoints[0], p2_id: currentPolygonPoints[1], color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, arrowStart: activeStyle.arrowStart, arrowEnd: activeStyle.arrowEnd, z: globalZ++ }); saveState(); }
+        if (currentPolygonPoints.length >= 3) { { const parti = currentPolygonPoints.pop(); if (!currentPolygonPoints.includes(parti)) reprendreUnSommetDuGeste(parti); } polygons.push({ id: nextId++, points: [...currentPolygonPoints], color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, isFilled: activeStyle.isFilled, fillColor: activeStyle.fillColor, fillOpacity: activeStyle.fillOpacity, isClosed: false, z: globalZ++ }); figureFinie(); saveState(); showToast("Ligne brisée validée !"); }
+        else if (currentPolygonPoints.length === 2) { segments.push({ id: nextId++, p1_id: currentPolygonPoints[0], p2_id: currentPolygonPoints[1], color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, arrowStart: activeStyle.arrowStart, arrowEnd: activeStyle.arrowEnd, z: globalZ++ }); figureFinie(); saveState(); }
+        // Un seul sommet validé ne fait pas de figure : il ne reste pas seul.
+        abandonnerLesSommetsDuGeste();
         accrocherLesNouvellesFormes(avantValidation);
         currentPolygonPoints = []; mouseLogicalPos = null; draw();
     }
@@ -16076,7 +16407,9 @@ canvas.addEventListener('pointermove', (e) => {
         // glissent sans s'écarter ne déplacent pas la vue.
         const depart = initialPinchCenter || currentCenter;
         const mouseLogX = (depart.x - initialPanX) / initialZoom; const mouseLogY = (depart.y - initialPanY) / initialZoom;
-        zoom = newZoom; majCurseurZoom();
+        // Le pourcentage suit le pincement, comme il suit la molette : il
+        // restait à « 100 % » sur une vue grossie deux fois.
+        zoom = newZoom; majCurseurZoom(); if (typeof majPastilleZoom === 'function') majPastilleZoom();
         panX = currentCenter.x - mouseLogX * zoom; panY = currentCenter.y - mouseLogY * zoom;
         updateWysiwygPosition();
         requestAnimationFrame(draw); return;
@@ -16092,6 +16425,8 @@ canvas.addEventListener('pointermove', (e) => {
         const traitPose = poserLeTraitEnCours();
         const gesteEnCours = traitPose || isDraggingObjs || isSelectingBox || isDrawingEllipse
             || isPanningView || !!draggedHandle || !!boiteTexte;
+        if (gommeAuDoigt && gommeAuDoigt.change) saveState();
+        gommeAuDoigt = null;
         libererLeCalque(); glissementEnCours = null; gommeBlancheEnCours = false; isPanningView = false; isDraggingObjs = false; isDrawingFreehand = false; isSelectingBox = false; isDrawingEllipse = false; boiteEllipse = null; boiteTexte = null; draggedHandle = null; textResizeHint = null; activeGuides = { x: [], y: [] };
         // Un geste interrompu laissait à l'écran ce qu'il affichait — cadre de
         // sélection, guides, poignées — jusqu'au prochain repeint. On repeint
@@ -16148,6 +16483,21 @@ canvas.addEventListener('pointermove', (e) => {
     if (gommeBlancheEnCours) {
         if (activePointers.size && effacerSousLePoint(rawPos)) { clearSelection(); saveState(); }
         requestAnimationFrame(draw);
+        return;
+    }
+
+    // LA GOMME QUI FROTTE coupe les traits sur son passage, d'un point au
+    // suivant : un geste rapide ne saute aucun trait.
+    if (gommeAuDoigt && activePointers.size === 1) {
+        if (!gommeAuDoigt.frotte
+            && Math.hypot(e.clientX - gommeAuDoigt.x, e.clientY - gommeAuDoigt.y) > SEUIL_DU_FROTTEMENT) {
+            gommeAuDoigt.frotte = true;
+        }
+        if (gommeAuDoigt.frotte) {
+            if (frotterLesTraits(gommeAuDoigt.dernier, rawPos)) gommeAuDoigt.change = true;
+            gommeAuDoigt.dernier = { x: rawPos.x, y: rawPos.y };
+            requestAnimationFrame(draw);
+        }
         return;
     }
 
@@ -16592,8 +16942,50 @@ canvas.addEventListener('pointermove', (e) => {
         lastMouseY = panY + currentLog.y * zoom;
         updateWysiwygPosition();
     } else { lastMouseX = e.clientX; lastMouseY = e.clientY; }
-    updateCursor(); requestAnimationFrame(draw);
+    updateCursor();
+    // Le pointeur passe sans rien changer à ce qu'on voit : on ne repeint pas.
+    const empreinte = empreinteDuSurvol();
+    if (empreinte !== null && empreinte === empreinteDessinee) return;
+    empreinteVoulue = empreinte;
+    requestAnimationFrame(draw);
 });
+
+// ===================================================
+// LE SURVOL NE REPEINT QUE CE QUI CHANGE
+// Chaque frisson de la souris au-dessus du tableau le repeignait en entier —
+// sur une séance chargée, trois cents millisecondes à chaque pixel parcouru,
+// pour une image identique à la précédente. Le dessin ne dépend du pointeur
+// qu'en deux choses quand rien n'est appuyé : l'objet survolé (son halo) et,
+// pour les outils qui le montrent, le point fantôme de l'aimant. On en tire
+// une EMPREINTE ; si elle n'a pas changé depuis la dernière image, il n'y a
+// rien à repeindre.
+//
+// « null » veut dire : on ne sait pas, on repeint. C'est le cas dès qu'un
+// geste est en cours, et pour tous les outils qui montrent un aperçu sous le
+// pointeur — le côté d'un polygone, le cercle qu'on ouvre, le fantôme d'un
+// tampon. La liste ci-dessous ne contient que des outils dont on SAIT qu'ils
+// ne dessinent rien d'autre.
+// ===================================================
+let empreinteVoulue = null;     // celle que le prochain dessin va montrer
+let empreinteDessinee = null;   // celle que l'écran montre
+const OUTILS_SANS_APERCU = new Set(['freehand', 'highlighter', 'eraser', 'move', 'laser']);
+const OUTILS_AU_FANTOME = new Set(['pointer', 'text', 'point']);
+
+function empreinteDuSurvol() {
+    if (activePointers.size || isLoupeActive || draggedWidget || draggedHandle || isDraggingObjs
+        || isSelectingBox || isZoomBoxing || isDrawingLegende || legendeEnCours || currentTracingArc
+        || isDrawingFreehand || isPanningView || isCropMode) return null;
+    const survol = hoveredObj ? hoveredObj.type + ':' + hoveredObj.id : '-';
+    if (OUTILS_SANS_APERCU.has(mode)) return mode + '|' + survol;
+    if (OUTILS_AU_FANTOME.has(mode)) {
+        // Le fantôme ne se montre pas sur un point survolé : il n'a pas de
+        // position à retenir.
+        if ((hoveredObj && hoveredObj.type === 'point') || !mouseLogicalPos) return mode + '|' + survol;
+        const f = positionAimantee(mouseLogicalPos);
+        return mode + '|' + survol + '|' + (f.source ? f.source + '@' + f.x + ',' + f.y : '');
+    }
+    return null;
+}
 
 canvas.addEventListener('pointerup', handlePointerUp); canvas.addEventListener('pointercancel', handlePointerUp); canvas.addEventListener('pointerout', handlePointerUp);
 
@@ -16645,6 +17037,21 @@ function handlePointerUp(e) {
     // relâcher, et le clic SUIVANT effaçait ce qu'il touchait sans qu'on ait
     // rien demandé. Un état qui arme une suppression se désarme au plus tôt.
     gommeBlancheEnCours = false;
+    // LA GOMME SE RELÈVE : un frottement s'enregistre en UNE étape ; un clic
+    // (elle n'a pas bougé) efface l'objet touché, entier, comme toujours. Un
+    // pointeur qui sort du tableau n'est pas un clic.
+    if (gommeAuDoigt) {
+        const g = gommeAuDoigt;
+        gommeAuDoigt = null;
+        if (g.frotte) {
+            if (g.change) { clearSelection(); saveState(); }
+            draw();
+        } else if (g.cible && e.type === 'pointerup') {
+            const obj = getObjectById(g.cible.type, g.cible.id);
+            if (obj && obj.locked) showToast("Cet objet est verrouillé");
+            else if (obj) { deleteObject(g.cible.type, g.cible.id); clearSelection(); saveState(); draw(); }
+        }
+    }
     // LE LIEN S'OUVRE AU RELÂCHER, et seulement si l'on n'a pas glissé : sinon
     // déplacer un bloc qui porte une adresse ouvrirait un onglet à chaque fois.
     if (lienPresse && e.type === 'pointerup') {
@@ -16766,6 +17173,7 @@ function handlePointerUp(e) {
             if (mode === 'segment' || mode === 'droite' || mode === 'demi-droite') segments.push({ id: nextId++, p1_id: creationStartPointId, p2_id: ptId, lineType: mode, color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, arrowStart: activeStyle.arrowStart, arrowEnd: activeStyle.arrowEnd, z: globalZ++ });
             if (mode === 'circle') circles.push({ id: nextId++, center_id: creationStartPointId, edge_id: ptId, color: activeStyle.strokeColor, width: activeStyle.lineWidth, dash: activeStyle.lineDash, isFilled: activeStyle.isFilled, fillColor: activeStyle.fillColor, fillOpacity: activeStyle.fillOpacity, z: globalZ++ });
             if (mode === 'rectangle') rectangles.push({ id: nextId++, p1_id: creationStartPointId, p2_id: ptId, ...styleDuRectangle(), z: globalZ++ });
+            figureFinie();
             saveState();
             creationStartPointId = null; mouseLogicalPos = null;
         }
@@ -16912,13 +17320,19 @@ function handlePointerUp(e) {
         const w = maxX - minX;
         const h = maxY - minY;
 
-        if (w > 20 && h > 20) {
+        // UN TOUCHER POSE UN POST-IT. Le message dit « cliquez sur le
+        // tableau », et un clic ne posait rien — il fallait tracer un cadre de
+        // plus de vingt pixels, ce que rien ne disait. Au doigt, sur un TBI,
+        // l'outil paraissait cassé. Un clic pose donc un post-it de taille
+        // ordinaire, là où l'on a touché ; un cadre tracé garde sa taille.
+        const unClic = !(w > 20 && h > 20);
+        {
             const newHtmlPostit = {
                 id: nextId++,
                 x: minX,
                 y: minY,
-                w: Math.max(w, 150),
-                h: Math.max(h, 150),
+                w: unClic ? 220 : Math.max(w, 150),
+                h: unClic ? 220 : Math.max(h, 150),
                 content: "",
                 bg: "#fdfd96", // retro yellow default
                 minimized: false,
@@ -16927,6 +17341,10 @@ function handlePointerUp(e) {
             htmlPostits.push(newHtmlPostit);
             saveState();
             if (typeof renderHtmlPostits === 'function') renderHtmlPostits();
+            // ON ÉCRIT AUSSITÔT : sinon les lettres tapées partent en raccourcis
+            // (« T » prenait l'outil Texte).
+            const corps = document.querySelector('.html-postit[data-id="' + newHtmlPostit.id + '"] .html-postit-body');
+            if (corps) setTimeout(() => { try { corps.focus(); } catch (err) { /* rien */ } }, 0);
         }
         
         setMode('pointer');
@@ -17020,6 +17438,7 @@ canvas.addEventListener('wheel', (e) => {
         // On modifie les coordonnées globales de la caméra
         panX -= e.deltaX;
         panY -= e.deltaY;
+        laVueBougeALaMolette();
     }
 
     updateWysiwygPosition();
@@ -17232,6 +17651,123 @@ function calqueUtilisable() {
     const e = calqueFigeEtat;
     return e.panX === panX && e.panY === panY && e.zoom === zoom
         && e.l === canvas.width && e.h === canvas.height;
+}
+
+// ===================================================
+// LA VUE FIGÉE : FAIRE GLISSER LE TABLEAU SANS LE REPEINDRE
+// Déplacer la vue — à la main, au pincement, à la molette — repeignait tout
+// le tableau à chaque image : sur une séance chargée, le tableau suivait la
+// main par saccades, au moment même où l'on cherche ce qu'on a écrit.
+//
+// Or PENDANT QUE LA VUE GLISSE, rien ne change sur le tableau : seul le
+// cadrage bouge. On garde donc la dernière image complète, et chaque image du
+// glissement se réduit à la recopier, décalée et agrandie comme il faut — ce
+// qu'on ferait d'une photo qu'on pousse sur la table.
+//
+// Ce que la photo ne contient pas — les bords que le glissement découvre —
+// reçoit le papier seul (le fond et la réglure, qui ne coûtent presque rien).
+// Ce qui y est écrit arrive dès que la main s'arrête : un sixième de seconde
+// sans mouvement, ou le doigt levé, et l'on repeint tout, pour de vrai. Si
+// l'on va trop loin d'un coup — la moitié de l'écran découverte, ou le zoom
+// qui change de plus d'un tiers —, on repeint sans attendre : une photo trop
+// agrandie se verrait floue, et un tableau à moitié vide se verrait tout court.
+//
+// Le calque du crayon, juste au-dessus, ne convient pas : il ne vaut que pour
+// un cadrage, et c'est justement le cadrage qui change ici.
+// ===================================================
+let vueFigee = null;             // { image, panX, panY, zoom, l, h, papier, recopies }
+let toileDeLaVueFigee = null;    // la toile est gardée d'une fois sur l'autre
+let vueQuiBougeJusqua = 0;       // la molette n'a pas de « relâcher » : on se donne un délai
+let repeindreApresLeGlissement = null;
+const PAUSE_DU_GLISSEMENT = 160; // ms
+
+function laVueBouge() {
+    return (isPanningView && activePointers.size > 0)
+        || (typeof zoomVise !== 'undefined' && zoomVise !== null)
+        || performance.now() < vueQuiBougeJusqua;
+}
+function laVueBougeALaMolette() { vueQuiBougeJusqua = performance.now() + PAUSE_DU_GLISSEMENT; }
+
+// Ce qui ferait changer l'image AUTREMENT que par le cadrage.
+function papierDeLaVue() {
+    return currentBgIndex + '|' + isDarkMode + '|' + showAxes + '|' + canvas.width + 'x' + canvas.height;
+}
+
+// Rien d'autre que le cadrage ne doit pouvoir changer à l'écran.
+function vueFigeePermise() {
+    if (!laVueBouge()) return false;
+    if (isExportingTransparent || isCropMode || isLoupeActive) return false;
+    // En présentation, le voile autour de la page est peint par-dessus : la
+    // photo le contiendrait, décalé, et on le repeindrait une seconde fois.
+    if (typeof presentationEnCours !== 'undefined' && presentationEnCours) return false;
+    if (isDrawingFreehand || draggedWidget || isDraggingObjs || draggedHandle) return false;
+    if (typeof laserStrokes !== 'undefined' && laserStrokes && laserStrokes.length) return false;
+    return true;
+}
+
+function cadreDeLaVueFigee() {
+    const v = vueFigee, s = zoom / v.zoom;
+    return { s, x: panX - v.panX * s, y: panY - v.panY * s, w: v.l * s, h: v.h * s };
+}
+
+function vueFigeeUtilisable() {
+    if (!vueFigee || !vueFigeePermise()) return false;
+    if (vueFigee.papier !== papierDeLaVue()) return false;
+    const c = cadreDeLaVueFigee();
+    if (c.s > 1.34 || c.s < 0.75) return false;
+    const L = canvas.width, H = canvas.height;
+    const couvertX = Math.max(0, Math.min(L, c.x + c.w) - Math.max(0, c.x));
+    const couvertY = Math.max(0, Math.min(H, c.y + c.h) - Math.max(0, c.y));
+    return couvertX * couvertY >= 0.5 * L * H;
+}
+
+// Appelé à la fin de chaque dessin complet : si la vue bouge, on en garde la photo.
+function retenirLaVue() {
+    if (!vueFigeePermise()) { vueFigee = null; return; }
+    try {
+        if (!toileDeLaVueFigee) toileDeLaVueFigee = document.createElement('canvas');
+        const t = toileDeLaVueFigee;
+        if (t.width !== canvas.width || t.height !== canvas.height) { t.width = canvas.width; t.height = canvas.height; }
+        const g = t.getContext('2d');
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, t.width, t.height);
+        g.drawImage(canvas, 0, 0);
+        vueFigee = { image: t, panX, panY, zoom, l: canvas.width, h: canvas.height,
+                     papier: papierDeLaVue(), recopies: 0 };
+    } catch (e) { vueFigee = null; }
+}
+
+function peindreLaVueFigee() {
+    const v = vueFigee, c = cadreDeLaVueFigee();
+    const L = canvas.width, H = canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = couleurDuFond();
+    ctx.fillRect(0, 0, L, H);
+    // Le papier, seulement s'il y a des bords découverts.
+    if (c.x > 0 || c.y > 0 || c.x + c.w < L || c.y + c.h < H) {
+        ctx.save();
+        ctx.translate(panX, panY); ctx.scale(zoom, zoom);
+        try { peindreLeDecor(-panX / zoom, (L - panX) / zoom, -panY / zoom, (H - panY) / zoom, 1 / zoom, false); }
+        finally { ctx.restore(); }
+    }
+    ctx.imageSmoothingQuality = 'low';
+    ctx.drawImage(v.image, c.x, c.y, c.w, c.h);
+    ctx.imageSmoothingQuality = 'high';
+    v.recopies++;
+    if (typeof replacerLeRideau === 'function') replacerLeRideau();
+    if (panX !== vueDessinee.panX || panY !== vueDessinee.panY || zoom !== vueDessinee.zoom) {
+        vueDessinee = { panX: panX, panY: panY, zoom: zoom };
+        if (typeof demanderAffinageDeLaVue === 'function') demanderAffinageDeLaVue();
+    }
+    // La main s'arrête : on repeint pour de vrai. Une photo prise et jamais
+    // décalée est exacte — on ne repeint pas pour rien un doigt immobile.
+    clearTimeout(repeindreApresLeGlissement);
+    repeindreApresLeGlissement = setTimeout(() => {
+        repeindreApresLeGlissement = null;
+        if (vueFigee && vueFigee.recopies === 0 && laVueBouge()) return;
+        vueFigee = null;
+        draw();
+    }, PAUSE_DU_GLISSEMENT);
 }
 
 // ===================================================
@@ -17463,7 +17999,81 @@ window.dessinerLesCadresDeSelection = dessinerLesCadresDeSelection;
 // dessin, si le tableau a bougé sous les yeux du professeur.
 let vueDessinee = { panX: null, panY: null, zoom: null };
 
+function couleurDuFond() {
+    const bg = backgrounds[currentBgIndex];
+    return (bg === 'millimetre') ? (isDarkMode ? '#2d3436' : bgColors.millimetre)
+        : (bg === 'copie' || bg === 'seyes-marge') ? (isDarkMode ? '#15191b' : bgColors.copie)
+        : (isDarkMode ? '#1e272e' : bgColors.default);
+}
+
+// LE DÉCOR : les documents posés sous le quadrillage, la réglure, le repère.
+// Sorti du grand dessin pour servir aussi à la VUE FIGÉE, qui le repeint seul
+// sur les bords que le glissement découvre.
+function peindreLeDecor(minX, maxX, minY, maxY, lw, avecLesDocuments) {
+    const bg = backgrounds[currentBgIndex];
+    const logicalStep = pasDesGraduations();     // une graduation = une case du fond
+    // LE CAHIER SUIT LE VIDÉOPROJECTEUR. « Qui augmente un peu les traits,
+    // et aussi des cahiers. » La réglure du Seyès est le trait le plus fin
+    // de toute l'application — un pixel, à quinze pour cent d'opacité — et
+    // c'est le premier à disparaître sur un mur. Hors de ce mode, « gwProj »
+    // vaut exactement l'épaisseur choisie dans « Le papier du tableau ».
+    const gwProj = reglureProjetee(gridWeight);
+    // Un document « sous le quadrillage » se dessine avant la réglure :
+    // on écrit ensuite dessus comme sur une feuille quadrillée.
+    if (avecLesDocuments) images.filter(i => i.sousLaGrille).sort((a, b) => (a.z || 0) - (b.z || 0)).forEach(obj => {
+        if (!imageDeLObjet(obj)) return;
+        ctx.save();
+        ctx.translate(obj.x + obj.w / 2, obj.y + obj.h / 2);
+        if (obj.angle) ctx.rotate(obj.angle);
+        const a = (obj.opacity === undefined) ? 1 : obj.opacity;
+        if (a < 1) ctx.globalAlpha = a;
+        ctx.drawImage(imageCache[obj.src], obj.cx, obj.cy, obj.cw, obj.ch, -obj.w / 2, -obj.h / 2, obj.w, obj.h);
+        ctx.restore();
+    });
+
+    if (bg === 'seyes-marge' || bg === 'copie') {
+        // La feuille est posée là où elle a été placée : on décale le
+        // dessin plutôt que de reprendre toutes ses coordonnées.
+        const o = origineFeuille || { x: 0, y: 0 };
+        ctx.save();
+        ctx.translate(o.x, o.y);
+        if (bg === 'seyes-marge') drawSeyesMarge(minX - o.x, maxX - o.x, minY - o.y, maxY - o.y, lw, gwProj);
+        else drawCopie(minX - o.x, maxX - o.x, minY - o.y, maxY - o.y, lw, gwProj);
+        ctx.restore();
+    }
+    else if (bg === 'carreau') drawCarreau(minX, maxX, minY, maxY, lw, gwProj); else if (bg === 'seyes') drawSeyes(minX, maxX, minY, maxY, lw, gwProj); else if (bg === 'millimetre') drawMillimetre(minX, maxX, minY, maxY, lw, gwProj); else if (bg === 'point') drawPoint(minX, maxX, minY, maxY, lw, gwProj); else if (bg === 'isometrique') drawIsometrique(minX, maxX, minY, maxY, lw, gwProj);
+
+    if (showAxes > 0) {
+        const oa = origineAxes || { x: 0, y: 0 };
+        ctx.save();
+        ctx.translate(oa.x, oa.y);
+        // Le repère est translaté : ce que l'on voit, exprimé depuis son origine
+        const axMinX = minX - oa.x, axMaxX = maxX - oa.x;
+        const axMinY = minY - oa.y, axMaxY = maxY - oa.y;
+        ctx.beginPath(); ctx.moveTo(0, axMinY); ctx.lineTo(0, axMaxY); ctx.moveTo(axMinX, 0); ctx.lineTo(axMaxX, 0); ctx.strokeStyle = showAxes === 2 ? (isDarkMode ? "#b2bec3" : "#000") : (isDarkMode ? "#636e72" : "#2d3436"); ctx.lineWidth = lw * 1.5 * gwProj; ctx.stroke();
+        if (showAxes === 2) {
+            ctx.fillStyle = isDarkMode ? "#b2bec3" : "#2d3436"; ctx.font = `${12 * lw}px sans-serif`; ctx.beginPath(); ctx.textAlign = "center"; ctx.textBaseline = "top";
+            // Une case vaut « pasAxes » : on affiche autant de décimales
+            // qu'il en faut, sans jamais écrire « 0.30000000000000004 ».
+            const decimales = Math.max(0, Math.min(4, String(pasAxes).replace(/^\d*\.?/, '').length));
+            const etiquette = (n) => {
+                const v = n * pasAxes;
+                return decimales ? v.toFixed(decimales).replace('.', ',') : String(Math.round(v));
+            };
+            for (let x = Math.floor(axMinX / logicalStep) * logicalStep; x <= axMaxX; x += logicalStep) if (x !== 0) { ctx.moveTo(x, -4 * lw); ctx.lineTo(x, 4 * lw); ctx.fillText(etiquette(Math.round(x / logicalStep)), x, 8 * lw); }
+            ctx.textAlign = "right"; ctx.textBaseline = "middle";
+            for (let y = Math.floor(axMinY / logicalStep) * logicalStep; y <= axMaxY; y += logicalStep) if (y !== 0) { ctx.moveTo(-4 * lw, y); ctx.lineTo(4 * lw, y); ctx.fillText(etiquette(Math.round(-y / logicalStep)), -8 * lw, y); }
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+}
+
 function draw() {
+    // Ce que ce dessin montre du survol. Tout dessin qui n'a pas été demandé
+    // par le survol l'oublie : la prochaine souris repeindra, par prudence.
+    empreinteDessinee = empreinteVoulue; empreinteVoulue = null;
+    indexDeLaSelectionDe = null;
     // La place à côté se referme d'elle-même si son occupant a disparu. Ici
     // parce que tous les chemins passent par là, et avant qu'un seul pixel ne
     // soit posé : le cadrage qui change n'aura pas coupé une image en deux.
@@ -17516,10 +18126,12 @@ function draw() {
         ctx.restore();
         return;
     }
+    // L'AUTRE CHEMIN COURT : la vue glisse, et rien d'autre ne bouge.
+    if (vueFigeeUtilisable()) { peindreLaVueFigee(); return; }
 
     // Les points posés sur un croisement suivent leurs objets
     majPointsDependants();
-    if (typeof majBarreDocument === 'function') majBarreDocument();
+    if (typeof majBarreDocument === 'function') { majBarreDocument(); barreDuDocumentDejaFaite = true; }
 
     // Le lissage des images est en qualité BASSE par défaut : un filtre bon
     // marché qui granule dès qu'on réduit beaucoup — et une page de PDF
@@ -17527,15 +18139,10 @@ function draw() {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    const bg = backgrounds[currentBgIndex];
-    const logicalStep = pasDesGraduations();     // une graduation = une case du fond
-
     if (isExportingTransparent) {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
     } else {
-        ctx.fillStyle = (bg === 'millimetre') ? (isDarkMode ? '#2d3436' : bgColors.millimetre)
-            : (bg === 'copie' || bg === 'seyes-marge') ? (isDarkMode ? '#15191b' : bgColors.copie)
-            : (isDarkMode ? '#1e272e' : bgColors.default);
+        ctx.fillStyle = couleurDuFond();
         ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
 
@@ -17543,64 +18150,7 @@ function draw() {
     try {
         ctx.translate(panX, panY); ctx.scale(zoom, zoom);
         const lw = 1 / zoom; const minX = -panX / zoom; const maxX = (canvas.width - panX) / zoom; const minY = -panY / zoom; const maxY = (canvas.height - panY) / zoom;
-        // LE CAHIER SUIT LE VIDÉOPROJECTEUR. « Qui augmente un peu les traits,
-        // et aussi des cahiers. » La réglure du Seyès est le trait le plus fin
-        // de toute l'application — un pixel, à quinze pour cent d'opacité — et
-        // c'est le premier à disparaître sur un mur. Hors de ce mode, « gwProj »
-        // vaut exactement l'épaisseur choisie dans « Le papier du tableau ».
-        const gwProj = reglureProjetee(gridWeight);
-
-        if (!isExportingTransparent) {
-            // Un document « sous le quadrillage » se dessine avant la réglure :
-            // on écrit ensuite dessus comme sur une feuille quadrillée.
-            images.filter(i => i.sousLaGrille).sort((a, b) => (a.z || 0) - (b.z || 0)).forEach(obj => {
-                if (!imageCache[obj.src]) return;
-                ctx.save();
-                ctx.translate(obj.x + obj.w / 2, obj.y + obj.h / 2);
-                if (obj.angle) ctx.rotate(obj.angle);
-                const a = (obj.opacity === undefined) ? 1 : obj.opacity;
-                if (a < 1) ctx.globalAlpha = a;
-                ctx.drawImage(imageCache[obj.src], obj.cx, obj.cy, obj.cw, obj.ch, -obj.w / 2, -obj.h / 2, obj.w, obj.h);
-                ctx.restore();
-            });
-
-            if (bg === 'seyes-marge' || bg === 'copie') {
-                // La feuille est posée là où elle a été placée : on décale le
-                // dessin plutôt que de reprendre toutes ses coordonnées.
-                const o = origineFeuille || { x: 0, y: 0 };
-                ctx.save();
-                ctx.translate(o.x, o.y);
-                if (bg === 'seyes-marge') drawSeyesMarge(minX - o.x, maxX - o.x, minY - o.y, maxY - o.y, lw, gwProj);
-                else drawCopie(minX - o.x, maxX - o.x, minY - o.y, maxY - o.y, lw, gwProj);
-                ctx.restore();
-            }
-            else if (bg === 'carreau') drawCarreau(minX, maxX, minY, maxY, lw, gwProj); else if (bg === 'seyes') drawSeyes(minX, maxX, minY, maxY, lw, gwProj); else if (bg === 'millimetre') drawMillimetre(minX, maxX, minY, maxY, lw, gwProj); else if (bg === 'point') drawPoint(minX, maxX, minY, maxY, lw, gwProj); else if (bg === 'isometrique') drawIsometrique(minX, maxX, minY, maxY, lw, gwProj);
-
-            if (showAxes > 0) {
-                const oa = origineAxes || { x: 0, y: 0 };
-                ctx.save();
-                ctx.translate(oa.x, oa.y);
-                // Le repère est translaté : ce que l'on voit, exprimé depuis son origine
-                const axMinX = minX - oa.x, axMaxX = maxX - oa.x;
-                const axMinY = minY - oa.y, axMaxY = maxY - oa.y;
-                ctx.beginPath(); ctx.moveTo(0, axMinY); ctx.lineTo(0, axMaxY); ctx.moveTo(axMinX, 0); ctx.lineTo(axMaxX, 0); ctx.strokeStyle = showAxes === 2 ? (isDarkMode ? "#b2bec3" : "#000") : (isDarkMode ? "#636e72" : "#2d3436"); ctx.lineWidth = lw * 1.5 * gwProj; ctx.stroke();
-                if (showAxes === 2) {
-                    ctx.fillStyle = isDarkMode ? "#b2bec3" : "#2d3436"; ctx.font = `${12 * lw}px sans-serif`; ctx.beginPath(); ctx.textAlign = "center"; ctx.textBaseline = "top";
-                    // Une case vaut « pasAxes » : on affiche autant de décimales
-                    // qu'il en faut, sans jamais écrire « 0.30000000000000004 ».
-                    const decimales = Math.max(0, Math.min(4, String(pasAxes).replace(/^\d*\.?/, '').length));
-                    const etiquette = (n) => {
-                        const v = n * pasAxes;
-                        return decimales ? v.toFixed(decimales).replace('.', ',') : String(Math.round(v));
-                    };
-                    for (let x = Math.floor(axMinX / logicalStep) * logicalStep; x <= axMaxX; x += logicalStep) if (x !== 0) { ctx.moveTo(x, -4 * lw); ctx.lineTo(x, 4 * lw); ctx.fillText(etiquette(Math.round(x / logicalStep)), x, 8 * lw); }
-                    ctx.textAlign = "right"; ctx.textBaseline = "middle";
-                    for (let y = Math.floor(axMinY / logicalStep) * logicalStep; y <= axMaxY; y += logicalStep) if (y !== 0) { ctx.moveTo(-4 * lw, y); ctx.lineTo(4 * lw, y); ctx.fillText(etiquette(Math.round(-y / logicalStep)), -8 * lw, y); }
-                    ctx.stroke();
-                }
-                ctx.restore();
-            }
-        }
+        if (!isExportingTransparent) peindreLeDecor(minX, maxX, minY, maxY, lw, true);
 
         const visibleObjects = objetsDansLaVue(minX, maxX, minY, maxY);
 
@@ -17703,7 +18253,7 @@ function draw() {
                 }
 
                 // 3. Dessiner l'image (en compensant la translation)
-                if (imageCache[obj.src] && !obj.sousLaGrille) {
+                if (imageDeLObjet(obj) && !obj.sousLaGrille) {
                     // Opacité propre au tampon (1 = opaque, valeur par défaut)
                     const imgAlpha = (obj.opacity === undefined) ? 1 : obj.opacity;
                     const prevAlpha = ctx.globalAlpha;
@@ -19079,6 +19629,7 @@ function draw() {
             vueDessinee = { panX: panX, panY: panY, zoom: zoom };
             if (typeof demanderAffinageDeLaVue === 'function') demanderAffinageDeLaVue();
         }
+        retenirLaVue();
     } // Fin du bloc finally
 } // Fin de la fonction draw()
 
@@ -19829,7 +20380,9 @@ async function dessinerPagePdf(doc, numero) {
     const g = c.getContext('2d');
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
     await page.render({ canvasContext: g, viewport }).promise;
-    return { src: c.toDataURL('image/jpeg', currentPdfQuality > 3 ? 0.75 : 0.85), l: c.width, h: c.height, echelle: currentPdfQuality };
+    const src = c.toDataURL('image/jpeg', currentPdfQuality > 3 ? 0.75 : 0.85);
+    noterUnRenduDePdf(src);
+    return { src, l: c.width, h: c.height, echelle: currentPdfQuality };
 }
 
 // Dessiner une page coûte cher — assez pour qu'un temps mort se voie devant
@@ -19837,8 +20390,113 @@ async function dessinerPagePdf(doc, numero) {
 // pendant qu'on lit celle-ci. Revenir en arrière devient instantané.
 // (On ne vide pas imageCache en écartant une page : l'historique peut encore
 // s'y référer, et une image manquante après un Ctrl+Z serait pire que le peu
-// de mémoire qu'on économiserait.)
+// de mémoire qu'on économiserait. C'est le ménage, plus bas, qui s'en charge,
+// une fois sûr que plus rien ne la nomme.)
 const PAGES_GARDEES = 8;
+
+// ===================================================
+// LE MÉNAGE DES PAGES RENDUES
+// Chaque page de PDF rendue, chaque affinage au zoom, laissait son image en
+// mémoire pour toujours. Mesuré : un manuel de soixante pages feuilleté de
+// bout en bout, quarante et un mégaoctets d'images gardées — et autant encore
+// après avoir effacé le PDF. Une heure de cours sur un manuel, et une machine
+// de quatre gigaoctets ralentissait, puis l'onglet tombait.
+//
+// On ne jette pourtant RIEN qui puisse encore servir : une image manquante
+// après un « Annuler » serait pire que toute la mémoire du monde. Une page
+// rendue reste tant qu'on la nomme quelque part — un objet du tableau, sur
+// n'importe quelle page ; une étape de l'historique ou du film, sur n'importe
+// quelle page ; les pages gardées sous la main pour feuilleter vite. Le
+// ménage ne touche qu'aux images que le PDF a lui-même fabriquées ; les
+// photos, les tampons, les images collées ne sont pas de son ressort.
+// ===================================================
+const rendusDePdf = new Set();
+let menageDesRendus = null;
+const ATTENTE_DU_MENAGE = 4000;   // ms : on range quand le geste est fini
+
+function noterUnRenduDePdf(src) {
+    rendusDePdf.add(src);
+    clearTimeout(menageDesRendus);
+    menageDesRendus = setTimeout(libererLesRendusInutiles, ATTENTE_DU_MENAGE);
+}
+
+function sourcesEncoreNommees() {
+    const sources = new Set();
+    const refs = new Set();
+    const voir = (o) => {
+        if (!o || typeof o !== 'object') return;
+        if (o.src) sources.add(o.src);
+        if (o.srcRef) refs.add(o.srcRef);
+    };
+    const voirUneFamille = (f) => {
+        if (Array.isArray(f)) f.forEach(voir);
+        else if (f && Array.isArray(f['+'])) f['+'].forEach(voir);
+    };
+    const motif = /"srcRef":"([^"]+)"/g;
+    const fouiller = (texte) => {
+        if (typeof texte !== 'string') return;
+        motif.lastIndex = 0;
+        let m;
+        while ((m = motif.exec(texte))) refs.add(m[1]);
+    };
+    images.forEach(voir);
+    history.forEach(fouiller);
+    filmPas.forEach(pas => pas && voirUneFamille(pas.images));
+    (pages || []).forEach(p => {
+        if (!p) return;
+        voirUneFamille(p.images);
+        (p.history || []).forEach(fouiller);
+        (p.film || []).forEach(pas => pas && voirUneFamille(pas.images));
+    });
+    documentsPdf.forEach(d => { if (d && d.rendus) d.rendus.forEach(r => r && sources.add(r.src)); });
+    // Ce qu'on garde de côté : le presse-papiers, la page qu'on vient de
+    // supprimer et qu'« Annuler » rendrait. On y cherche partout.
+    const fouillerTout = (o, profondeur) => {
+        if (!o || typeof o !== 'object' || profondeur > 6) return;
+        if (Array.isArray(o)) { o.forEach(x => fouillerTout(x, profondeur + 1)); return; }
+        voir(o);
+        for (const k in o) if (o[k] && typeof o[k] === 'object') fouillerTout(o[k], profondeur + 1);
+    };
+    if (typeof boardClipboard !== 'undefined') fouillerTout(boardClipboard, 0);
+    if (typeof pageJetee !== 'undefined') fouillerTout(pageJetee, 0);
+    refs.forEach(id => { const src = assetSrcById.get(id); if (src) sources.add(src); });
+    return { sources, refs };
+}
+
+// LE FILET DU DESSIN. Une image que le ménage aurait libérée alors qu'un objet
+// la montre encore — un chemin qu'il n'aurait pas su voir — se recharge
+// d'elle-même : l'objet porte toujours sa source, rien n'est perdu, l'image
+// revient à l'image suivante au lieu de laisser un trou.
+function imageDeLObjet(obj) {
+    const deja = imageCache[obj.src];
+    if (deja || typeof obj.src !== 'string' || !obj.src) return deja;
+    const i = new Image();
+    i.onload = () => requestAnimationFrame(draw);
+    i.src = obj.src;
+    imageCache[obj.src] = i;
+    return i;
+}
+
+function libererLesRendusInutiles() {
+    menageDesRendus = null;
+    if (!rendusDePdf.size) return 0;
+    let nommees;
+    try { nommees = sourcesEncoreNommees(); } catch (e) { return 0; }   // dans le doute, on garde
+    const liberes = new Set();
+    rendusDePdf.forEach(src => {
+        if (nommees.sources.has(src)) return;
+        delete imageCache[src];
+        rendusDePdf.delete(src);
+        liberes.add(src);
+    });
+    // Le registre des fichiers retenait les mêmes chaînes : on l'allège de ces
+    // pages-là, et d'elles seules, quand plus rien ne les nomme.
+    if (liberes.size) assetSrcById.forEach((src, id) => {
+        if (liberes.has(src) && !nommees.refs.has(id)) assetSrcById.delete(id);
+    });
+    return liberes.size;
+}
+window.libererLesRendusInutiles = libererLesRendusInutiles;
 
 function rendreLaPage(d, numero) {
     if (!d.rendus) d.rendus = new Map();
@@ -20047,6 +20705,7 @@ async function affinerLaPage(obj) {
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
     await page.render({ canvasContext: g, viewport }).promise;
     const rendu = { src: c.toDataURL('image/jpeg', 0.85), l: c.width, h: c.height, echelle: voulue };
+    noterUnRenduDePdf(rendu.src);
     await chargerImage(rendu.src);
 
     // La page a pu changer pendant le calcul : on ne repeint pas au hasard.
@@ -20764,6 +21423,15 @@ async function poserPdfFeuilletable(file, options) {
             pluginData: { id: 'pdfDoc', cle, page: 1, pages: doc.numPages, nom: file.name, pdfRef }
         }));
         const pose = images[images.length - 1];
+        // UN OUTIL DE GÉOMÉTRIE EN MAIN NE DOIT PAS PRENDRE LE DOCUMENT POUR
+        // UN SOMMET. Le PDF arrive sélectionné ; avec le cercle en main, le
+        // premier clic pour le saisir posait un point et commençait un
+        // cercle. On reprend le pointeur — sauf pour écrire, gommer, montrer :
+        // annoter un polycopié tout juste posé est le geste attendu.
+        if (typeof mode !== 'undefined' && !['pointer', 'move', 'freehand', 'highlighter', 'text', 'eraser', 'laser'].includes(mode)
+            && typeof setMode === 'function') {
+            setMode('pointer');
+        }
         selectedItems = [{ type: 'image', id: pose.id }];
         // À sa vraie taille, une page est souvent plus grande que ce qu'on voit
         // — c'est le tableau qui est petit, pas la page. On RECULE alors juste
@@ -23247,6 +23915,34 @@ function peindreLaVignette(cnv, doc, page) {
 // diapositives s'en sert, et le rang du coin de l'écran aussi — on jette
 // surtout une page d'exercices, et c'est justement en plein écran qu'on en a
 // fini avec elle.
+// UNE PAGE JETÉE SE REND PAR « ANNULER ».
+//
+// L'historique est propre à chaque page : supprimer une page n'y laissait
+// aucune trace, et le Ctrl+Z qui suivait défaisait le dernier geste de la page
+// d'ARRIVÉE — le texte de la page 2 disparaissait quand on voulait ravoir la
+// page 3. On garde donc la page jetée, le temps qu'on ne fasse rien d'autre :
+// le premier « Annuler » la remet à sa place. Le moindre geste, ou un
+// changement de page, la laisse partir pour de bon.
+let pageJetee = null;
+function rendreLaPageJetee() {
+    if (!pageJetee) return false;
+    const { page, index } = pageJetee;
+    pageJetee = null;
+    if (typeof syncPage === 'function') syncPage();
+    const rang = Math.max(0, Math.min(index, pages.length));
+    pages.splice(rang, 0, page);
+    currentPageIndex = -1;          // rien à ranger : voir « supprimerLaPage »
+    loadPage(rang);
+    if (typeof renderThumbnails === 'function') renderThumbnails();
+    if (typeof window.syncActiveThumbnail === 'function') setTimeout(window.syncActiveThumbnail, 100);
+    if (typeof majLaPageDuTiroir === 'function') majLaPageDuTiroir();
+    if (typeof majLesPagesDeLEcran === 'function') majLesPagesDeLEcran();
+    if (typeof saveAppLocal === 'function') saveAppLocal();
+    if (typeof showToast === 'function') showToast('Page ' + (rang + 1) + ' rendue');
+    return true;
+}
+window.rendreLaPageJetee = rendreLaPageJetee;
+
 function supprimerLaPage(index) {
     if (typeof pages === 'undefined' || index < 0 || index >= pages.length) return false;
     if (pages.length <= 1) {
@@ -23257,7 +23953,7 @@ function supprimerLaPage(index) {
         // LE TRAVAIL DE LA PAGE OUVERTE EST MIS À L'ABRI D'ABORD — on peut
         // jeter une AUTRE page que celle qu'on regarde.
         if (typeof syncPage === 'function') syncPage();
-        pages.splice(index, 1);
+        const jetee = pages.splice(index, 1)[0];
         // Où l'on atterrit : la page d'à côté si l'on jetait la sienne, la
         // même sinon — elle a pu glisser d'un rang.
         let vers = currentPageIndex;
@@ -23270,11 +23966,14 @@ function supprimerLaPage(index) {
         // dit qu'il n'y a rien à ranger.
         currentPageIndex = -1;
         loadPage(vers);
+        // Après « loadPage », qui oublie toute page jetée en changeant de page.
+        pageJetee = { page: jetee, index };
         if (typeof renderThumbnails === 'function') renderThumbnails();
         if (typeof window.syncActiveThumbnail === 'function') setTimeout(window.syncActiveThumbnail, 100);
         if (typeof majLaPageDuTiroir === 'function') majLaPageDuTiroir();
         if (typeof majLesPagesDeLEcran === 'function') majLesPagesDeLEcran();
         if (typeof saveAppLocal === 'function') saveAppLocal();
+        if (typeof showToast === 'function') showToast('Page ' + (index + 1) + ' supprimée — « Annuler » la rend');
     });
     return true;
 }
@@ -24580,17 +25279,53 @@ const DESSINS_DES_FORMES = {
 function majLaFormeDeDecoupe() {
     const bouton = document.getElementById('doc-decoupe-forme');
     if (!bouton) return;
-    bouton.innerHTML = (DESSINS_DES_FORMES[formeDeDecoupe] || '')
+    poserHtml(bouton, (DESSINS_DES_FORMES[formeDeDecoupe] || '')
         + '<span>' + (formeDeDecoupe === 'rectangle' ? 'Rectangle'
-                    : formeDeDecoupe === 'ellipse' ? 'Ovale' : 'Main levée') + '</span>';
+                    : formeDeDecoupe === 'ellipse' ? 'Ovale' : 'Main levée') + '</span>');
     // L'INFOBULLE DIT AUSSI CE QU'ON PERD. Un morceau rectangulaire est une
     // fenêtre sur la page : il ne pèse rien et se redemande net. Détouré, il
     // devient une vraie image. Mieux vaut le lire avant que le découvrir.
-    bouton.setAttribute('data-tooltip', formeDeDecoupe === 'rectangle'
+    poserAttribut(bouton, 'data-tooltip', formeDeDecoupe === 'rectangle'
         ? 'Forme des ciseaux : rectangle — le morceau reste un cadrage sur la page, net à tout grossissement. Appuyez pour changer.'
         : NOMS_DES_FORMES[formeDeDecoupe] + ' — le morceau devient une image à part, à sa taille du moment. Appuyez pour changer.');
 }
 window.majLaFormeDeDecoupe = majLaFormeDeDecoupe;
+
+// ===================================================
+// N'ÉCRIRE DANS LA PAGE QUE CE QUI CHANGE
+// La barre du document, le rail, le menu de l'objet se resynchronisent à
+// chaque image — c'est voulu : tous les chemins passent par le dessin, et
+// aucun n'est oublié. Mais chaque écriture, même à l'identique, réveillait les
+// observateurs du corps de la page, qui remesuraient les fenêtres : cinquante
+// mutations par image avec un PDF en main, et un tableau qui ralentissait
+// sans que la page y soit pour rien. Ces quatre mots n'écrivent que si la
+// valeur change.
+// ===================================================
+function poserAttribut(el, nom, valeur) {
+    if (!el) return;
+    const v = String(valeur);
+    if (el.getAttribute(nom) !== v) el.setAttribute(nom, v);
+}
+function poserTexte(el, texte) {
+    if (!el) return;
+    const t = String(texte);
+    if (el.textContent !== t) el.textContent = t;
+}
+function poserCache(el, cache) {
+    if (!el) return;
+    if (el.hidden !== !!cache) el.hidden = !!cache;
+}
+// Le HTML relu ne ressemble pas toujours à celui qu'on a écrit : on retient
+// les deux, et l'on réécrit si l'un ou l'autre a bougé.
+const htmlPose = new WeakMap();
+function poserLeHtmlForce(el, html) { el.innerHTML = html; htmlPose.set(el, { ecrit: html, lu: el.innerHTML }); }
+function poserHtml(el, html) {
+    if (!el) return;
+    const h = String(html);
+    const avant = htmlPose.get(el);
+    if (avant && avant.ecrit === h && avant.lu === el.innerHTML) return;
+    poserLeHtmlForce(el, h);
+}
 
 function majBarreDocument() {
     const barre = document.getElementById('bar-document');
@@ -24701,7 +25436,7 @@ function majBarreDocument() {
         // les commandes, mais pas « visible » : il restait au milieu de
         // l'écran une pastille orpheline — la poignée et le bouton
         // d'orientation d'une barre qui ne parle plus de rien.
-        barre.classList.remove('visible', 'ctx-document', 'annote', 'zones-edition', 'doc-allege');
+        ['visible', 'ctx-document', 'annote', 'zones-edition', 'doc-allege'].forEach(c => barre.classList.toggle(c, false));
         // UNE VIGNETTE DE PLUGIN N'EST PAS UN DOCUMENT : on sort par ici, et
         // c'est justement le cas ou « Modifier » doit paraitre.
         majBoutonRouvrir();
@@ -24712,7 +25447,7 @@ function majBarreDocument() {
     }
     // C'est ICI que le contexte s'allume, et non chez l'appelante : on entre
     // aussi par le menu rapide et par les boutons de la barre elle-même.
-    barre.classList.add('visible', 'ctx-document');
+    barre.classList.toggle('visible', true); barre.classList.toggle('ctx-document', true);
 
     // Le curseur d'opacité se règle d'ordinaire sur la SÉLECTION, vide pendant
     // qu'on annote : on le montre et on le cale à la main sur la page tenue.
@@ -24739,7 +25474,7 @@ function majBarreDocument() {
         // On ne réécrit pas sous les doigts de qui est en train de taper
         if (champPage && document.activeElement !== champPage) champPage.value = obj.pluginData.page;
         if (champPage) champPage.style.width = (String(obj.pluginData.pages).length + 1) + 'ch';
-        document.getElementById('doc-total').textContent = '/' + obj.pluginData.pages;
+        poserTexte(document.getElementById('doc-total'), '/' + obj.pluginData.pages);
         document.getElementById('doc-prec').style.opacity = obj.pluginData.page > 1 ? '1' : '0.35';
         document.getElementById('doc-suiv').style.opacity = obj.pluginData.page < obj.pluginData.pages ? '1' : '0.35';
     }
@@ -24805,10 +25540,10 @@ function majBarreDocument() {
     // annonçait un document qui n'existait pas.
     const nom = barre.querySelector('.barre-nom');
     if (nom) {
-        nom.textContent = unDocument ? 'Le document' : 'L’image';
+        poserTexte(nom, unDocument ? 'Le document' : 'L’image');
         // Amarrée, elle n'a pas la place de deux mots : la feuille de style
         // y écrit celui-ci.
-        nom.dataset.court = unPdf ? 'PDF' : (unDocument ? 'DOC' : 'IMAGE');
+        poserAttribut(nom, 'data-court', unPdf ? 'PDF' : (unDocument ? 'DOC' : 'IMAGE'));
     }
 
     // LE PLEIN ÉCRAN NE DIT QU'UNE CHOSE : on y entre, on en sort. Les outils
@@ -24826,11 +25561,11 @@ function majBarreDocument() {
         // renvoyait au vocabulaire du plein écran du NAVIGATEUR, qui est un
         // autre bouton — la moitié du « je crois qu'il y a plusieurs plein
         // écran » tenait à ce mot partagé.
-        bPlein.setAttribute('data-tooltip', etatPlein > 0
+        poserAttribut(bPlein, 'data-tooltip', etatPlein > 0
             ? 'Rendre la page au tableau (Échap)'
             : 'Projeter la page en grand (D) — molette et Page↓ pour descendre dans la page');
         const icone = document.getElementById('doc-plein-ecran-icone');
-        if (icone) icone.innerHTML = ICONES_PLEIN_ECRAN[etatPlein > 0 ? 2 : 0];
+        if (icone) poserHtml(icone, ICONES_PLEIN_ECRAN[etatPlein > 0 ? 2 : 0]);
     }
     // LES OUTILS PAR-DESSUS LA PAGE : un bouton à part, qui ne paraît que
     // lorsqu'on présente — hors présentation, il n'y a rien à montrer ni à
@@ -24845,7 +25580,7 @@ function majBarreDocument() {
             && laColonneResteEnProjection();
         bBarres.style.display = (unDocument && etatPlein > 0 && !outilsDejaLa) ? 'inline-flex' : 'none';
         bBarres.classList.toggle('actif', etatPlein === 2);
-        bBarres.setAttribute('data-tooltip', etatPlein === 2
+        poserAttribut(bBarres, 'data-tooltip', etatPlein === 2
             ? 'Ranger les outils : la page seule'
             : 'Montrer les outils par-dessus la page');
     }
@@ -24873,20 +25608,20 @@ function majBarreDocument() {
         const peutRevenir = !rogneMaintenant && !!obj.cadrageDAvant;
         entiere.style.display = (rogneMaintenant || peutRevenir) ? 'inline-flex' : 'none';
         entiere.classList.toggle('actif', peutRevenir);
-        entiere.setAttribute('data-tooltip', peutRevenir
+        poserAttribut(entiere, 'data-tooltip', peutRevenir
             ? (obj.pluginData && obj.pluginData.id === 'morceau'
                 ? 'Revenir au morceau découpé' : 'Revenir au cadrage d\'avant')
             : 'Montrer la page entière dans le cadre');
         const dessin = document.getElementById('icone-doc-entiere');
         if (dessin) {
-            dessin.innerHTML = peutRevenir
+            poserHtml(dessin, peutRevenir
                 // Une flèche qui rentre dans un cadre : on revient au morceau.
                 ? '<rect x="4" y="4" width="16" height="16" rx="2" />'
                   + '<path d="M9 9h6v6H9z" stroke-dasharray="2 2" />'
                   + '<path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5" />'
                 : '<rect x="4" y="4" width="16" height="16" rx="2" />'
                   + '<path d="M9 9h6v6H9z" stroke-dasharray="2 2" />'
-                  + '<path d="M9 9L4 4M15 9l5-5M9 15l-5 5M15 15l5 5" />';
+                  + '<path d="M9 9L4 4M15 9l5-5M9 15l-5 5M15 15l5 5" />');
         }
     }
     if (typeof majLeVolet === 'function') majLeVolet();
@@ -24948,7 +25683,7 @@ function majBoutonRouvrir() {
     }
     const plugin = (typeof pluginRouvrable === 'function') ? pluginRouvrable(cible) : null;
     bouton.style.display = plugin ? 'inline-flex' : 'none';
-    bouton.dataset.cible = plugin ? String(cible.id) : '';
+    poserAttribut(bouton, 'data-cible', plugin ? String(cible.id) : '');
 }
 window.majBoutonRouvrir = majBoutonRouvrir;
 
@@ -24957,9 +25692,9 @@ function majIconeDuMode(obj) {
     const icone = document.getElementById('icone-mode-doc');
     if (!bouton || !icone) return;
     const enPage = modeDocument === 'page';
-    icone.innerHTML = ICONES_MODE_DOC[enPage ? 'page' : 'cadre'];
+    poserHtml(icone, ICONES_MODE_DOC[enPage ? 'page' : 'cadre']);
     bouton.classList.toggle('actif', enPage && !(obj && obj.locked));
-    bouton.setAttribute('data-tooltip', enPage
+    poserAttribut(bouton, 'data-tooltip', enPage
         ? 'Glisser fait coulisser la PAGE dans son cadre — cliquez pour deplacer le cadre a la place'
         : 'Glisser deplace le CADRE — cliquez pour faire coulisser la page a la place');
 }
@@ -24995,10 +25730,10 @@ function majReglagesDuVolet() {
         entiere.classList.toggle('actif', peutRevenir);
         const mot = entiere.querySelector('span');
         if (mot) {
-            mot.textContent = peutRevenir
+            poserTexte(mot, peutRevenir
                 ? (o.pluginData && o.pluginData.id === 'morceau'
                     ? 'Revenir au morceau découpé' : 'Revenir au cadrage d\'avant')
-                : 'Montrer la page entière';
+                : 'Montrer la page entière');
         }
     }
     // LES RÉGLAGES N'ONT PLUS QUE LEUR ICÔNE à l'écran (voir la feuille de
@@ -25009,7 +25744,7 @@ function majReglagesDuVolet() {
         const nom = mot ? mot.textContent.trim() : '';
         if (!nom || b.dataset.tooltip === nom) return;
         b.dataset.tooltip = nom;
-        b.setAttribute('aria-label', nom);
+        poserAttribut(b, 'aria-label', nom);
     });
 }
 window.majReglagesDuVolet = majReglagesDuVolet;
@@ -30608,7 +31343,12 @@ function ajusterLesRangeesDeCouleur(container, colonnes, ecart) {
     rangees.forEach(w => { w.style.gridColumn = n > 1 ? 'span ' + n : ''; });
 }
 
-function openCustomPrompt(title, fields, onChange, onValidate, onCancel) {
+// « libelleOk » : ce que fait le bouton de validation. Les outils (les
+// plugins) créent un tampon, et c'est le libellé par défaut ; une boîte qui
+// renomme, range ou règle le DIT. On le repose à CHAQUE ouverture : le bouton
+// gardait le mot de la boîte d'avant, et « Renommer la page » proposait
+// « Créer le tampon ».
+function openCustomPrompt(title, fields, onChange, onValidate, onCancel, libelleOk) {
     // LA BOÎTE QU'ON REMPLIT, RETENUE ICI UNE FOIS POUR TOUTES.
     //
     // Les commandes qu'on va brancher plus bas doivent agir sur CETTE
@@ -31050,6 +31790,7 @@ function openCustomPrompt(title, fields, onChange, onValidate, onCancel) {
     const btnOk = laBoite.querySelector('#custom-prompt-ok');
     const btnCancel = laBoite.querySelector('#custom-prompt-cancel');
     const newBtnOk = btnOk.cloneNode(true); const newBtnCancel = btnCancel.cloneNode(true);
+    newBtnOk.textContent = libelleOk || 'Créer le tampon';
     btnOk.parentNode.replaceChild(newBtnOk, btnOk); btnCancel.parentNode.replaceChild(newBtnCancel, btnCancel);
 
     newBtnOk.addEventListener('click', () => {
@@ -32182,7 +32923,10 @@ function updateQuickMenu() {
     // les ACTIONS : verrou, proportions, rognage, duplication, suppression. La
     // barre fixe, elle, porte les PROPRIÉTÉS : les pages, le cadre, l'apparence.
     // Un document y a droit comme les autres objets.
-    if (typeof majBarreDocument === 'function') majBarreDocument();
+    // Le dessin qui vient de passer l'a déjà faite, dans le même instant :
+    // rien n'a pu changer entre les deux. Appelé d'ailleurs, on la refait.
+    if (typeof majBarreDocument === 'function' && !barreDuDocumentDejaFaite) majBarreDocument();
+    barreDuDocumentDejaFaite = false;
     // PENDANT QU'ON PROJETTE, ON NE RETOUCHE PAS L'OBJET. Le menu de l'objet
     // venait s'empiler au bas de l'écran, juste au-dessus de la barre du
     // document : deux meubles pour la même page, dont l'un ne sert à rien ici.
@@ -32190,14 +32934,14 @@ function updateQuickMenu() {
     // montre, la corbeille à un doigt du bord n'est pas un service. Un appui
     // sur le bouton du plein écran rend tout cela.
     if (typeof presentationEnCours !== 'undefined' && presentationEnCours) {
-        quickMenu.classList.remove('visible');
+        quickMenu.classList.toggle('visible', false);
         return;
     }
-    if (unMenuEstOuvert()) { quickMenu.classList.remove('visible'); return; }
+    if (unMenuEstOuvert()) { quickMenu.classList.toggle('visible', false); return; }
     // En pleine saisie, la barre d'édition suffit : le menu rapide se poserait
     // en travers du texte voisin.
-    if (editingTextId) { quickMenu.classList.remove('visible'); return; }
-    if (typeof unMasqueEstOuvert === 'function' && unMasqueEstOuvert()) { quickMenu.classList.remove('visible'); return; }
+    if (editingTextId) { quickMenu.classList.toggle('visible', false); return; }
+    if (typeof unMasqueEstOuvert === 'function' && unMasqueEstOuvert()) { quickMenu.classList.toggle('visible', false); return; }
 
     // 1. Injection des pastilles de couleur
     // LA COULEUR EST UNE PROPRIETE, PAS UNE ACTION — et elle vit donc dans la
@@ -32264,7 +33008,7 @@ function updateQuickMenu() {
             let screenX = (bx + bw / 2) * zoom + panX;
             let screenY = (by + bh) * zoom + panY + 20;
 
-            quickMenu.classList.add('visible');
+            quickMenu.classList.toggle('visible', true);
             // Maintient le menu dans l'écran (indispensable sur tablette)
             const mw = quickMenu.offsetWidth || 220, mh = quickMenu.offsetHeight || 40;
             const pad = 8;
@@ -32288,11 +33032,11 @@ function updateQuickMenu() {
             if (btnLock && iconLock) {
                 const allLocked = selectedItems.every(it => { const o = getObjectById(it.type, it.id); return o && o.locked; });
                 if (allLocked) {
-                    btnLock.classList.add('active');
-                    iconLock.innerHTML = `<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>`;
+                    btnLock.classList.toggle('active', true);
+                    poserHtml(iconLock, `<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>`);
                 } else {
-                    btnLock.classList.remove('active');
-                    iconLock.innerHTML = `<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>`;
+                    btnLock.classList.toggle('active', false);
+                    poserHtml(iconLock, `<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>`);
                 }
 
                 // ACTION FORCÉE AU TOUCHER/CLIC
@@ -32372,9 +33116,9 @@ function updateQuickMenu() {
                 const porteur = seul ? getObjectById(seul.type, seul.id) : null;
                 btnLien.style.display = seul ? 'flex' : 'none';
                 btnLien.classList.toggle('active', !!(porteur && porteur.lien));
-                btnLien.title = (porteur && porteur.lien)
+                poserAttribut(btnLien, 'title', (porteur && porteur.lien)
                     ? 'Lien : ' + porteur.lien + ' — cliquer pour le changer ou le retirer'
-                    : 'Poser un lien sur cet objet';
+                    : 'Poser un lien sur cet objet');
                 btnLien.onpointerdown = (e) => {
                     e.preventDefault(); e.stopPropagation();
                     if (seul) poserUnLienSurLObjet(seul);
@@ -32422,15 +33166,16 @@ function updateQuickMenu() {
             return;
         }
     }
-    quickMenu.classList.remove('visible');
+    quickMenu.classList.toggle('visible', false);
 }
 
 // On s'assure d'écraser proprement la fonction draw une seule fois
 if (!window.hasInjectedQuickMenu) {
     const originalDraw = draw;
     draw = function () {
-        originalDraw();
-        updateQuickMenu();
+        barreDuDocumentDejaFaite = false;
+        try { originalDraw(); updateQuickMenu(); }
+        finally { barreDuDocumentDejaFaite = false; }
     };
     window.hasInjectedQuickMenu = true;
 }
@@ -36425,18 +37170,18 @@ function majLeRondDuRail() {
     const combien = morceauxQuiAttendent();
     // L'ONGLET NE PARAÎT QUE S'IL A QUELQUE CHOSE. Un onglet « ✂ 0 » apprend à
     // ne plus regarder le rail.
-    onglet.hidden = !(leRailEstEnPlace() && combien > 0);
+    poserCache(onglet, !(leRailEstEnPlace() && combien > 0));
     const rond = document.getElementById('rail-rond');
-    if (rond) rond.textContent = String(combien);
-    onglet.setAttribute('data-tooltip', combien > 1
+    if (rond) poserTexte(rond, String(combien));
+    poserAttribut(onglet, 'data-tooltip', combien > 1
         ? combien + ' morceaux découpés attendent — ouvrir le tiroir'
         : 'Un morceau découpé attend — ouvrir le tiroir');
     // La poignée porte le même rond : effacer le rail ne doit pas effacer ce
     // qui attend.
     const surLaPoignee = document.getElementById('rail-poignee-rond');
     if (surLaPoignee) {
-        surLaPoignee.textContent = String(combien);
-        surLaPoignee.hidden = combien === 0;
+        poserTexte(surLaPoignee, String(combien));
+        poserCache(surLaPoignee, combien === 0);
     }
     return combien;
 }
@@ -36468,9 +37213,9 @@ function syncLaVueDuRail() {
     corps.classList.toggle('rail-a-gauche', enPlace && bordDuRail() === 'gauche');
     corps.classList.toggle('rail-efface', enPlace && railEfface);
     const bande = document.getElementById('rail-bord');
-    if (bande) bande.hidden = !enPlace;
+    if (bande) poserCache(bande, !enPlace);
     const poignee = document.getElementById('rail-poignee');
-    if (poignee) poignee.hidden = !(enPlace && railEfface);
+    if (poignee) poserCache(poignee, !(enPlace && railEfface));
     majLeRondDuRail();
     return enPlace;
 }
@@ -36764,7 +37509,7 @@ function majBoutonPresenterDeLEcran() {
     // boutons soient persistants ». Un bouton éteint dit ce qui manque ; un
     // bouton absent ne dit rien, et déplace ses voisins en revenant.
     b.style.display = 'flex';
-    b.disabled = !possible;
+    if (b.disabled !== !possible) b.disabled = !possible;
     // La barre du coin est là en permanence depuis qu'elle porte le plein
     // écran du navigateur : il n'y a plus à la faire paraître pour ce
     // bouton-ci. Seuls les deux boutons de SORTIE restent à leur condition,
@@ -36786,7 +37531,7 @@ function majBoutonPresenterDeLEcran() {
     // appuyait donc sur un bouton d'aplomb, qui annonçait un geste, et il ne
     // se passait rien. Un bouton éteint doit dire CE QUI MANQUE, sans quoi il
     // ne vaut pas mieux qu'un bouton absent.
-    b.setAttribute('data-tooltip', enCours
+    poserAttribut(b, 'data-tooltip', enCours
         ? 'Rendre la page au tableau'
         : possible
             ? 'Projeter la page en grand'
@@ -36803,7 +37548,7 @@ function majBoutonPresenterDeLEcran() {
     const voulue = enCours ? '2' : '0';
     if (icone && icone.dataset.geste !== voulue) {
         icone.dataset.geste = voulue;
-        icone.innerHTML = ICONES_PLEIN_ECRAN[enCours ? 2 : 0];
+        poserHtml(icone, ICONES_PLEIN_ECRAN[enCours ? 2 : 0]);
     }
 }
 window.majBoutonPresenterDeLEcran = majBoutonPresenterDeLEcran;
@@ -44777,7 +45522,7 @@ function rangerLeLot() {
             const nom = cible ? (dossiers.find(d => d.id === cible) || {}).name : 'la racine';
             if (typeof showToast === 'function') showToast(`${ids.length} éléments rangés dans ${nom}`);
         },
-        () => { /* on renonce : la sélection reste en place */ });
+        () => { /* on renonce : la sélection reste en place */ }, 'Ranger');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -45670,7 +46415,7 @@ async function promptReinvestir(id) {
             // restait l'ancien alors que l'enregistrement visait déjà le
             // nouveau — le cours suivant écrasait le précédent.
             loadBoard(fiche.id);
-        });
+        }, null, 'Refaire');
 }
 window.promptReinvestir = promptReinvestir;
 
@@ -46340,7 +47085,7 @@ async function reglerLesSonneries() {
                     : 'Plus de sonneries : la grille revient aux heures rondes');
             }
         },
-        () => { /* renoncé */ });
+        () => { /* renoncé */ }, 'Enregistrer');
 }
 window.heureCompacte = heureCompacte;
 window.edtSonneries = edtSonneries;
@@ -47258,7 +48003,7 @@ async function reglerUneEntree(id) {
             ecrireLAgenda();
             rendreLAgenda();
         },
-        () => { /* renoncé */ });
+        () => { /* renoncé */ }, 'Enregistrer');
 }
 
 // ==============================================================================
@@ -48560,7 +49305,7 @@ function reglerUnCreneau(id) {
         agenda.dureeDefaut = duree;
         ecrireLAgenda();
         rendreLaGrilleDeLAgenda();
-    }, () => { /* renoncé */ });
+    }, () => { /* renoncé */ }, 'Enregistrer');
 }
 window.reglerUnCreneau = reglerUnCreneau;
 window.reglerLaJournee = reglerLaJournee;
@@ -51295,12 +52040,41 @@ function showExportOptionsModal(board) {
 // l'autre une seule page, la troisième le tableau entier. Trois copies d'une
 // même intention sont trois occasions de se tromper, et deux s'étaient déjà
 // trompées.
+// LE NOM DE LA SÉANCE, TEL QUE L'ENSEIGNANT L'A DONNÉ — ou rien.
+//
+// Le champ du titre contient la DATE tant que le tableau n'a pas de nom :
+// c'est l'application qui l'y a mise, ce n'est pas un nom. La bande le
+// savait et affichait « Tableau sans nom » ; l'export, lui, proposait
+// « Exporter "07/12/26" » et un fichier « 2026_12_07 - 07_12_26.prof ». Les
+// deux lisent maintenant la même réponse.
+//
+// ET LA DATE EN TOUTES LETTRES N'EST PAS UN TITRE NON PLUS. Les expressions ne
+// reconnaissent que les chiffres : au format « Mardi 26 août 2026 », le champ
+// passait pour un nom. L'application sait pourtant ce qu'elle a écrit
+// elle-même — « dernierTitreDate » — et c'est la seule réponse sûre.
+function nomDeLaSeance() {
+    const champ = document.getElementById('project-name-input');
+    const nom = champ ? (champ.value || '').trim() : '';
+    const dateSeule = nom === (typeof dernierTitreDate !== 'undefined' ? dernierTitreDate : null)
+        || /^\s*\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?\s*$/.test(nom)
+        || /^\s*\d{1,2}:\d{2}(:\d{2})?\s*$/.test(nom);
+    return (nom && !dateSeule) ? nom : '';
+}
+window.nomDeLaSeance = nomDeLaSeance;
+
+// Un nom de fichier sans les signes que les systèmes refusent : le
+// navigateur les remplaçait à sa façon (« 2026_12_07 »), sans le dire.
+function nomDeFichierSain(nom) {
+    return String(nom || '').replace(/[\/\\:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim() || 'Tableau sans nom';
+}
+window.nomDeFichierSain = nomDeFichierSain;
+
 function tableauDeLEcranPourExport() {
     const fiche = (typeof selectedBoardId !== 'undefined' && selectedBoardId
         && typeof savedTableaux !== 'undefined' && Array.isArray(savedTableaux))
         ? savedTableaux.find(t => t.id === selectedBoardId) : null;
     const nom = (fiche && fiche.name && fiche.name.trim())
-        || ((currentBoardName && currentBoardName.trim()) ? currentBoardName : "Tableau sans titre");
+        || nomDeLaSeance() || 'Tableau sans nom';
 
     // CE QU'ON REGARDE N'EST PAS ENCORE DANS « pages » : la feuille courante
     // vit dans les tableaux vivants tant qu'on ne l'a pas rangée. Sans ce
@@ -51414,16 +52188,17 @@ function generateNameProposals(baseName) {
     const monthFr = today.toLocaleDateString('fr-FR', { month: 'long' });
     const monthShort = monthFr.substring(0, 3);
 
-    return [
-        `${y}/${m}/${d} - ${baseName}`,
-        `${y}/${m}/${d} ${h}:${min} - ${baseName}`,
-        `${baseName} ${y}-${m}-${d}`,
+    // LE NOM DE LA SÉANCE D'ABORD, et sans « / » : un nom de fichier ne
+    // peut pas en contenir. Sans doublon non plus.
+    return [...new Set([
         `${baseName}`,
+        `${y}-${m}-${d} - ${baseName}`,
+        `${y}-${m}-${d} ${h}h${min} - ${baseName}`,
+        `${baseName} ${y}-${m}-${d}`,
         `${d} ${monthShort} ${y} - ${baseName}`,
         `${baseName} (${d}.${m}.${y})`,
-        `${y}-${m}-${d}_${h}-${min} - ${baseName}`,
         `Tableau ${y}${m}${d}`
-    ];
+    ].map(nomDeFichierSain))];
 }
 
 function showExportNameModal(baseName, extension, onConfirm) {
@@ -51627,7 +52402,7 @@ async function doExportCurrentBoard(includeMedias, board, fileName) {
         debugLog("⬇️ INFO", "Déclenchement du téléchargement...");
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${fileName}.prof`;
+        a.download = nomDeFichierSain(fileName) + '.prof';
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -53086,7 +53861,7 @@ function demanderUneValeurPython(invite) {
             [{ type: 'text', label: '', value: '' }],
             null,
             (res) => rendre(res && res[0] !== undefined ? String(res[0]) : ''),
-            () => refuser(new Error('__autableau_input_annule__')));
+            () => refuser(new Error('__autableau_input_annule__')), 'Envoyer');
     });
 }
 window.demanderUneValeurPython = demanderUneValeurPython;
@@ -60749,12 +61524,19 @@ window.addEventListener('load', () => {
         });
         // Échap vide la recherche avant de fermer la fenêtre : on ne perd pas
         // le catalogue entier pour avoir mal tapé trois lettres.
+        // … ET LE CHAMP VIDE, ÉCHAP FERME. Le champ reçoit le focus à
+        // l'ouverture, et la règle commune d'Échap se tait dans un champ de
+        // saisie : la fenêtre ne se fermait donc jamais au premier appui.
         champ.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && champ.value) {
-                e.stopPropagation();
+            if (e.key !== 'Escape') return;
+            e.stopPropagation();
+            if (champ.value) {
                 champ.value = '';
                 recherche = '';
                 remplir(boite);
+            } else {
+                try { champ.blur(); } catch (err) { /* rien */ }
+                fermerLeCatalogue();
             }
         });
 
@@ -62133,19 +62915,10 @@ window.addEventListener('load', () => {
         // Un tableau sans nom le DIT, il ne se déguise pas en date. Et la
         // date remonte à droite, collée à l'heure, où elle sert et où elle
         // ne fait plus double emploi.
-        const champ = document.getElementById('project-name-input');
-        const nom = champ ? (champ.value || '').trim() : '';
-        // ET LA DATE EN TOUTES LETTRES N'EST PAS UN TITRE NON PLUS. Les deux
-        // expressions ne reconnaissent que les chiffres : au format « Mardi 26
-        // août 2026 », le champ passait pour un nom et la bande l'écrivait à
-        // gauche. L'application sait pourtant ce qu'elle a écrit elle-même —
-        // « dernierTitreDate » — et c'est la seule réponse sûre.
-        const dateSeule = nom === (typeof dernierTitreDate !== 'undefined' ? dernierTitreDate : null)
-            || /^\s*\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?\s*$/.test(nom)
-            || /^\s*\d{1,2}:\d{2}(:\d{2})?\s*$/.test(nom);
+        const nom = nomDeLaSeance();
         const seance = bande.querySelector('.bh-seance');
-        seance.textContent = (nom && !dateSeule) ? nom : 'Tableau sans nom';
-        seance.classList.toggle('sans-nom', !(nom && !dateSeule));
+        seance.textContent = nom || 'Tableau sans nom';
+        seance.classList.toggle('sans-nom', !nom);
         bande.querySelector('.bh-date').textContent = laDate();
 
         // La classe vient de la séance ouverte, quand il y en a une.
