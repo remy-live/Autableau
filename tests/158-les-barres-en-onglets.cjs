@@ -80,11 +80,19 @@ async function glisserLaBarre(page, id, vers, avant) {
     return vu;
 }
 
+// Les outils qu'on voit, et les filets — qu'on voie ou non le premier, qui
+// n'a rien au-dessus de lui à séparer : c'est sa famille qui compte ici.
 const ENFANTS_VISIBLES = () => [...document.querySelectorAll('#system-toolbar-main .cwrap > *')]
-    .filter(e => getComputedStyle(e).display !== 'none')
+    .filter(e => e.classList.contains('famille-filet') || getComputedStyle(e).display !== 'none')
     .map(e => e.dataset.dragSourceToolId
-        || (e.classList.contains('famille-filet') ? '|' + e.textContent : '')
-        || (e.classList.contains('famille-plus') ? '+' + e.textContent : '?'));
+        || (e.classList.contains('famille-filet') ? '|' + e.dataset.famille : '')
+        || (e.classList.contains('famille-plus') ? '+' + e.getAttribute('aria-expanded') : '?'));
+
+// « Ne mets pas les noms dans la barre d'outils » : ce que la colonne ÉCRIT,
+// lettre par lettre, hors des infobulles.
+const TEXTE_DE_LA_COLONNE = () => [...document.querySelectorAll('#system-toolbar-main .cwrap > .famille-filet, #system-toolbar-main .cwrap > .famille-plus')]
+    .filter(e => getComputedStyle(e).display !== 'none')
+    .map(e => e.innerText.trim()).filter(t => /[a-zà-ÿ]/i.test(t));
 
 module.exports = async function (browser) {
     const r = creerRapport('Les barres en onglets, la bande, la colonne en familles');
@@ -95,27 +103,40 @@ module.exports = async function (browser) {
     // 1. LA COLONNE EN FAMILLES
     // =====================================================================
     const deplie = await page.evaluate(ENFANTS_VISIBLES);
-    r.egal('quatre familles nommées, dans l’ordre, chaque outil sous la sienne',
-        deplie.filter(x => x.startsWith('|')), ['|Désigner', '|Écrire', '|Tracer', '|Instruments']);
+    r.egal('quatre familles, dans l’ordre, chaque outil sous la sienne',
+        deplie.filter(x => x.startsWith('|')), ['|designer', '|ecrire', '|tracer', '|instruments']);
+    r.egal('et pas un nom écrit dans la colonne : des filets, une flèche',
+        await page.evaluate(TEXTE_DE_LA_COLONNE), []);
+    r.egal('le premier groupe n’a pas de trait au-dessus de lui',
+        await page.evaluate(() => getComputedStyle(document.querySelector(
+            '#system-toolbar-main .famille-filet[data-famille="designer"]')).display), 'none');
+    r.verifie('les noms restent dits aux lecteurs d’écran',
+        await page.evaluate(() => [...document.querySelectorAll('#system-toolbar-main .famille-filet')]
+            .map(f => f.getAttribute('aria-label')).join(',') === 'Désigner,Écrire,Tracer,Instruments'));
     const sous = (liste, famille) => {
         const i = liste.indexOf('|' + famille);
         const fin = liste.findIndex((x, k) => k > i && x.startsWith('|'));
         return liste.slice(i + 1, fin < 0 ? undefined : fin).filter(x => !x.startsWith('+'));
     };
-    r.egal('Désigner : sélectionner et panoramique', sous(deplie, 'Désigner'), ['pointer', 'move']);
-    r.egal('Écrire : du crayon au pointeur laser', sous(deplie, 'Écrire'),
+    r.egal('Désigner : sélectionner et panoramique', sous(deplie, 'designer'), ['pointer', 'move']);
+    r.egal('Écrire : du crayon au pointeur laser', sous(deplie, 'ecrire'),
         ['freehand', 'highlighter', 'text', 'postit', 'eraser', 'laser']);
-    r.egal('Instruments : règle, équerre, rapporteur, compas', sous(deplie, 'Instruments'),
+    r.egal('Instruments : règle, équerre, rapporteur, compas', sous(deplie, 'instruments'),
         ['ruler', 'setsquare', 'protractor', 'compass']);
-    r.egal('dépliée, la géométrie montre ses neuf tracés', sous(deplie, 'Tracer').length, 9);
-    r.verifie('et le bouton du pli dit « Replier »', deplie.includes('+Replier'), deplie.join(' '));
+    r.egal('dépliée, la géométrie montre ses neuf tracés', sous(deplie, 'tracer').length, 9);
+    r.verifie('et le bouton du pli est déplié', deplie.includes('+true'), deplie.join(' '));
 
     await page.click('#system-toolbar-main .famille-plus');
     await page.waitForTimeout(150);
     const replie = await page.evaluate(ENFANTS_VISIBLES);
-    r.egal('repliée, il reste les deux tracés les plus courants', sous(replie, 'Tracer'), ['segment', 'circle']);
-    r.verifie('et « 7 de plus » pour rouvrir', replie.includes('+7 de plus'), replie.join(' '));
-    r.egal('les instruments ne se replient pas', sous(replie, 'Instruments'),
+    r.egal('repliée, il reste les deux tracés les plus courants', sous(replie, 'tracer'), ['segment', 'circle']);
+    r.egal('et une flèche « +7 » pour rouvrir, sans un mot',
+        await page.evaluate(() => {
+            const b = document.querySelector('#system-toolbar-main .famille-plus');
+            return { vu: b.innerText.trim(), etendu: b.getAttribute('aria-expanded'),
+                dit: b.getAttribute('aria-label') };
+        }), { vu: '+7', etendu: 'false', dit: '7 outils de tracé de plus' });
+    r.egal('les instruments ne se replient pas', sous(replie, 'instruments'),
         ['ruler', 'setsquare', 'protractor', 'compass']);
 
     // Le polygone pris, il fait partie des deux qui restent.
@@ -124,11 +145,11 @@ module.exports = async function (browser) {
     await page.click('#system-toolbar-main .famille-plus');
     await page.waitForTimeout(150);
     r.egal('repliée de nouveau, elle garde le polygone qu’on vient de prendre',
-        sous(await page.evaluate(ENFANTS_VISIBLES), 'Tracer'), ['segment', 'polygon']);
+        sous(await page.evaluate(ENFANTS_VISIBLES), 'tracer'), ['segment', 'polygon']);
 
     r.verifie('le stockage relu est bien le même', await recharger(page));
     r.egal('le pli et le souvenir tiennent au rechargement',
-        sous(await page.evaluate(ENFANTS_VISIBLES), 'Tracer'), ['segment', 'polygon']);
+        sous(await page.evaluate(ENFANTS_VISIBLES), 'tracer'), ['segment', 'polygon']);
     await page.click('#system-toolbar-main .famille-plus');
     await page.waitForTimeout(150);
 
@@ -192,6 +213,133 @@ module.exports = async function (browser) {
     r.verifie('lâchée loin de tout titre, une barre se déplace simplement',
         !c1.dans && !(await une(page, A)).onglets.includes(C) && (c1.x !== c0.x || c1.y !== c0.y),
         JSON.stringify({ c0, c1 }));
+
+    // =====================================================================
+    // 2 bis. LE NOM ET L'ICÔNE, DANS LES RÉGLAGES DE LA BARRE
+    //
+    // « Comment régler les barres ? Il faudrait que ce soit au niveau des
+    // barres, et leur donner un nom et leur mettre une icône. »
+    // =====================================================================
+    await page.hover(`#${A} .cbar-head`);
+    await page.click(`#${A} .c-action.settings`);
+    await page.waitForTimeout(200);
+    const reglages = await page.evaluate((a) => {
+        const m = document.querySelector(`#${a} .toolbar-menu.active`);
+        const id = m && m.querySelector('.barre-identite');
+        return { ouvert: !!m, enTete: !!id && id.previousElementSibling?.classList.contains('menu-drag-handle'),
+            champ: !!m?.querySelector('.reglage-nom-champ'),
+            icones: m ? m.querySelectorAll('.barre-icone').length : 0,
+            fleches: !!m?.querySelector('.btn-left, .btn-right') };
+    }, A);
+    r.egal('la roue de la barre s’ouvre sur son nom et ses douze icônes, en tête, sans flèches à faire défiler',
+        reglages, { ouvert: true, enTete: true, champ: true, icones: 12, fleches: false });
+
+    const modeAvant = await page.evaluate(() => mode);
+    await page.click(`#${A} .reglage-nom-champ`, { clickCount: 3 });
+    await page.keyboard.type('Calcul mental');
+    await page.waitForTimeout(150);
+    const nomme = await page.evaluate(([a, b]) => ({
+        nom: getStoredFloatingToolbars().find(t => t.id === b).name,
+        hote: getStoredFloatingToolbars().find(t => t.id === a).name,
+        onglet: document.querySelector(`#${a} .cbar-onglet[data-onglet-id="${b}"]`).getAttribute('aria-label'),
+        mode, ouvert: !!document.querySelector(`#${a} .toolbar-menu.active`),
+        ecrit: [...document.querySelectorAll(`#${a} .cbar-head, #${a} .cbar-onglets, #${a} .cwrap`)]
+            .some(e => e.innerText.includes('Calcul'))
+    }), [A, B]);
+    r.egal('le nom va à l’onglet ouvert, se dit au survol de son onglet, et le panneau reste ouvert',
+        { nom: nomme.nom, hote: nomme.hote, onglet: nomme.onglet, ouvert: nomme.ouvert },
+        { nom: 'Calcul mental', hote: 'Vie de classe', onglet: 'Calcul mental', ouvert: true });
+    r.egal('les lettres tapées sont un nom, pas des raccourcis', nomme.mode, modeAvant);
+    r.verifie('et le nom ne s’écrit pas dans la barre', !nomme.ecrit);
+
+    await page.click(`#${A} .barre-icone[data-icone="7"]`);
+    await page.waitForTimeout(150);
+    r.egal('une icône choisie d’un appui devient celle de l’onglet',
+        await page.evaluate(([a, b]) => {
+            const t = getStoredFloatingToolbars().find(x => x.id === b);
+            const svg = document.querySelector(`#${a} .cbar-onglet[data-onglet-id="${b}"] svg`);
+            return { rang: t.iconIndex, dessin: svg && svg.outerHTML === ICONES_DE_BARRE[7],
+                choisie: document.querySelector(`#${a} .barre-icone.choisie`)?.dataset.icone };
+        }, [A, B]), { rang: 7, dessin: true, choisie: '7' });
+    // On lui rend son nom, pour la suite du chapitre.
+    await page.click(`#${A} .reglage-nom-champ`, { clickCount: 3 });
+    await page.keyboard.type('Maths');
+    await page.click(`#${A} .barre-icone[data-icone="0"]`);
+    await page.waitForTimeout(150);
+    r.egal('et la première case rend l’icône de son premier outil', await page.evaluate((b) =>
+        getStoredFloatingToolbars().find(x => x.id === b).iconIndex, B), 0);
+    await page.keyboard.press('Escape');
+    await page.mouse.click(1000, 650);
+    await page.waitForTimeout(150);
+
+    await page.hover('#system-toolbar-main .cbar-head');
+    const colonneReglee = await page.evaluate(() => {
+        document.querySelector('#system-toolbar-main .c-action.settings')?.click();
+        const m = document.querySelector('#system-toolbar-main .toolbar-menu');
+        const vu = { identite: !!m?.querySelector('.barre-identite') };
+        m?.classList.remove('active');
+        return vu;
+    });
+    r.egal('la colonne s’appelle « Outils » et garde son crayon : rien à y nommer', colonneReglee, { identite: false });
+
+    // =====================================================================
+    // 2 ter. CE QU'ON TIRE DE LA COLONNE Y RESTE
+    //
+    // « Quand on prend de la barre d'outils qui ne doit pas se défaire, ne
+    // retire pas l'icône qu'on glisse. » Y compris un outil arrivé dans la
+    // colonne après sa naissance : on le simule en l'ôtant de ses outils
+    // « d'origine », comme chez un professeur qui a la colonne depuis
+    // longtemps.
+    // =====================================================================
+    await page.evaluate(() => {
+        const l = getStoredFloatingToolbars();
+        const m = l.find(t => t.id === 'system-toolbar-main');
+        m.initialItems = m.initialItems.filter(x => x !== 'legende');
+        localStorage.setItem('board_floating_toolbars', JSON.stringify(l));
+        renderFloatingToolbars();
+    });
+    await page.waitForTimeout(250);
+    const leg = await boite(page, '#system-toolbar-main .cwrap > [data-drag-source-tool-id="legende"]');
+    const versA = await boite(page, `#${A} .cwrap`);
+    await page.mouse.move(leg.cx, leg.cy);
+    await page.mouse.down();
+    await page.mouse.move(leg.cx + 20, leg.cy + 10, { steps: 4 });
+    await page.mouse.move(versA.cx, versA.cy, { steps: 10 });
+    const pendantLeGeste = await page.evaluate(() => {
+        const b = document.querySelector('#system-toolbar-main .cwrap > [data-drag-source-tool-id="legende"]');
+        return getComputedStyle(b).display !== 'none' && !b.classList.contains('is-held');
+    });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    r.verifie('pendant qu’on le glisse, l’outil reste à sa place dans la colonne', pendantLeGeste);
+    const apresLeGeste = await page.evaluate((b) => ({
+        colonne: getStoredFloatingToolbars().find(t => t.id === 'system-toolbar-main').items.includes('legende'),
+        vu: !!document.querySelector('#system-toolbar-main .cwrap > [data-drag-source-tool-id="legende"]'),
+        cible: getStoredFloatingToolbars().find(t => t.id === b).items.includes('legende')
+    }), B);
+    r.egal('lâché dans une barre, il y est copié — la colonne le garde, même arrivé après sa naissance',
+        apresLeGeste, { colonne: true, vu: true, cible: true });
+
+    const gomme = await boite(page, '#system-toolbar-main .cwrap > [data-drag-source-tool-id="eraser"]');
+    const avantVide = await page.evaluate(() => getStoredFloatingToolbars().length);
+    await page.mouse.move(gomme.cx, gomme.cy);
+    await page.mouse.down();
+    await page.mouse.move(gomme.cx + 20, gomme.cy + 10, { steps: 4 });
+    await page.mouse.move(1000, 600, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    r.egal('lâché sur le tableau, il fait une barre neuve, et la colonne le garde',
+        await page.evaluate((n) => {
+            const l = getStoredFloatingToolbars();
+            return { neuve: l.length === n + 1 && l[l.length - 1].items.join() === 'eraser',
+                colonne: l.find(t => t.id === 'system-toolbar-main').items.includes('eraser') };
+        }, avantVide), { neuve: true, colonne: true });
+    await page.evaluate(() => {
+        const l = getStoredFloatingToolbars();
+        localStorage.setItem('board_floating_toolbars', JSON.stringify(l.slice(0, -1)));
+        renderFloatingToolbars();
+    });
+    await page.waitForTimeout(250);
 
     // =====================================================================
     // 3. OUVRIR UN ONGLET, ET L'EN SORTIR

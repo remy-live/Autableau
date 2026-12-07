@@ -1067,30 +1067,19 @@ html {
 
 .custom-toolbar.tenue-pour-onglet { opacity: 0.85; }
 
-/* LA COLONNE EN FAMILLES : un filet et un nom entre les groupes, sur toute
-   la largeur de la grille. Petit et pâle — c'est une aide à la lecture, pas
-   un bouton : l'œil doit glisser dessus pour aller aux outils. */
+/* LA COLONNE EN FAMILLES : un filet entre les groupes, sur toute la largeur
+   de la grille — et pas de nom. « Ne mets pas les noms dans la barre
+   d'outils » : la colonne se lit aux icônes, le trait suffit à grouper. */
 #system-toolbar-main .cwrap > .famille-filet {
     grid-column: 1 / -1;
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    padding: 6px 2px 1px;
+    height: 0;
+    margin: 3px 4px;
     border-top: 1px solid var(--border, #dfe6e9);
-    font-size: 8.5px;
-    font-weight: 700;
-    letter-spacing: .06em;
-    text-transform: uppercase;
-    color: var(--texte-doux, #636e72);
-    white-space: nowrap;
-    overflow: hidden;
     pointer-events: none;
 }
 
-#system-toolbar-main .cwrap > .famille-filet span { overflow: hidden; text-overflow: ellipsis; }
-
 /* La première famille n'a rien au-dessus d'elle à séparer. */
-#system-toolbar-main .cwrap > .famille-filet[data-famille="designer"] { border-top: 0; padding-top: 0; }
+#system-toolbar-main .cwrap > .famille-filet[data-famille="designer"] { display: none; }
 
 /* « 7 de plus » : le bouton du pli, sur toute la largeur, sous le dernier
    tracé. L'identifiant l'emporte sur la colonne dépliée, qui fait de chaque
@@ -1103,7 +1092,7 @@ html {
     gap: 3px;
     width: auto !important;
     min-width: 0;
-    height: 26px;
+    height: 24px;
     padding: 0 4px;
     border: 0;
     border-radius: 7px;
@@ -1120,7 +1109,7 @@ html {
 
 /* Dépliée, « Replier » se fait discret : ce n'est plus ce qu'on cherche. */
 #system-toolbar-main .cwrap > button.famille-plus[aria-expanded="true"] {
-    height: 22px;
+    height: 18px;
     background: none;
     color: var(--texte-doux, #636e72);
     font-weight: 600;
@@ -1231,6 +1220,71 @@ body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-plus { di
     text-transform: uppercase;
     letter-spacing: 0.4px;
     min-width: 80px;
+}
+
+/* LE NOM ET L'ICÔNE, EN TÊTE DES RÉGLAGES DE LA BARRE. On les règle d'abord :
+   le champ prend toute la largeur, et les douze icônes se voient d'un coup —
+   elles défilaient une à une derrière deux flèches. */
+.toolbar-menu .toolbar-section.barre-identite {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.toolbar-menu .reglage-nom {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.toolbar-menu .reglage-nom-champ {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 30px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink, var(--text-color));
+    font: inherit;
+    font-size: 13px;
+}
+
+.toolbar-menu .reglage-nom-champ:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+}
+
+.toolbar-menu .barre-icones {
+    display: grid;
+    grid-template-columns: repeat(6, 32px);
+    gap: 4px;
+    justify-content: space-between;
+}
+
+.toolbar-menu .barre-icone {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: none;
+    color: var(--ink, var(--text-color));
+    cursor: pointer;
+}
+
+.toolbar-menu .barre-icone svg { width: 18px; height: 18px; }
+.toolbar-menu .barre-icone:hover { background: var(--accent-soft, rgba(108, 92, 231, .1)); }
+
+.toolbar-menu .barre-icone.choisie {
+    border-color: var(--accent);
+    background: var(--accent-soft, rgba(108, 92, 231, .12));
+    color: var(--accent-ink, var(--accent));
 }
 
 .toolbar-menu .chip-row {

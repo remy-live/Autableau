@@ -8562,10 +8562,15 @@ function bindPluginDragGhost(button, toolId) {
         // tient, elle quitte sa place. Tout ce qui vient d'ailleurs — la
         // grille, le catalogue, la barre d'origine — se copie.
         let isCopy = sourceKind !== 'floating-toolbar' && sourceKind !== 'quai';
+        // LA COLONNE NE SE DÉFAIT PAS. « Quand on prend de la barre d'outils
+        // qui ne doit pas se défaire, ne retire pas l'icône qu'on glisse. » On
+        // la cachait le temps du geste, comme dans une barre à soi : l'outil
+        // semblait arraché à la colonne. Il y reste, et c'est une copie qui
+        // part au bout du doigt — sauf pour la réordonner : voir le lâcher.
         if (sourceToolbarId) {
             const tbData = getStoredFloatingToolbars().find(t => t.id === sourceToolbarId);
             if (tbData && tbData.protected) {
-                isCopy = false;
+                isCopy = true;
             }
         }
 
@@ -8969,14 +8974,14 @@ window.addEventListener('pointerup', (e) => {
     let isBaseTool = false;
 
     if (sourceToolbar && sourceToolbar.protected) {
-        if (sourceToolbar.initialItems && sourceToolbar.initialItems.includes(currentDrag.id)) {
-            isBaseTool = true;
-        }
-
-        // Les outils de base sont copiés lorsqu'ils sont glissés vers une autre barre ou le canvas
-        if (isBaseTool && targetToolbarId !== sourceToolbarId) {
-            currentDrag.isCopy = true;
-        }
+        // TOUT CE QUI EST DANS UNE BARRE PROTÉGÉE Y RESTE, et pas seulement ce
+        // qu'elle portait à sa naissance. On ne comptait que « initialItems » :
+        // un outil arrivé dans la colonne par une version plus récente — la
+        // demi-droite, la légende — en sortait au premier glisser vers une
+        // autre barre, et l'on ne savait plus comment le remettre.
+        isBaseTool = true;
+        // Copié vers ailleurs ; déplacé, pour la réordonner, dans elle-même.
+        currentDrag.isCopy = targetToolbarId !== sourceToolbarId;
     }
 
     hideDragGhost();
@@ -32361,7 +32366,11 @@ function updateFloatingToolbarButtonSize(bar, toolbarData = {}) {
 
 }
 
-// LES SIX ICÔNES QU'UN PROFESSEUR PEUT DONNER À SA BARRE. Elles étaient
+// LES ICÔNES QU'UN PROFESSEUR PEUT DONNER À SA BARRE — six d'abord, douze
+// depuis qu'on les choisit d'un coup d'œil dans une grille : une par matière
+// courante. On n'ajoute qu'À LA FIN : une barre retient le RANG de son icône,
+// et insérer au milieu changerait celle de toutes les barres déjà faites.
+// Le rang 0 veut dire « l'icône de son premier outil ». Elles étaient
 // recopiées à deux endroits (la barre et sa vignette du quai) ; un onglet et
 // un bouton de la bande en ont besoin aussi. Une seule liste, ou quatre qui
 // divergeront à la première icône ajoutée.
@@ -32371,7 +32380,19 @@ const ICONES_DE_BARRE = [
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path><path d="M2 2l7.586 7.586"></path><circle cx="11" cy="11" r="2"></circle></svg>',
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>',
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>',
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a10 10 0 0 1 10 10 10 10 0 0 1-10 10V2z" fill="currentColor" fill-opacity="0.3"></path></svg>'
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a10 10 0 0 1 10 10 10 10 0 0 1-10 10V2z" fill="currentColor" fill-opacity="0.3"></path></svg>',
+    // une horloge : le chrono, la minuterie
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2.5M9 2h6"></path></svg>',
+    // un livre ouvert : la lecture, le français
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5c3-1.5 6.5-1.5 10 0v15c-3.5-1.5-7-1.5-10 0z"></path><path d="M22 5c-3-1.5-6.5-1.5-10 0v15c3.5-1.5 7-1.5 10 0z"></path></svg>',
+    // une note : la musique
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="17" cy="16" r="3"></circle></svg>',
+    // un globe : la géographie, les langues
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"></path></svg>',
+    // une fiole : les sciences
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h6M10 2v6L4.5 18.5A2 2 0 0 0 6.3 21.5h11.4a2 2 0 0 0 1.8-3L14 8V2"></path><path d="M7 15h10"></path></svg>',
+    // un cœur : la vie de classe
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"></path></svg>'
 ];
 
 function ensureFloatingDock() {
@@ -32862,13 +32883,16 @@ function rangerEnFamilles(items) {
         .sort((a, b) => (a.rang - b.rang) || (a.index - b.index));
 }
 
+// UN FILET, SANS NOM. « Ne mets pas les noms dans la barre d'outils. » Les
+// mots « Désigner », « Écrire »… prenaient une ligne par famille dans une
+// colonne qui se lit aux icônes. Le trait suffit à grouper ; le nom reste pour
+// les lecteurs d'écran, qui, eux, n'ont pas le trait.
 function fabriquerLeFilet(rang) {
     const f = document.createElement('div');
     f.className = 'famille-filet';
     f.dataset.famille = rang < FAMILLES_DE_LA_COLONNE.length ? FAMILLES_DE_LA_COLONNE[rang].cle : 'autres';
-    const n = document.createElement('span');
-    n.textContent = rang < FAMILLES_DE_LA_COLONNE.length ? FAMILLES_DE_LA_COLONNE[rang].nom : 'Autres';
-    f.appendChild(n);
+    f.setAttribute('role', 'separator');
+    f.setAttribute('aria-label', rang < FAMILLES_DE_LA_COLONNE.length ? FAMILLES_DE_LA_COLONNE[rang].nom : 'Autres');
     return f;
 }
 
@@ -32890,8 +32914,10 @@ function appliquerLePliDeLaGeometrie(pool) {
     pool.classList.toggle('geometrie-repliee', replie);
     if (bouton) {
         const cache = traces.length - TRACES_GARDES_REPLIES;
-        bouton.innerHTML = '<span></span>' + (replie ? CHEVRON_BAS : CHEVRON_HAUT);
-        bouton.querySelector('span').textContent = replie ? cache + ' de plus' : 'Replier';
+        // Une flèche, et le nombre caché quand il y en a : pas de mots dans
+        // la colonne. L'infobulle dit le reste.
+        bouton.innerHTML = (replie ? '<span>+' + cache + '</span>' : '') + (replie ? CHEVRON_BAS : CHEVRON_HAUT);
+        bouton.setAttribute('aria-label', replie ? cache + ' outils de tracé de plus' : 'Replier les tracés');
         bouton.setAttribute('aria-expanded', replie ? 'false' : 'true');
         bouton.setAttribute('data-tooltip', replie
             ? 'Montrer les ' + traces.length + ' outils de tracé'
@@ -33331,9 +33357,111 @@ function renderFloatingToolbar(toolbar) {
 
 
 
-    // ICÔNES DISPONIBLES POUR LA MINIMISATION
     const ICONS = ICONES_DE_BARRE;
-    let currentIconIndex = toolbar.iconIndex || 0;
+
+    // LE NOM ET L'ICÔNE, DANS LES RÉGLAGES DE LA BARRE ELLE-MÊME.
+    //
+    // « Comment régler les barres ? Il faudrait que ce soit au niveau des
+    // barres, et leur donner un nom et leur mettre une icône. » Le nom ne se
+    // donnait nulle part, et l'icône défilait une à une derrière deux petites
+    // flèches, au pied du panneau : on ne voyait jamais le choix entier. Les
+    // deux passent EN TÊTE de la roue de la barre — c'est ce qu'on règle
+    // d'abord, et le seul endroit où l'on cherche.
+    //
+    // Ils parlent de l'onglet OUVERT : dans un groupe, chaque barre garde son
+    // nom et son icône, c'est ce qui les distingue dans la rangée. La colonne,
+    // elle, s'appelle « Outils » et garde son crayon : rien à y régler.
+    //
+    // LE NOM NE S'AFFICHE PAS DANS LA BARRE. « Ne mets pas les noms dans la
+    // barre d'outils » : il se lit au survol de l'onglet, du bouton de la
+    // bande, et dans « Mes barres ».
+    if (contenu.id !== 'system-toolbar-main') {
+        const identite = document.createElement('div');
+        identite.className = 'toolbar-section barre-identite';
+
+        const etiquetteNom = document.createElement('label');
+        etiquetteNom.className = 'reglage-nom';
+        etiquetteNom.innerHTML = '<span class="toolbar-label">Nom</span>';
+        const champ = document.createElement('input');
+        champ.type = 'text';
+        champ.className = 'reglage-nom-champ';
+        champ.maxLength = 40;
+        champ.placeholder = 'Barre sans nom';
+        champ.autocomplete = 'off';
+        champ.value = contenu.name || '';
+        etiquetteNom.appendChild(champ);
+        // Les lettres tapées ici sont un nom, pas des raccourcis : le clavier
+        // de l'application ignore déjà ce qu'on tape dans un champ (contrôlé
+        // au chapitre 158). Entrée valide, comme partout.
+        champ.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') champ.blur();
+        });
+        champ.addEventListener('input', () => {
+            const toutes = getStoredFloatingToolbars();
+            const t = toutes.find(tb => tb.id === contenu.id);
+            if (!t) return;
+            t.name = champ.value.trim();
+            saveStoredFloatingToolbars(toutes);
+            contenu.name = t.name;
+            // L'onglet et le bouton de la bande disent le nouveau nom tout
+            // de suite, sans rebâtir la barre — le panneau reste ouvert.
+            const onglet = bar.querySelector(`.cbar-onglet[data-onglet-id="${contenu.id}"]`);
+            if (onglet) {
+                const nom = nomDeLaBarre(t);
+                onglet.setAttribute('aria-label', nom);
+                onglet.setAttribute('data-tooltip', nom + ' — tirez-le pour le sortir');
+            }
+            if (typeof majLesBarresRangeesDansLaBande === 'function') majLesBarresRangeesDansLaBande();
+        });
+
+        const titreIcone = document.createElement('span');
+        titreIcone.className = 'toolbar-label';
+        titreIcone.textContent = 'Icône';
+        const grille = document.createElement('div');
+        grille.className = 'barre-icones';
+        grille.setAttribute('role', 'radiogroup');
+        grille.setAttribute('aria-label', 'Icône de la barre');
+        const marquer = () => grille.querySelectorAll('.barre-icone').forEach(c => {
+            const oui = Number(c.dataset.icone) === (contenu.iconIndex || 0);
+            c.classList.toggle('choisie', oui);
+            c.setAttribute('aria-checked', oui ? 'true' : 'false');
+        });
+        ICONS.forEach((svg, i) => {
+            const c = document.createElement('button');
+            c.type = 'button';
+            c.className = 'barre-icone';
+            c.dataset.icone = String(i);
+            c.setAttribute('role', 'radio');
+            // La première case est « celle de son premier outil » : c'est
+            // l'icône qu'elle a tant qu'on n'en choisit pas d'autre.
+            c.innerHTML = i === 0 ? iconeDeLaBarre({ ...contenu, iconIndex: 0 }, ICONS) : svg;
+            c.setAttribute('data-tooltip', i === 0 ? 'Celle de son premier outil' : 'Choisir cette icône');
+            c.setAttribute('aria-label', i === 0 ? 'Icône de son premier outil' : 'Icône ' + i);
+            c.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const toutes = getStoredFloatingToolbars();
+                const t = toutes.find(tb => tb.id === contenu.id);
+                if (!t) return;
+                t.iconIndex = i;
+                saveStoredFloatingToolbars(toutes);
+                contenu.iconIndex = i;
+                marquer();
+                const onglet = bar.querySelector(`.cbar-onglet[data-onglet-id="${contenu.id}"]`);
+                if (onglet) {
+                    const trait = onglet.querySelector('svg');
+                    if (trait) trait.outerHTML = iconeDeLaBarre(t, ICONS);
+                }
+                const dockItem = document.querySelector(`.dock-item[data-target-id='${toolbar.id}']`);
+                if (dockItem) dockFloatingToolbar(toutes.find(tb => tb.id === toolbar.id));
+                if (typeof majLesBarresRangeesDansLaBande === 'function') majLesBarresRangeesDansLaBande();
+            });
+            grille.appendChild(c);
+        });
+        marquer();
+        identite.append(etiquetteNom, titreIcone, grille);
+        const poignee = menu.querySelector('.menu-drag-handle');
+        if (poignee) poignee.after(identite); else menu.prepend(identite);
+    }
 
     const footerSection = document.createElement('div');
     footerSection.className = 'toolbar-section';
@@ -33344,47 +33472,6 @@ function renderFloatingToolbar(toolbar) {
     footerSection.style.paddingTop = '12px';
     footerSection.style.borderTop = '1px solid var(--border)';
 
-    // Icon picker
-    const iconPicker = document.createElement('div');
-    iconPicker.style.display = 'flex';
-    iconPicker.style.alignItems = 'center';
-    iconPicker.style.gap = '8px';
-
-    iconPicker.innerHTML = `
-        <span style="font-size:10px; font-weight:700; color:var(--text-muted); margin-right:4px;">ICÔNE</span>
-        <button type="button" class="btn btn-left" style="width:24px;height:24px;padding:0; border:none; background:transparent;"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
-        <div class="icon-display" style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;color:var(--text-color);">${ICONS[currentIconIndex]}</div>
-        <button type="button" class="btn btn-right" style="width:24px;height:24px;padding:0; border:none; background:transparent;"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></button>
-    `;
-
-    const updateIcon = () => {
-        iconPicker.querySelector('.icon-display').innerHTML = ICONS[currentIconIndex];
-        const toolbars = getStoredFloatingToolbars();
-        const t = toolbars.find(tb => tb.id === toolbar.id);
-        if (t) {
-            t.iconIndex = currentIconIndex;
-            saveStoredFloatingToolbars(toolbars);
-            const dockItem = document.querySelector(`.dock-item[data-target-id='${toolbar.id}']`);
-            if (dockItem && dockItem.querySelector('.custom-icon-preview')) {
-                dockItem.querySelector('.custom-icon-preview').innerHTML = ICONS[currentIconIndex];
-            } else if (dockItem) {
-                dockFloatingToolbar(t); // re-render dock item
-            }
-        }
-    };
-
-    iconPicker.querySelector('.btn-left').addEventListener('click', (e) => {
-        e.stopPropagation();
-        currentIconIndex = (currentIconIndex - 1 + ICONS.length) % ICONS.length;
-        updateIcon();
-    });
-    iconPicker.querySelector('.btn-right').addEventListener('click', (e) => {
-        e.stopPropagation();
-        currentIconIndex = (currentIconIndex + 1) % ICONS.length;
-        updateIcon();
-    });
-
-    footerSection.appendChild(iconPicker);
 
     const okBtn = document.createElement('button');
     okBtn.type = 'button';
