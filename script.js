@@ -20488,11 +20488,19 @@ function sourcesEncoreNommees() {
 // la montre encore — un chemin qu'il n'aurait pas su voir — se recharge
 // d'elle-même : l'objet porte toujours sa source, rien n'est perdu, l'image
 // revient à l'image suivante au lieu de laisser un trou.
+// UNE IMAGE QUE LE FILET N'A PAS PU RELIRE NE SE DESSINE PAS. Une adresse
+// qui ne mène à rien donne une image « cassée », et « drawImage » lève sur
+// une image cassée : tout le dessin s'arrêtait là. Avant le filet, une image
+// absente de la mémoire était simplement sautée ; une image que le filet n'a
+// pas su relire l'est de même.
+const imagesDuFilet = new WeakSet();
 function imageDeLObjet(obj) {
     const deja = imageCache[obj.src];
-    if (deja || typeof obj.src !== 'string' || !obj.src) return deja;
+    if (deja) return (imagesDuFilet.has(deja) && deja.complete && deja.naturalWidth === 0) ? null : deja;
+    if (typeof obj.src !== 'string' || !obj.src) return deja;
     const i = new Image();
     i.onload = () => requestAnimationFrame(draw);
+    imagesDuFilet.add(i);
     i.src = obj.src;
     imageCache[obj.src] = i;
     return i;
