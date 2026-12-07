@@ -176,7 +176,10 @@ module.exports = async function (browser) {
         !partout.annuler.titreRestant && !(partout.coller || {}).titreRestant);
 
     const bulleCombinee = await page.evaluate(async () => {
-        const b = document.querySelector('[id="btn-undo"]');
+        // Celui qu'on survole : la copie de la colonne, quand elle est là
+        // (elle ne porte plus l'id de l'original, gardé dans la réserve).
+        const b = document.querySelector('#system-toolbar-main [data-copie-de="btn-undo"]')
+            || document.getElementById('btn-undo');
         b.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
         await new Promise(r => setTimeout(r, 700));
         const t = document.getElementById('dt-tooltip');

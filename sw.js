@@ -26,7 +26,7 @@
 
 // Le nom change à chaque version de l'application : l'ancien cache est jeté au
 // lieu de traîner. Ce numéro suit ceux de « index.html ».
-const CACHE = 'au-tableau-v525';
+const CACHE = 'au-tableau-v527';
 
 // CE QU'ON MET DE CÔTÉ DÈS L'INSTALLATION — AUX ADRESSES EXACTES.
 //
@@ -44,6 +44,72 @@ const LE_NÉCESSAIRE = [
     './icones/icone-512.png'
 ];
 
+// LES MORCEAUX QUE LES FORMULES VONT CHERCHER D'ELLES-MÊMES. MathJax charge
+// une extension la première fois qu'une commande en a besoin (« \cancel »,
+// « \ce »…) ; l'éditeur de formules charge ses polices au premier affichage.
+// Sans eux dans le filet, une formule écrite hors ligne pour la première fois
+// s'affichait en commande brute, ou en lettres de secours. Les sons de
+// l'éditeur sont coupés : ils n'y sont pas. « all-packages » non plus : il
+// double tout le reste et rien ne le demande.
+const LES_EXTENSIONS_TEX = [
+    'action',
+    'ams',
+    'amscd',
+    'autoload',
+    'bbox',
+    'boldsymbol',
+    'braket',
+    'bussproofs',
+    'cancel',
+    'cases',
+    'centernot',
+    'color',
+    'colortbl',
+    'colorv2',
+    'configmacros',
+    'empheq',
+    'enclose',
+    'extpfeil',
+    'gensymb',
+    'html',
+    'mathtools',
+    'mhchem',
+    'newcommand',
+    'noerrors',
+    'noundefined',
+    'physics',
+    'require',
+    'setoptions',
+    'tagformat',
+    'textcomp',
+    'textmacros',
+    'unicode',
+    'upgreek',
+    'verb'
+];
+const LES_POLICES_DES_FORMULES = [
+    'AMS-Regular',
+    'Caligraphic-Bold',
+    'Caligraphic-Regular',
+    'Fraktur-Bold',
+    'Fraktur-Regular',
+    'Main-Bold',
+    'Main-BoldItalic',
+    'Main-Italic',
+    'Main-Regular',
+    'Math-BoldItalic',
+    'Math-Italic',
+    'SansSerif-Bold',
+    'SansSerif-Italic',
+    'SansSerif-Regular',
+    'Script-Regular',
+    'Size1-Regular',
+    'Size2-Regular',
+    'Size3-Regular',
+    'Size4-Regular',
+    'Typewriter-Regular'
+];
+
 // Ce que l'application charge PLUS TARD, à la demande (formules, Python, carte
 // du monde, lecture des PDF). La page ne les nomme pas : il faut les écrire
 // ici, avec le même numéro que le code qui les charge.
@@ -52,7 +118,9 @@ const À_LA_DEMANDE = [
     './lib/mathlive/mathlive.min.js',
     './lib/mathlive/polices.css',
     './lib/skulpt/skulpt.min.js?v=1',
-    './lib/skulpt/skulpt-stdlib.js?v=1'
+    './lib/skulpt/skulpt-stdlib.js?v=1',
+    ...LES_EXTENSIONS_TEX.map(n => './lib/mathjax/input/tex/extensions/' + n + '.js'),
+    ...LES_POLICES_DES_FORMULES.map(n => './lib/mathlive/fonts/KaTeX_' + n + '.woff2')
 ];
 
 // Les adresses locales que « index.html » charge : scripts, feuilles de

@@ -171,9 +171,30 @@ module.exports = async function (browser) {
         { colonne: true, bouton: true, dansLaBande: true, enTete: true, auQuai: false });
 
     // Rechargé : elle revient réduite, et le bouton avec elle.
-    await page.reload();
-    await page.waitForFunction(() => !!document.getElementById('bande-bas'), { timeout: 20000 });
-    await page.waitForTimeout(1300);
+    //
+    // LE STOCKAGE D'UNE PAGE « file:// » N'EST PAS TOUJOURS LE MÊME. Mesuré
+    // sous la charge de la suite entière : une fois sur cinq environ, la page
+    // rechargée voit un stockage vide — un second onglet de la même origine le
+    // voit vide aussi, dix secondes durant —, et l'application, qui n'y trouve
+    // aucune barre, rebâtit la colonne par défaut. C'est le navigateur de la
+    // suite, pas la colonne. On le constate sur le stockage brut, on y remet
+    // ce qui était écrit et l'on recharge ; le contrôle, lui, ne porte que
+    // sur une page qui a bien lu une colonne réduite.
+    const ecrit = await page.evaluate(() => localStorage.getItem('board_floating_toolbars'));
+    const colonneReduiteEcrite = () => {
+        try {
+            const m = JSON.parse(localStorage.getItem('board_floating_toolbars') || '[]')
+                .find(x => x.id === 'system-toolbar-main');
+            return !!m && m.minimized === true;
+        } catch (e) { return false; }
+    };
+    for (let essai = 0; essai < 3; essai++) {
+        await page.reload();
+        await page.waitForFunction(() => !!document.getElementById('bande-bas'), { timeout: 20000 });
+        await page.waitForTimeout(1300);
+        if (await page.evaluate(colonneReduiteEcrite)) break;
+        await page.evaluate((v) => localStorage.setItem('board_floating_toolbars', v), ecrit);
+    }
     const relue = await page.evaluate(() => ({
         colonne: document.getElementById('system-toolbar-main').classList.contains('minimized'),
         bouton: !!document.getElementById('bb-colonne')

@@ -1615,6 +1615,20 @@ function triggerConfirmCancel() {
     if (cancelCallback) cancelCallback();
     closeConfirmModal();
 }
+// ÉCHAP RÉPOND « ANNULER ». Les fenêtres, les panneaux et les menus se
+// ferment tous à Échap ; la question « Enregistrer ? », « Tout effacer ? »
+// restait seule à l'écran, et il fallait aller chercher le bouton à la
+// souris. Échap n'y choisit jamais l'action : il annule, comme la croix.
+// En capture, pour passer avant les règles d'Échap du tableau, qui
+// déselectionneraient ou changeraient d'outil derrière la question.
+window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const m = document.getElementById('confirm-modal');
+    if (!m || m.style.display !== 'flex') return;
+    e.preventDefault();
+    e.stopPropagation();
+    triggerConfirmCancel();
+}, true);
 
 // Les boîtes du navigateur (alert, confirm, prompt) n'ont ni notre habillage,
 // ni le mode nuit, et sur vidéoprojecteur elles s'affichent avec l'adresse du
@@ -2866,6 +2880,21 @@ function ecrireLaCopieDUrgence() {
         if (!leDisqueAQuelqueChose && !sauvegardeAvecDuContenu(etat)) return true;
         let json = JSON.stringify(etat);
         if (json.length > TAILLE_DE_LA_COPIE_D_URGENCE) json = JSON.stringify({ ...etat, assets: undefined, sansFichiers: true });
+        // PUIS SANS LE FILM. Chaque page porte son film — le replay et
+        // l'annulation —, dont la première étape est un tableau complet : la
+        // copie pesait deux fois le tableau, et au-delà de quatre cents traits
+        // d'écriture elle n'était plus écrite du tout. Le dernier trait tracé
+        // avant F5 se perdait de nouveau. Ce qui compte dans la dernière
+        // seconde, ce sont les traits : la copie part sans film, et la page
+        // reprise recommence son historique à cet état.
+        if (json.length > TAILLE_DE_LA_COPIE_D_URGENCE) {
+            const sansFilm = (etat.pages || []).map(p => {
+                const c = { ...p };
+                delete c.film; delete c.rythme; delete c.historyIndex;
+                return c;
+            });
+            json = JSON.stringify({ ...etat, pages: sansFilm, assets: undefined, sansFichiers: true, sansFilm: true });
+        }
         if (json.length > TAILLE_DE_LA_COPIE_D_URGENCE) return false;
         // « beforeunload » puis « pagehide » : un départ, une seule copie.
         if (Date.now() - copieDUrgenceEcriteA < 2000) return true;
@@ -2903,6 +2932,10 @@ function lireLEnregistrementAutomatique() {
         }
         if (urgence.sansFichiers && saved && saved.assets) urgence.assets = saved.assets;
         delete urgence.sansFichiers;
+        // Sans film, les pages reprennent leur historique à cet état : on ne
+        // leur prête PAS le film de l'enregistrement précédent, qui mènerait
+        // à un autre tableau que celui qu'on vient de sauver.
+        delete urgence.sansFilm;
         return localforage.setItem(AUTO_SAVE_KEY, urgence).then(() => { oublier(); return urgence; }, () => urgence);
     });
 }
@@ -4277,18 +4310,35 @@ async function ouvrirDepuisLeLien(href) {
         if (typeof showToast === 'function') showToast('Ce lien vient d\'une autre version d\'Au Tableau !');
         return false;
     }
-    points = charge.points || [];
-    segments = charge.segments || [];
-    circles = charge.circles || [];
-    rectangles = charge.rectangles || [];
-    texts = assainirLesTextes(charge.texts || []);
-    freehands = compacterLesTraits(charge.freehands, 'deployer');
-    curves = charge.curves || [];
-    polygons = charge.polygons || [];
-    arcs = charge.arcs || [];
-    images = charge.images || [];
-    if (typeof htmlPostits !== 'undefined') htmlPostits = charge.htmlPostits || [];
-    if (Array.isArray(charge.vue)) { panX = charge.vue[0]; panY = charge.vue[1]; zoom = charge.vue[2] || 1; }
+    // TOUT SE LIT AVANT QUE RIEN NE S'ÉCRIVE. Un lien sans traits (ou dont
+    // une famille n'est pas une liste) donnait « freehands = undefined », et
+    // le tableau plantait au premier dessin — à moitié remplacé, puisque les
+    // familles s'affectaient une à une. Chaque famille est maintenant une
+    // liste d'objets, ou une liste vide ; la vue, trois nombres finis ou rien.
+    const liste = (x) => Array.isArray(x) ? x.filter(o => o && typeof o === 'object') : [];
+    let lus;
+    try {
+        lus = {
+            points: liste(charge.points), segments: liste(charge.segments),
+            circles: liste(charge.circles), rectangles: liste(charge.rectangles),
+            texts: assainirLesTextes(liste(charge.texts)),
+            freehands: compacterLesTraits(liste(charge.freehands), 'deployer') || [],
+            curves: liste(charge.curves), polygons: liste(charge.polygons),
+            arcs: liste(charge.arcs), images: liste(charge.images),
+            htmlPostits: liste(charge.htmlPostits)
+        };
+    } catch (e) {
+        if (typeof showToast === 'function') showToast('Ce lien de tableau est illisible');
+        return false;
+    }
+    points = lus.points; segments = lus.segments; circles = lus.circles; rectangles = lus.rectangles;
+    texts = lus.texts; freehands = lus.freehands; curves = lus.curves; polygons = lus.polygons;
+    arcs = lus.arcs; images = lus.images;
+    if (typeof htmlPostits !== 'undefined') htmlPostits = lus.htmlPostits;
+    const vue = Array.isArray(charge.vue) ? charge.vue.map(Number) : null;
+    if (vue && vue.length >= 2 && vue.slice(0, 3).every(Number.isFinite)) {
+        panX = vue[0]; panY = vue[1]; zoom = vue[2] > 0 ? vue[2] : 1;
+    }
     // Le tableau reçu est un document neuf : la disquette n'écrira pas
     // par-dessus la séance qui était ouverte.
     if (typeof selectedBoardId !== 'undefined') { selectedBoardId = null; ligneChoisieId = null; }
@@ -4296,7 +4346,8 @@ async function ouvrirDepuisLeLien(href) {
     // LE FILM REVIENT, ET SON RYTHME AVEC. Sans lui, le lien ne porte que
     // l'état final — ce qui est déjà utile, mais ce n'est pas ce qu'on promet
     // quand on écrit « lien du replay ».
-    if (Array.isArray(charge.film) && charge.film.length) {
+    if (Array.isArray(charge.film) && charge.film.length
+        && charge.film.every(pas => pas && typeof pas === 'object')) {
         filmPas = charge.film.map(pas => {
             const copie = { ...pas };
             if (copie.freehands !== undefined) copie.freehands = compacterLesTraits(copie.freehands, 'deployer');
@@ -4649,13 +4700,11 @@ function majAnnulerRefaire() {
     try { jetee = !!pageJetee; } catch (e) { /* pas encore déclarée au premier dessin */ }
     const peutAnnuler = jetee || historyIndex > 0;
     const peutRefaire = historyIndex < history.length - 1;
-    // TOUS LES EXEMPLAIRES, PAS LE PREMIER. La colonne et les barres posent
-    // des copies du bouton qui gardent son « id » : « getElementById » rend
-    // alors la copie de la colonne, et l'original — que la bande observe —
-    // restait allumé. Chaque exemplaire reçoit le même état.
+    // TOUS LES EXEMPLAIRES, PAS LE SEUL ORIGINAL : la colonne et les barres
+    // en posent des copies (« exemplairesDe »), qui reçoivent le même état.
     [['btn-undo', peutAnnuler], ['btn-redo', peutRefaire]].forEach(([id, peut]) => {
         const voulu = peut ? 'false' : 'true';
-        document.querySelectorAll('[id="' + id + '"]').forEach(b => {
+        exemplairesDe(id).forEach(b => {
             if (b.getAttribute('aria-disabled') !== voulu) b.setAttribute('aria-disabled', voulu);
         });
     });
@@ -4777,7 +4826,10 @@ document.getElementById('file-loader').addEventListener('change', (e) => {
                 // ✅ Réconcilier les classes (élèves) éventuellement incluses dans l'export
                 if (data.classes && typeof ClassesStore !== 'undefined') {
                     poserLesBadges(data);
-                    await ClassesStore.reconcileImport(data.classes);
+                    // Un tableau reçu d'un collègue ne remplit pas « Mes
+                    // classes » sans qu'on le sache : on demande (voir
+                    // « reconcileImport »).
+                    await ClassesStore.reconcileImport(data.classes, { demander: true });
                 }
             } else if (data.pages) {
                 // Ancien format - juste les pages
@@ -8598,9 +8650,9 @@ function poserRaccourcisSurLesBoutons() {
     };
     [].concat(RACCOURCIS_PARTOUT, RACCOURCIS_COMBINES).forEach(r => {
         (r.bouton || []).forEach(id => {
-            // Les barres flottantes recopient les boutons : un sélecteur
-            // d'attribut les attrape tous, là où getElementById n'en rend qu'un.
-            document.querySelectorAll('[id="' + id + '"]').forEach(b => poserSurUnBouton(b, r.touche));
+            // Les barres flottantes recopient les boutons : l'original et ses
+            // copies annoncent la même touche.
+            exemplairesDe(id).forEach(b => poserSurUnBouton(b, r.touche));
         });
     });
 }
@@ -12656,9 +12708,9 @@ function getHandleAt(lx, ly, obj, type) {
     return null;
 }
 
-function updateCursor() {
-    canvas.className = '';
-    canvas.style.cursor = '';
+function choisirLeCurseur(cible) {
+    cible.className = '';
+    cible.style.cursor = '';
 
     // UN OUTIL PEUT DIRE CE QUE LE CURSEUR MONTRE SOUS LE POINT.
     //
@@ -12674,7 +12726,7 @@ function updateCursor() {
             let c = null;
             try { c = p.curseurSousLePoint({ x: lastRawX, y: lastRawY }); }
             catch (e) { c = null; }          // un outil qui trébuche ne fige pas le curseur
-            if (c) { canvas.style.cursor = c; return; }
+            if (c) { cible.style.cursor = c; return; }
         }
     }
 
@@ -12705,8 +12757,8 @@ function updateCursor() {
             'toggleSlide': 'pointer',
             'toggleDouble': 'pointer'
         };
-        if (cursors[draggedWidgetMode]) canvas.style.cursor = cursors[draggedWidgetMode];
-        else canvas.style.cursor = 'pointer';
+        if (cursors[draggedWidgetMode]) cible.style.cursor = cursors[draggedWidgetMode];
+        else cible.style.cursor = 'pointer';
         return;
     }
 
@@ -12727,42 +12779,42 @@ function updateCursor() {
             'toggleSlide': 'pointer',
             'toggleDouble': 'pointer'
         };
-        if (cursors[zone]) canvas.style.cursor = cursors[zone];
-        else canvas.style.cursor = 'pointer';
+        if (cursors[zone]) cible.style.cursor = cursors[zone];
+        else cible.style.cursor = 'pointer';
         return;
     }
 
-    if (isCropMode) { canvas.classList.add('cursor-crosshair'); return; }
+    if (isCropMode) { cible.classList.add('cursor-crosshair'); return; }
     // Une adresse sous le pointeur : la main qui montre, comme partout.
     if (mode === 'pointer' && !isPanningView && !isSpacePressed
         && typeof nImporteQuelLienSousLePoint === 'function' && typeof mouseLogicalPos !== 'undefined'
         && mouseLogicalPos && nImporteQuelLienSousLePoint(mouseLogicalPos)) {
-        canvas.style.cursor = 'pointer'; return;
+        cible.style.cursor = 'pointer'; return;
     }
     // LES CISEAUX SONT ARMÉS : le curseur doit le dire. Il gardait la main du
     // déplacement, si bien qu'on croyait pouvoir prendre le document — et le
     // clic traçait un rectangle. Une croix annonce un tracé.
     if (typeof decoupeActive !== 'undefined' && decoupeActive) {
-        canvas.classList.add('cursor-crosshair'); return;
+        cible.classList.add('cursor-crosshair'); return;
     }
-    if (isPanningView || isSpacePressed || mode === 'move') { canvas.classList.add(isPanningView ? 'cursor-grabbing' : 'cursor-grab'); return; }
+    if (isPanningView || isSpacePressed || mode === 'move') { cible.classList.add(isPanningView ? 'cursor-grabbing' : 'cursor-grab'); return; }
     // En présentation, le glisser prend la page : le curseur le dit. Sur ce
     // qu'on a posé dessus, en revanche, il redevient une flèche — c'est là
     // qu'on rattrape son mot ou son trait.
     if (typeof presentationEnCours !== 'undefined' && presentationEnCours && mode === 'pointer'
         && (!hoveredObj || (hoveredObj.type === 'image' && hoveredObj.id === presentationEnCours))) {
-        canvas.classList.add('cursor-grab'); return;
+        cible.classList.add('cursor-grab'); return;
     }
-    if (isDraggingObjs) { canvas.classList.add('cursor-grabbing'); return; }
+    if (isDraggingObjs) { cible.classList.add('cursor-grabbing'); return; }
     if (hoveredObj && hoveredObj.type === 'handle') {
         const hn = hoveredObj.name;
-        if (hn === 'ROT') { canvas.classList.add('cursor-rotate'); return; }
-        if (hn === 'TAIL') { canvas.style.cursor = 'crosshair'; return; }
-        if (hn === 'BUBBLE_RESIZE') { canvas.style.cursor = 'nwse-resize'; return; }
-        if (hn === 'TL' || hn === 'BR') canvas.classList.add('cursor-nwse-resize'); else if (hn === 'TR' || hn === 'BL') canvas.classList.add('cursor-nesw-resize');
-        else if (hn === 'T' || hn === 'B') canvas.classList.add('cursor-ns-resize'); else canvas.classList.add('cursor-ew-resize'); return;
+        if (hn === 'ROT') { cible.classList.add('cursor-rotate'); return; }
+        if (hn === 'TAIL') { cible.style.cursor = 'crosshair'; return; }
+        if (hn === 'BUBBLE_RESIZE') { cible.style.cursor = 'nwse-resize'; return; }
+        if (hn === 'TL' || hn === 'BR') cible.classList.add('cursor-nwse-resize'); else if (hn === 'TR' || hn === 'BL') cible.classList.add('cursor-nesw-resize');
+        else if (hn === 'T' || hn === 'B') cible.classList.add('cursor-ns-resize'); else cible.classList.add('cursor-ew-resize'); return;
     }
-    if (mode === 'eraser') canvas.classList.add('cursor-eraser');
+    if (mode === 'eraser') cible.classList.add('cursor-eraser');
     // LE GESTE S'ANNONCE AVANT DE SE FAIRE. Le blanc efface sur le tableau nu :
     // le curseur doit le dire pendant qu'on survole, pas une fois le trait
     // parti. Sur un document, il redevient un crayon — et c'est bien un cache
@@ -12770,11 +12822,11 @@ function updateCursor() {
     else if ((mode === 'freehand' || mode === 'highlighter')
              && typeof mouseLogicalPos !== 'undefined' && mouseLogicalPos
              && leBlancEffaceIci(mouseLogicalPos)) {
-        canvas.classList.add('cursor-eraser');
+        cible.classList.add('cursor-eraser');
     }
     else if (mode === 'text') {
         if (hoveredObj && hoveredObj.type === 'text') {
-            canvas.style.cursor = 'grab';
+            cible.style.cursor = 'grab';
         } else {
             // Un I-Beam à la taille de la police (128 px au plus : au-delà,
             // les navigateurs refusent d'afficher le curseur).
@@ -12796,29 +12848,84 @@ function updateCursor() {
             // une demi-hauteur trop haut, et d'autant plus qu'on écrivait
             // gros — un demi-trait de 128 px pour une grande police.
             const svgUrl = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-            canvas.style.cursor = `url('${svgUrl}') 6 ${Math.round(h / 2)}, text`;
+            cible.style.cursor = `url('${svgUrl}') 6 ${Math.round(h / 2)}, text`;
         }
     }
-    else if (mode === 'highlighter') canvas.style.cursor = curseurDuSurligneur();
+    else if (mode === 'highlighter') cible.style.cursor = curseurDuSurligneur();
     // LE CRAYON MONTRE SON EMPREINTE, COMME LE SURLIGNEUR. Il n'avait qu'une
     // croix, toujours la même : on réglait l'épaisseur et rien ne bougeait.
     // Le laser, lui, garde la croix — il ne dépose rien, il n'a pas
     // d'empreinte à annoncer.
-    else if (mode === 'freehand') canvas.style.cursor = curseurDuCrayon();
-    else if (mode === 'laser') canvas.classList.add('cursor-pencil');
-    else if (mode === 'pointer') canvas.classList.add(hoveredObj ? 'cursor-grab' : 'cursor-default');
-    else canvas.classList.add('cursor-crosshair');
+    else if (mode === 'freehand') cible.style.cursor = curseurDuCrayon();
+    else if (mode === 'laser') cible.classList.add('cursor-pencil');
+    else if (mode === 'pointer') cible.classList.add(hoveredObj ? 'cursor-grab' : 'cursor-default');
+    else cible.classList.add('cursor-crosshair');
+}
+// LE CURSEUR NE S'ÉCRIT QUE S'IL CHANGE. « updateCursor » vidait la classe et
+// le style du tableau à chaque mouvement du pointeur, pour les reposer
+// aussitôt : deux écritures par mouvement, qui forçaient le navigateur à
+// recalculer le style du tableau et réveillaient l'observateur des fenêtres
+// (il suit les « style » et les « class » de toute la page). Le curseur se
+// choisit maintenant sur une feuille de brouillon, et le tableau ne reçoit que
+// ce qui a changé. On compare à ce qu'on avait écrit, ET à ce qu'on lit : un
+// outil qui pose son propre curseur entre-temps est rattrapé au mouvement
+// suivant, comme avant.
+let curseurEcrit = null;          // { classe, curseur, lu } du dernier passage
+function updateCursor() {
+    const classes = new Set();
+    const brouillon = {
+        className: '',
+        style: { cursor: '' },
+        classList: { add: (...c) => c.forEach(x => classes.add(x)) }
+    };
+    choisirLeCurseur(brouillon);
+    const classe = [brouillon.className, ...classes].filter(Boolean).join(' ');
+    const curseur = brouillon.style.cursor || '';
+    const e = curseurEcrit;
+    if (e && e.classe === classe && e.curseur === curseur
+        && canvas.className === classe && canvas.style.cursor === e.lu) return;
+    if (canvas.className !== classe) canvas.className = classe;
+    canvas.style.cursor = curseur;
+    curseurEcrit = { classe, curseur, lu: canvas.style.cursor };
 }
 
 function getRawLogicalPos(e) { return { x: (e.clientX - panX) / zoom, y: (e.clientY - panY) / zoom }; }
+const tablesDesIds = {};
 function getObjectById(type, id) {
-    if (type === 'point') return points.find(p => p.id === id); if (type === 'segment') return segments.find(s => s.id === id);
-    if (type === 'circle') return circles.find(c => c.id === id); if (type === 'rectangle') return rectangles.find(r => r.id === id);
-    if (type === 'text') return texts.find(t => t.id === id);
-    if (type === 'freehand') return freehands.find(f => f.id === id); if (type === 'curve') return curves.find(c => c.id === id);
-    if (type === 'polygon') return polygons.find(p => p.id === id); if (type === 'image') return images.find(i => i.id === id);
-    if (type === 'arc') return arcs.find(a => a.id === id);
-    return null;
+    const liste = listeDuType(type);
+    if (!liste) return null;
+    // UNE TABLE, VÉRIFIÉE À CHAQUE LECTURE. « draw » cherche les deux points
+    // de chaque segment, les sommets de chaque polygone : avec un « find »,
+    // une figure chargée coûtait points × formes à chaque image. La table
+    // dit où l'objet était ; on regarde s'il y est toujours (la liste a pu
+    // être remplacée, triée, raccourcie), et sinon on le cherche comme avant
+    // — puis on refait la table. Elle ne peut donc jamais rendre un objet
+    // qui n'est plus là : au pire, elle ne fait pas gagner de temps.
+    const t = tablesDesIds[type];
+    if (t && t.liste === liste) {
+        const i = t.rang.get(id);
+        if (i !== undefined) { const o = liste[i]; if (o && o.id === id) return o; }
+    }
+    const trouve = liste.find(o => o && o.id === id);
+    if (trouve) {
+        const rang = new Map();
+        for (let i = 0; i < liste.length; i++) {
+            const o = liste[i];
+            if (o && !rang.has(o.id)) rang.set(o.id, i);
+        }
+        tablesDesIds[type] = { liste, rang };
+    }
+    return trouve;
+}
+function listeDuType(type) {
+    switch (type) {
+        case 'point': return points; case 'segment': return segments;
+        case 'circle': return circles; case 'rectangle': return rectangles;
+        case 'text': return texts; case 'freehand': return freehands;
+        case 'curve': return curves; case 'polygon': return polygons;
+        case 'image': return images; case 'arc': return arcs;
+        default: return null;
+    }
 }
 
 // ==============================================================================
@@ -16547,7 +16654,14 @@ canvas.addEventListener('pointermove', (e) => {
     if (isDrawingEllipse && boiteEllipse) { boiteEllipse.endX = rawPos.x; boiteEllipse.endY = rawPos.y; requestAnimationFrame(draw); return; }
     if (boiteTexte) { boiteTexte.x1 = rawPos.x; boiteTexte.y1 = rawPos.y; requestAnimationFrame(draw); return; }
 
-    hoveredObj = findObjectAt(rawPos.x, rawPos.y);
+    // AU CRAYON, ON NE CHERCHE RIEN SOUS LA POINTE. Le crayon, le surligneur
+    // et le laser n'attrapent pas ce qu'ils survolent : chercher l'objet
+    // touché parcourait tous les traits à chaque mouvement — sur une séance
+    // chargée, le plus gros du temps passé à survoler —, et allumait un halo
+    // gris sous la pointe du stylet, qui ne voulait rien dire.
+    const sansSurvol = (mode === 'freehand' || mode === 'highlighter' || mode === 'laser')
+        && selectedItems.length === 0;
+    hoveredObj = sansSurvol ? null : findObjectAt(rawPos.x, rawPos.y);
 
     if (mode === 'curve' && currentCurvePoints.length > 2 && !hoveredObj) { const firstPt = getObjectById('point', currentCurvePoints[0]); if (firstPt && Math.hypot(rawPos.x - firstPt.x, rawPos.y - firstPt.y) < 15 / zoom) hoveredObj = { type: 'point', id: firstPt.id }; }
     if (mode === 'polygon' && currentPolygonPoints.length > 2 && !hoveredObj) { const firstPt = getObjectById('point', currentPolygonPoints[0]); if (firstPt && Math.hypot(rawPos.x - firstPt.x, rawPos.y - firstPt.y) < 15 / zoom) hoveredObj = { type: 'point', id: firstPt.id }; }
@@ -17522,7 +17636,7 @@ const SOURCES_AIMANT = [
 function majBoutonsAimant() {
     btnMagnet.classList.toggle('active', magnetMode);
     SOURCES_AIMANT.forEach(([cle, id]) => {
-        document.querySelectorAll('#' + id + ', [data-drag-source-tool-id="' + id + '"]')
+        document.querySelectorAll('#' + id + ', [data-copie-de="' + id + '"], [data-drag-source-tool-id="' + id + '"]')
             .forEach(b => b.classList.toggle('active', !!aimant[cle]));
     });
 }
@@ -18246,7 +18360,12 @@ function draw() {
             // Le halo signale bien un trait ou un point qu'on survole. Sur un
             // bloc de texte, il bave autour de chaque lettre et rend le
             // paragraphe entier flou : ce bloc-là se signale par un cadre.
-            const halo = sc && !isExportingTransparent && item.type !== 'text';
+            // ET SUR UNE GRANDE SÉLECTION, PAS DE HALO : chaque objet choisi a
+            // déjà son cadre pointillé, et un flou par trait coûtait deux cents
+            // millisecondes par image pour cinq mille traits sélectionnés —
+            // « tout sélectionner » figeait l'écran le temps de le déplacer.
+            const halo = sc && !isExportingTransparent && item.type !== 'text'
+                && (!isSel || isHov || selectedItems.length <= 20);
             ctx.shadowBlur = halo ? 10 * lw : 0;
             ctx.shadowColor = halo ? sc : "transparent";
 
@@ -25724,8 +25843,8 @@ function majIconeDuMode(obj) {
     poserHtml(icone, ICONES_MODE_DOC[enPage ? 'page' : 'cadre']);
     bouton.classList.toggle('actif', enPage && !(obj && obj.locked));
     poserAttribut(bouton, 'data-tooltip', enPage
-        ? 'Glisser fait coulisser la PAGE dans son cadre — cliquez pour déplacer le cadre à la place'
-        : 'Glisser déplace le CADRE — cliquez pour faire coulisser la page à la place');
+        ? 'Glisser fait coulisser la page dans son cadre — cliquez pour déplacer le cadre à la place'
+        : 'Glisser déplace le cadre — cliquez pour faire coulisser la page à la place');
 }
 
 // Les reglages du volet disent leur etat comme les boutons de la barre le
@@ -25827,8 +25946,8 @@ function brancherBarreDocument() {
         majBarreDocument(); draw();
         if (typeof showToast === 'function') {
             showToast(modeDocument === 'page'
-                ? 'Glisser fait coulisser la PAGE dans son cadre ; la molette la zoome'
-                : 'Glisser déplace le CADRE sur le tableau');
+                ? 'Glisser fait coulisser la page dans son cadre ; la molette la zoome'
+                : 'Glisser déplace le cadre sur le tableau');
         }
     });
 
@@ -33396,7 +33515,7 @@ function addFavorite(toolId) {
     if (!favs.includes(toolId)) {
         favs.push(toolId);
         localStorage.setItem('board_favorites', JSON.stringify(favs));
-        if (typeof showToast === 'function') showToast("⭐ Ajouté aux favoris !");
+        if (typeof showToast === 'function') showToast("Ajouté aux favoris");
     }
     renderFavorites();
 }
@@ -33405,7 +33524,7 @@ function removeFavorite(toolId) {
     let favs = JSON.parse(localStorage.getItem('board_favorites') || '[]');
     favs = favs.filter(id => id !== toolId);
     localStorage.setItem('board_favorites', JSON.stringify(favs));
-    if (typeof showToast === 'function') showToast("🧹 Retiré des favoris.");
+    if (typeof showToast === 'function') showToast("Retiré des favoris");
     renderFavorites();
 }
 
@@ -33430,10 +33549,27 @@ function getPluginSourceButton(toolId) {
     }) || null;
 }
 
+// L'ORIGINAL ET TOUTES SES COPIES — barres, colonne —, pour ce qui doit les
+// allumer, les éteindre ou les nommer ensemble.
+function exemplairesDe(id) {
+    return document.querySelectorAll('[id="' + id + '"], [data-copie-de="' + id + '"]');
+}
+window.exemplairesDe = exemplairesDe;
+
 function clonePluginButton(sourceBtn, toolId) {
     if (!sourceBtn) return null;
 
     const clone = sourceBtn.cloneNode(true);
+    // UNE COPIE NE PORTE PAS LE NOM DE SON ORIGINAL. Elle gardait son « id » :
+    // sept boutons existaient en double dans la page — annuler, rétablir, le
+    // surligneur et les quatre instruments —, et « getElementById » rendait
+    // la copie de la colonne, la première venue, au lieu de l'original. Chaque
+    // lecteur devait s'en méfier (« tous les exemplaires, pas le premier »).
+    // La copie dit maintenant de qui elle est la copie : « data-copie-de », et
+    // « exemplairesDe » rassemble l'original et ses copies là où il le faut.
+    const renommer = (e) => { e.dataset.copieDe = e.id; e.removeAttribute('id'); };
+    if (clone.id) renommer(clone);
+    clone.querySelectorAll('[id]').forEach(renommer);
     clone.classList.add('plugin-toolbar-btn');
     delete clone.dataset.dragGhostBound;
     delete clone.dataset.favoriteContextBound;
@@ -38454,20 +38590,17 @@ function collerDuTableau() {
     }
 }
 
-// Dupliquer, c'est copier puis coller — mais sans écraser ce que l'on avait
-// mis de côté : on prête le presse-papier et on le rend.
+// UNE SEULE DUPLICATION. Il y en avait deux : celle-ci passait par le
+// presse-papier, celle de Ctrl+D et du menu rapide (« duplicateSelection »)
+// recopiait directement, avec les groupes entiers et le verrou qui se dit.
+// Seuls les contrôles appelaient celle-ci, et un correctif porté sur l'une
+// n'atteignait pas l'autre. Ce nom reste, il mène au même geste.
 function dupliquerSelection() {
     if (!selectedItems.length) {
         if (typeof showToast === 'function') showToast('Rien à dupliquer : sélectionnez d\'abord');
         return false;
     }
-    const garde = boardClipboard;
-    boardClipboard = { items: [], points: [] };
-    copierSelection();
-    const fait = collerDuTableau();
-    boardClipboard = garde;
-    if (fait && typeof showToast === 'function') showToast('🧬 Copie posée à côté');
-    return fait;
+    return duplicateSelection() !== false;
 }
 
 window.copierSelection = copierSelection;
@@ -38688,8 +38821,14 @@ const ClassesStore = {
     // Fusionne des classes importées avec le stock local. En cas de conflit
     // (même id ou même nom, mais liste d'élèves différente), affiche une popup
     // demandant à l'utilisateur de choisir : garder la mienne / garder l'importée / fusionner.
-    async reconcileImport(importedClasses) {
-        if (!importedClasses || importedClasses.length === 0) return this.loadAll();
+    async reconcileImport(importedClasses, options = {}) {
+        // Ce qui vient d'un fichier n'est qu'une proposition : une liste de
+        // classes, chacune avec un nom ; ses élèves, des objets nommés.
+        importedClasses = (Array.isArray(importedClasses) ? importedClasses : [])
+            .filter(c => c && typeof c === 'object' && typeof c.name === 'string' && c.name.trim())
+            .map(c => ({ ...c, students: (Array.isArray(c.students) ? c.students : [])
+                .filter(s => s && typeof s === 'object' && typeof s.name === 'string') }));
+        if (importedClasses.length === 0) return this.loadAll();
 
         const local = await this.loadAll();
         const conflicts = [];
@@ -38706,7 +38845,20 @@ const ClassesStore = {
             }
         });
 
-        if (toAdd.length > 0) await this.saveAll(local.concat(toAdd));
+        // DES CLASSES INCONNUES NE S'AJOUTENT PAS EN SILENCE. Un tableau reçu
+        // d'un collègue portait ses classes — et leurs élèves — dans « Mes
+        // classes » sans que rien ne le dise. On les nomme, et l'on demande.
+        let ajouter = toAdd.length > 0;
+        if (ajouter && options.demander && typeof openConfirmModal === 'function') {
+            const noms = toAdd.map(c => '« ' + c.name + ' » (' + c.students.length + ' élève'
+                + (c.students.length > 1 ? 's' : '') + ')').join(', ');
+            ajouter = await new Promise(resoudre => openConfirmModal(
+                toAdd.length > 1 ? 'Ajouter ces classes ?' : 'Ajouter cette classe ?',
+                'Ce fichier contient ' + (toAdd.length > 1 ? 'des classes' : 'une classe')
+                    + ' que vous n\'avez pas : ' + noms + '. Les ajouter à vos classes ?',
+                false, () => resoudre(true), () => resoudre(false)));
+        }
+        if (ajouter) await this.saveAll(local.concat(toAdd));
         if (conflicts.length === 0) return this.loadAll();
 
         for (const conflict of conflicts) {
@@ -44188,8 +44340,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // 1. Création de l'interface du Tiroir
     const drawer = document.createElement('div');
     drawer.id = 'thumbnail-drawer';
+    // FERMÉ, IL EST TOUT ENTIER HORS DE L'ÉCRAN. Sa boîte fait cent
+    // quatre-vingt-onze pixels (170 de contenu, 20 de marge intérieure, un de
+    // trait) : rangé à -190, son trait restait visible au bord gauche, une
+    // ligne parasite sur la page projetée.
     drawer.style.cssText = `
-        position: fixed; left: -190px; top: 70px; bottom: 20px; width: 170px;
+        position: fixed; left: -200px; top: 70px; bottom: 20px; width: 170px;
         background: var(--surface-pleine); border: 1px solid var(--contour); border-left: none;
         border-radius: 0 var(--arrondi) var(--arrondi) 0; box-shadow: none; z-index: 9999;
         transition: left 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
@@ -44261,7 +44417,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 drawer.style.left = '0px';
             }, 50);
         } else {
-            drawer.style.left = '-190px';
+            drawer.style.left = '-200px';
         }
         return isDrawerOpen;
     };
@@ -44517,7 +44673,7 @@ document.addEventListener('DOMContentLoaded', () => {
     canvas.addEventListener('pointerdown', () => {
         if (isDrawerOpen) {
             isDrawerOpen = false;
-            drawer.style.left = '-190px';
+            drawer.style.left = '-200px';
             drawer.style.boxShadow = 'none';
         }
     });
@@ -45999,7 +46155,21 @@ function promptLoadBoard(boardId) {
             "Enregistrer le tableau courant ?",
             "Vous avez des modifications non sauvegardées.",
             false,
-            () => { saveState(); loadBoard(boardId); },
+            // « ENREGISTRER » ENREGISTRE. Le bouton appelait « saveState », qui
+            // ajoute une étape d'annulation et ne range rien : on confirmait,
+            // l'autre séance s'ouvrait, et la séance courante ne rejoignait
+            // jamais « Mes tableaux ». Elle y est rangée — sous son nom, à sa
+            // place si elle y était déjà —, et l'on ne charge l'autre qu'une
+            // fois l'écriture faite. Si l'écriture échoue, on reste ici.
+            () => {
+                Promise.resolve(saveCurrentBoard(true)).then((ok) => {
+                    // L'échec s'est déjà dit (« _doSaveBoard ») : on reste.
+                    if (ok !== true) return;
+                    loadBoard(boardId);
+                }, () => {
+                    if (typeof showToast === 'function') showToast('Enregistrement impossible : la séance reste ouverte');
+                });
+            },
             () => { loadBoard(boardId); }
         );
     } else {
@@ -46018,7 +46188,16 @@ function promptLoadInterface(interfaceId) {
             "Enregistrer le tableau courant ?",
             "Vous avez des modifications non sauvegardées.",
             false,
-            () => { saveState(); loadInterface(interfaceId); },
+            // Même promesse que pour une séance : « Enregistrer » range le
+            // tableau courant, et l'interface ne s'ouvre qu'après.
+            () => {
+                Promise.resolve(saveCurrentBoard(true)).then((ok) => {
+                    if (ok !== true) return;
+                    loadInterface(interfaceId);
+                }, () => {
+                    if (typeof showToast === 'function') showToast('Enregistrement impossible : la séance reste ouverte');
+                });
+            },
             () => { loadInterface(interfaceId); }
         );
     } else {
@@ -52647,9 +52826,31 @@ function processWorkspaceData(data) {
                 }
             }
             if (data.tableaux) await localforage.setItem('auTableau_tableaux_list', data.tableaux);
-            // Seul un vrai tableau remplace l'enregistrement automatique.
+            // Seul un vrai tableau remplace l'enregistrement automatique — et
+            // LA SÉANCE EN COURS NE DISPARAÎT PAS AVEC LUI : si elle a du
+            // contenu, elle rejoint « Mes tableaux » (la liste qu'on vient
+            // d'importer), comme au « Nouveau tableau » de la reprise.
             if (data.autoSave && typeof data.autoSave === 'object') {
+                const enCours = await localforage.getItem('AuTableau_AutoSave').catch(() => null);
+                if (enCours && typeof enCours === 'object'
+                    && (typeof sauvegardeAvecDuContenu !== 'function' || sauvegardeAvecDuContenu(enCours))) {
+                    await rangerLaSessionPrecedente(enCours);
+                }
                 await localforage.setItem('AuTableau_AutoSave', data.autoSave);
+            }
+            // LES CONTENUS QUE PLUS AUCUNE FICHE NE DÉSIGNE S'EN VONT. La liste
+            // vient d'être remplacée — c'est ce qu'on a accepté — et les
+            // anciens « data_… » restaient sur le disque, inaccessibles, à
+            // peser sur la place. Un échec ici n'empêche pas la restauration.
+            if (data.tableaux) {
+                try {
+                    const liste = await localforage.getItem('auTableau_tableaux_list');
+                    const gardes = new Set((Array.isArray(liste) ? liste : []).map(t => 'data_' + t.id));
+                    const cles = await localforage.keys();
+                    for (const k of cles) {
+                        if (k.startsWith('data_') && !gardes.has(k)) await localforage.removeItem(k);
+                    }
+                } catch (e) { /* le ménage attendra */ }
             }
         } catch (err) {
             console.error('Restauration de l\'espace impossible :', err);
@@ -61841,6 +62042,10 @@ window.addEventListener('load', () => {
             b.className = 'bb-btn bb-copie bb-defaire-btn';
             b.dataset.source = source;
             b.innerHTML = src.innerHTML;
+            // Le contenu recopié ne garde pas les noms de l'original (l'icône
+            // de « Projeter » en porte un) : deux éléments du même nom, et
+            // « getElementById » ne sait plus lequel rendre.
+            b.querySelectorAll('[id]').forEach(e => { e.dataset.copieDe = e.id; e.removeAttribute('id'); });
             b.setAttribute('aria-label', nom);
             b.setAttribute('data-tooltip', nom);
             // MÊME RÈGLE QUE PARTOUT DANS CETTE BANDE : le clic appelle
@@ -61898,6 +62103,10 @@ window.addEventListener('load', () => {
             b.className = 'bb-btn bb-copie bb-ecran-btn';
             b.dataset.source = source;
             b.innerHTML = src.innerHTML;
+            // Le contenu recopié ne garde pas les noms de l'original (l'icône
+            // de « Projeter » en porte un) : deux éléments du même nom, et
+            // « getElementById » ne sait plus lequel rendre.
+            b.querySelectorAll('[id]').forEach(e => { e.dataset.copieDe = e.id; e.removeAttribute('id'); });
             b.setAttribute('aria-label', nom);
             b.setAttribute('data-tooltip', nom);
             // MÊME RÈGLE QUE LES PAGES : le clic appelle l'original. Projeter
@@ -62791,11 +63000,10 @@ window.addEventListener('load', () => {
         // L'ÉTAT DES FLÈCHES VIENT DE LA SOURCE, QUAND LA SOURCE CHANGE.
         // Pas de minuterie qui relirait dix fois par seconde un état qui
         // bouge dix fois par heure.
-        // Chaque exemplaire du bouton est observé : une copie gardant l'id
-        // de l'original peut précéder celui-ci dans la page, et c'est alors
-        // elle que les autres lisent.
+        // L'original porte l'état ; ses copies le reçoivent avec lui
+        // (« majAnnulerRefaire »). On observe l'un et les autres.
         ['btn-ecran-page-prec', 'btn-ecran-page-suiv', 'btn-undo', 'btn-redo'].forEach(id => {
-            document.querySelectorAll('[id="' + id + '"]').forEach(src => {
+            exemplairesDe(id).forEach(src => {
                 new MutationObserver(suivreLEtatDesPages)
                     .observe(src, { attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
             });
@@ -64480,7 +64688,7 @@ function equilibrerLesCloisons(corps) {
                 // instruments portent leur nom », plus bas : un seul intitulé
                 // pour une seule chose.
                 { id: 'rp-date', nom: 'Afficher la date' },
-                { id: 'rp-barre-courte', nom: 'Barre d’outils courte' },
+                { id: 'rp-barre-courte', nom: 'Colonne d’outils courte' },
                 // LES TIROIRS RENTRENT TOUT SEULS — ET CE SONT LES BANDES.
                 //
                 // « Et les tiroirs ne pouvaient-ils pas être auto-rétractables ? »
@@ -64938,3 +65146,138 @@ function equilibrerLesCloisons(corps) {
         lever();
     }
 })();
+
+// =====================================================================
+// LE TIROIR DU HAUT NE PASSE PLUS SOUS LES PAGES (ancienne disposition)
+//
+// « Corrige les deux interfaces. » L'audit, captures à l'appui : sur un
+// vidéoprojecteur de 1024 × 768, l'onglet « Détente » tombait sous la barre
+// du coin — l'icône de l'écran, puis ◀ 1/1 ▶ + — et un appui dessus tournait
+// la page au lieu d'ouvrir la rubrique. En portrait, 768 × 1024, c'étaient
+// quatre rubriques. Le tiroir est centré sur l'écran et fait 650 pixels ; la
+// barre du coin ne lui laissait que 670 pixels à 1024, et 415 en portrait.
+//
+// LE CENTRE TANT QU'IL Y A LA PLACE, puis le tiroir glisse vers la gauche
+// juste ce qu'il faut, puis il s'étrécit — et ses rubriques, qui savent déjà
+// passer à la ligne, prennent deux rangées. Rien n'est jamais caché.
+//
+// On MESURE la barre du coin au lieu de supposer sa largeur : elle gagne des
+// boutons pendant une projection, et la règle doit suivre sans qu'on y pense.
+// La nouvelle disposition n'a pas ce tiroir à l'écran : on n'y touche pas.
+// =====================================================================
+function placerLeTiroirDuHautEntreLesCoins() {
+    const tiroir = document.getElementById('bar-plugins');
+    if (!tiroir) return;
+    const effacer = () => {
+        tiroir.style.removeProperty('--tiroir-haut-centre');
+        tiroir.style.removeProperty('--tiroir-haut-max');
+        tiroir.style.removeProperty('--gouttiere-gauche');
+        tiroir.style.removeProperty('--gouttiere-droite');
+    };
+    if (document.body.classList.contains('disposition-nouvelle')) { effacer(); return; }
+    const MARGE = 8;
+    const W = window.innerWidth;
+    // LES OBSTACLES : ce qui monte jusqu'à la hauteur du tiroir, de chaque
+    // côté. La boîte de la classe au coin gauche, la barre des pages au coin
+    // droit — son premier bouton VISIBLE, elle déborde à gauche de ce qu'elle
+    // montre —, et la colonne d'outils quand elle est posée assez haut : sur
+    // deux rangées, le tiroir couvrait annuler, rétablir et sa poignée. La
+    // colonne se déplace ; ce qui compte est le côté où elle se trouve.
+    const HAUTEUR = 160;
+    const obstacles = [];
+    const prendre = (e) => {
+        if (!e) return;
+        const r = e.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && r.top < HAUTEUR && r.bottom > 0) obstacles.push(r);
+    };
+    prendre(document.getElementById('classe-boite'));
+    prendre(document.getElementById('system-toolbar-main'));
+    const coin = document.getElementById('barre-ecran');
+    if (coin) coin.querySelectorAll(':scope > *').forEach(prendre);
+    let gauche = MARGE, droite = W - MARGE;
+    obstacles.forEach(r => {
+        // Un obstacle à cheval sur le milieu ne laisse aucune place à aucun
+        // côté : on ne le compte pas, plutôt que d'écraser le tiroir.
+        if (r.right < W / 2) gauche = Math.max(gauche, r.right + MARGE);
+        else if (r.left > W / 2) droite = Math.min(droite, r.left - MARGE);
+    });
+    // « max-width » borne la boîte de CONTENU : le rembourrage et le trait
+    // s'ajoutent par-dessus. Sans les retirer, le tiroir dépassait de 26 px.
+    const cs = getComputedStyle(tiroir);
+    const habit = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
+        .reduce((t, k) => t + (parseFloat(cs[k]) || 0), 0);
+    const dispo = Math.max(240, Math.floor(droite - gauche - habit));
+    const maxAvant = tiroir.style.getPropertyValue('--tiroir-haut-max');
+    // LA LARGEUR NATURELLE, mesurée sans borne. S'il ne manque que quelques
+    // pixels pour tenir sur une rangée, les deux gouttières se resserrent —
+    // la droite davantage, la gauche garde la place de la loupe —, sans que
+    // les rubriques quittent le centre de plus de douze pixels : c'est ce
+    // centre que les gouttières égales leur avaient rendu. S'il en manque
+    // plus, les gouttières restent égales et les rubriques passent à la
+    // ligne, centrées.
+    tiroir.style.removeProperty('--gouttiere-gauche');
+    tiroir.style.removeProperty('--gouttiere-droite');
+    tiroir.style.setProperty('--tiroir-haut-max', '9999px');
+    const manque = tiroir.offsetWidth - habit - dispo;
+    if (manque > 0 && manque <= 40) {
+        const gauche8 = Math.min(8, Math.ceil(manque / 2));
+        tiroir.style.setProperty('--gouttiere-gauche', (48 - gauche8) + 'px');
+        tiroir.style.setProperty('--gouttiere-droite', (48 - (manque - gauche8)) + 'px');
+    }
+    tiroir.style.setProperty('--tiroir-haut-max', dispo + 'px');
+    const largeur = tiroir.offsetWidth;
+    // Le centre de l'écran, ramené juste assez pour que le tiroir tienne.
+    let centre = W / 2;
+    centre = Math.min(centre, droite - largeur / 2);
+    centre = Math.max(centre, gauche + largeur / 2);
+    const valeur = Math.round(centre) + 'px';
+    if (tiroir.style.getPropertyValue('--tiroir-haut-centre') !== valeur) {
+        tiroir.style.setProperty('--tiroir-haut-centre', valeur);
+    }
+    return { gauche, droite, dispo, largeur, centre, change: maxAvant !== dispo + 'px' };
+}
+// LES VEILLES SE BRANCHENT QUAND LEURS ÉLÉMENTS EXISTENT. La colonne et la
+// barre des pages sont bâties après ce script : branchées une fois pour toutes
+// au chargement, elles ne trouvaient rien, et déplacer la colonne ne rendait
+// jamais la place au tiroir. Chaque placement branche ce qui manque encore.
+const veillesDuTiroirDuHaut = new WeakSet();
+let attenteDuTiroirDuHaut = 0;
+function replacerLeTiroirDuHautPlusTard() {
+    if (attenteDuTiroirDuHaut) return;
+    attenteDuTiroirDuHaut = requestAnimationFrame(() => {
+        attenteDuTiroirDuHaut = 0;
+        placerLeTiroirDuHautEntreLesCoins();
+        brancherLesVeillesDuTiroirDuHaut();
+    });
+}
+function brancherLesVeillesDuTiroirDuHaut() {
+    ['barre-ecran', 'bar-plugins', 'classe-boite', 'system-toolbar-main'].forEach(id => {
+        const e = document.getElementById(id);
+        if (!e || veillesDuTiroirDuHaut.has(e)) return;
+        veillesDuTiroirDuHaut.add(e);
+        // La barre du coin change de largeur (projection, pages), le tiroir
+        // selon la rubrique ouverte. Le placement n'écrit que si la valeur
+        // change : pas de boucle entre les observateurs.
+        if (typeof ResizeObserver === 'function') new ResizeObserver(replacerLeTiroirDuHautPlusTard).observe(e);
+        // Déplacer la colonne ne change pas sa taille : c'est son « style »
+        // qu'on suit, sans quoi le tiroir ne reprenait pas la place rendue.
+        if (id === 'system-toolbar-main') {
+            new MutationObserver(replacerLeTiroirDuHautPlusTard).observe(e, { attributes: true, attributeFilter: ['style', 'class'] });
+        }
+    });
+}
+window.addEventListener('resize', replacerLeTiroirDuHautPlusTard);
+window.addEventListener('load', replacerLeTiroirDuHautPlusTard);
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', replacerLeTiroirDuHautPlusTard);
+else replacerLeTiroirDuHautPlusTard();
+// La disposition se choisit au démarrage, et peut changer en cours : le corps
+// porte la classe, on la suit. MAIS LE CORPS CHANGE DE CLASSE SANS CESSE —
+// pendant qu'on dessine, qu'on projette, qu'on glisse — et chaque placement
+// force deux mises en page : on ne réagit qu'au changement de disposition.
+let dispositionDuTiroirDuHaut = document.body.classList.contains('disposition-nouvelle');
+new MutationObserver(() => {
+    const nouvelle = document.body.classList.contains('disposition-nouvelle');
+    if (nouvelle === dispositionDuTiroirDuHaut) return;
+    dispositionDuTiroirDuHaut = nouvelle;
+    replacerLeTiroirDuHautPlusTard();
+}).observe(document.body, { attributes: true, attributeFilter: ['class'] });

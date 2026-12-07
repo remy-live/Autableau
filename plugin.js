@@ -691,19 +691,9 @@ registerPlugin('mathFormulaTool', 'Maths - Algèbre', {
                 lien.href = './lib/mathlive/polices.css';
                 document.head.appendChild(lien);
             }
-            if (!document.getElementById('mathlive-clavier-style')) {
-                const kbStyle = document.createElement('style');
-                kbStyle.id = 'mathlive-clavier-style';
-                kbStyle.innerHTML = `
-                .ML__keyboard {
-                    z-index: 100005 !important;
-                    transform: scale(0.85);
-                    transform-origin: bottom center;
-                    box-shadow: 0 -10px 40px rgba(0,0,0,0.4) !important;
-                }
-            `;
-                document.head.appendChild(kbStyle);
-            }
+            // Le clavier de MathLive prend son style dans style.css
+            // (« .ML__keyboard ») : la même règle était aussi injectée ici,
+            // mot pour mot, et une retouche n'aurait changé que l'une des deux.
             let scriptLive = document.getElementById('mathlive-script');
             if (!scriptLive) {
                 scriptLive = document.createElement('script');

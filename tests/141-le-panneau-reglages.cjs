@@ -35,7 +35,7 @@ const ONZE = [
     // panneau : voir plus bas, « un réglage qui ne fait rien n'est pas offert ».
     { nom: 'Le nom sous chaque outil', source: 'rp-libelles', ancienneSeulement: true },
     { nom: 'Afficher la date', source: 'rp-date' },
-    { nom: 'Barre d’outils courte', source: 'rp-barre-courte' },
+    { nom: 'Colonne d’outils courte', source: 'rp-barre-courte' },
     { nom: 'L’encre suit ce qu’elle recouvre', source: 'rp-encre-accrochee' },
     { nom: 'Projeter le PDF dès qu’il arrive', source: 'rp-pdf-en-grand' },
     { nom: 'Une astuce à l’ouverture', source: 'rp-astuces' }

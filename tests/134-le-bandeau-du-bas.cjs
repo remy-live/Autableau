@@ -295,7 +295,8 @@ module.exports = async function (browser) {
         await new Promise(k => setTimeout(k, 350));
         arrive['btn-redo'] = nb() > avantRedo;
         const vu = (id) => {
-            const e = document.getElementById(id);
+            // La copie de la colonne : elle ne porte plus l'id de l'original.
+            const e = document.querySelector('#system-toolbar-main [data-copie-de="' + id + '"]');
             if (!e) return false;
             const r = e.getBoundingClientRect();
             return getComputedStyle(e).display !== 'none' && r.width > 2 && r.height > 2;
@@ -342,7 +343,7 @@ module.exports = async function (browser) {
         const etat = () => ({
             bande: vu('#bande-bas .bb-copie[data-source="btn-undo"]')
                 && !document.body.classList.contains('bandes-rentrees'),
-            colonne: vu('#system-toolbar-main #btn-undo')
+            colonne: vu('#system-toolbar-main [data-copie-de="btn-undo"]')
         });
         const rendues = etat();
         window.rentrerLesBandes(true);

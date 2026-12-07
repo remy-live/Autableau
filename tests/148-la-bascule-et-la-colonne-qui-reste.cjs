@@ -116,7 +116,7 @@ const VU = () => {
         zoom: (typeof zoom !== 'undefined') ? +zoom.toFixed(4) : -1,
         coin, doublons,
         // « ANNULER », OÙ QU'IL SOIT : dans la colonne, ou recopié dans la bande.
-        annuler: [...document.querySelectorAll('#system-toolbar-main #btn-undo, #bande-bas [data-source="btn-undo"]')]
+        annuler: [...document.querySelectorAll('#system-toolbar-main [data-copie-de="btn-undo"], #bande-bas [data-source="btn-undo"]')]
             .filter(e => {
                 const b = e.getBoundingClientRect(), cs = getComputedStyle(e);
                 return b.width > 2 && cs.display !== 'none' && b.bottom <= innerHeight && b.top >= 0;

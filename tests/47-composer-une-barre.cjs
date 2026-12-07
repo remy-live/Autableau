@@ -575,7 +575,9 @@ module.exports = async function (browser) {
     // barre de style, auprès de sa couleur et de son épaisseur, et la
     // machinerie de l'appui maintenu est partie avec.
     const plusDArbitrage = await page.evaluate(async () => {
-        const b = document.getElementById('btn-surligneur');
+        // La copie de la colonne, celle qu'on voit : elle ne porte plus l'id.
+        const b = document.querySelector('#system-toolbar-main [data-copie-de="btn-surligneur"]')
+            || document.getElementById('btn-surligneur');
         const r = b.getBoundingClientRect();
         const x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2);
         const env = (type, cx, cy, cible) => (cible || window).dispatchEvent(new PointerEvent(type,

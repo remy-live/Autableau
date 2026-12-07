@@ -15,7 +15,7 @@
    Le « !important » n'est pas un caprice : il faut battre les vingt-six.
    ========================================================================== */
 :focus-visible {
-    outline: 3px solid var(--accent, #6c5ce7) !important;
+    outline: 3px solid var(--accent) !important;
     outline-offset: 2px !important;
     border-radius: 4px;
 }
@@ -155,9 +155,20 @@
     --texte: var(--ink);
     --texte-doux: var(--muted);
     --surface-douce: var(--bg);
+    /* L'ENCRE DE L'ACCENT, pour un texte posé sur « --accent-soft » : le
+       violet de l'accent y manque de contraste, un violet plus profond tient. */
+    --accent-ink: #4b3fd0;
 }
 
 body.dark-mode {
+    /* LES ALIAS SE RÉSOLVENT LÀ OÙ ILS SONT DÉCLARÉS. « --texte: var(--ink) »,
+       posé sur la racine, y prend l'encre CLAIRE de la racine, et c'est cette
+       valeur déjà calculée que le corps hérite : le mode sombre ne la
+       changeait pas. On les redéclare ici, où « --ink » est sombre. */
+    --texte: var(--ink);
+    --texte-doux: var(--muted);
+    --surface-douce: var(--bg);
+    --accent-ink: #c8c2ff;
     --bg: #1e1e24;
     --surface: rgba(40, 42, 54, 0.92);
     --surface-pleine: #282a36;
@@ -453,9 +464,6 @@ html {
     cursor: -webkit-grabbing;
 }
 
-#board.cursor-text {
-    cursor: text;
-}
 
 #board.cursor-eraser {
     cursor: alias;
@@ -583,6 +591,20 @@ html {
 
 #bar-plugins.drawer-top.closed {
     transform: translate(-50%, -100%) !important;
+}
+
+/* ENTRE LES DEUX COINS (ancienne disposition). « placerLeTiroirDuHautEntreLesCoins »
+   mesure la place entre la boîte de la classe et la barre des pages, et
+   l'écrit ici : le tiroir ne passe plus dessous. Sans ces valeurs — la
+   nouvelle disposition, ou avant la première mesure — tout reste comme avant. */
+body:not(.disposition-nouvelle) #bar-plugins.drawer-top {
+    left: var(--tiroir-haut-centre, 50%) !important;
+    max-width: var(--tiroir-haut-max, calc(100vw - 80px)) !important;
+    min-width: min(480px, var(--tiroir-haut-max, 480px)) !important;
+}
+body:not(.disposition-nouvelle) #bar-plugins.drawer-top .drawer-header {
+    padding-left: var(--gouttiere-gauche, 48px);
+    padding-right: var(--gouttiere-droite, 48px);
 }
 
 #bar-plugins .drawer-header {
@@ -984,6 +1006,13 @@ html {
 .custom-toolbar .cbar-head .c-action.settings { left: 4px; }
 .custom-toolbar .cbar-head .c-action.min { right: 4px; }
 
+/* LA COLONNE SE RÉDUIT PAR LA BANDE, PAS PAR SON TIRET. Dans la nouvelle
+   disposition, le bouton de la bande (« Réduire la colonne des outils ») fait
+   exactement ce que fait ce tiret, sous un autre nom : deux commandes
+   visibles en même temps pour un seul geste. Le tiret reste sur les autres
+   barres, qui n'ont que lui. */
+body.disposition-nouvelle #system-toolbar-main .cbar-head .c-action.min { display: none; }
+
 .custom-toolbar:hover .cbar-head .c-action { opacity: 1; pointer-events: auto; }
 .custom-toolbar:hover .cbar-head::after { opacity: 0; }
 
@@ -1100,7 +1129,7 @@ html {
     grid-column: 1 / -1;
     height: 0;
     margin: 3px 4px;
-    border-top: 1px solid var(--border, #dfe6e9);
+    border-top: 1px solid var(--border);
     pointer-events: none;
 }
 
@@ -1122,8 +1151,8 @@ html {
     padding: 0 4px;
     border: 0;
     border-radius: 7px;
-    background: var(--accent-soft, rgba(108, 92, 231, .1));
-    color: var(--accent-ink, #4b3fd0);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
     font-family: inherit;
     font-size: 11px;
     font-weight: 700;
@@ -1242,7 +1271,7 @@ body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-plus { di
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--surface);
-    color: var(--ink, var(--text-color));
+    color: var(--ink);
     font: inherit;
     font-size: 13px;
 }
@@ -1269,17 +1298,17 @@ body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-plus { di
     border: 1px solid transparent;
     border-radius: 8px;
     background: none;
-    color: var(--ink, var(--text-color));
+    color: var(--ink);
     cursor: pointer;
 }
 
 .toolbar-menu .barre-icone svg { width: 18px; height: 18px; }
-.toolbar-menu .barre-icone:hover { background: var(--accent-soft, rgba(108, 92, 231, .1)); }
+.toolbar-menu .barre-icone:hover { background: var(--accent-soft); }
 
 .toolbar-menu .barre-icone.choisie {
     border-color: var(--accent);
-    background: var(--accent-soft, rgba(108, 92, 231, .12));
-    color: var(--accent-ink, var(--accent));
+    background: var(--accent-soft);
+    color: var(--accent-ink);
 }
 
 .toolbar-menu .chip-row {
@@ -2890,7 +2919,7 @@ body.cercle-libre .ico-cercle-libre {
 .slider-num {
     width: 44px;
     padding: 3px 4px;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 7px;
     background: transparent;
     color: inherit;
@@ -2909,7 +2938,7 @@ body.cercle-libre .ico-cercle-libre {
 
 .slider-num:focus {
     outline: none;
-    border-color: var(--accent, #6c5ce7);
+    border-color: var(--accent);
     box-shadow: 0 0 0 2px rgba(108, 92, 231, 0.18);
 }
 
@@ -4529,7 +4558,7 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
     font-weight: 700;
     letter-spacing: 0.07em;
     text-transform: uppercase;
-    color: var(--faint, #b2bec3);
+    color: var(--faint);
     white-space: nowrap;
     align-self: center;
     user-select: none;
@@ -4881,7 +4910,7 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
     top: -4px;
     right: -4px;
     font-size: 10px;
-    color: var(--text-muted);
+    color: var(--muted);
     opacity: 0.3;
     transition: all 0.2s;
     cursor: pointer;
@@ -5429,7 +5458,7 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
 }
 
 .tree-item:hover {
-    background: var(--surface-hover);
+    background: var(--accent-soft);
 }
 
 .tree-item.selected {
@@ -5442,7 +5471,7 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
    quand la ligne est aussi celle du tableau ouvert. */
 .tree-item.du-lot {
     background: rgba(108, 92, 231, 0.14);
-    box-shadow: inset 3px 0 0 var(--accent, #6c5ce7);
+    box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .tree-item.du-lot:hover {
@@ -5468,7 +5497,7 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
     border: 1px solid rgba(108, 92, 231, 0.3);
     font-size: 12px;
     font-weight: 600;
-    color: var(--accent, #6c5ce7);
+    color: var(--accent);
 }
 
 .exp-lot-boutons {
@@ -5479,7 +5508,7 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
 .exp-lot-btn {
     border: 1px solid rgba(108, 92, 231, 0.35);
     background: var(--bg, #fff);
-    color: var(--accent, #6c5ce7);
+    color: var(--accent);
     border-radius: 6px;
     padding: 4px 8px;
     font-size: 12px;
@@ -6167,15 +6196,6 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
     resize: none !important;
 }
 
-/* ===== GUIDED TOUR STYLES ===== */
-#guided-tour-overlay {
-    animation: fadeIn 0.2s ease-in;
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
 
 @keyframes slideUp {
     from {
@@ -6557,8 +6577,8 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
 #masque-accrocher.visible { display: flex; }
 
 #masque-accrocher.actif {
-    color: var(--accent, #6c5ce7);
-    border-color: var(--accent, #6c5ce7);
+    color: var(--accent);
+    border-color: var(--accent);
 }
 
 #masque-fermer.visible { display: flex; }
@@ -6713,7 +6733,7 @@ body.libelles-couleur #plugins-grid .btn[data-category="Détente"] { background:
     text-align: left;
     border: none;
     background: transparent;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     font-size: 13px;
     font-weight: 600;
     padding: 7px 9px;
@@ -6761,7 +6781,7 @@ body.libelles-couleur #plugins-grid .btn[data-category="Détente"] { background:
     gap: 3px;
     border: 1px solid transparent;
     background: transparent;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     font-size: 12px;
     font-weight: 600;
     padding: 4px 6px;
@@ -6809,7 +6829,7 @@ body.libelles-couleur #plugins-grid .btn[data-category="Détente"] { background:
 /* Le trait est à l'épaisseur RÉELLE du quadrillage. */
 .reglages-popup .rp-trait {
     width: 26px;
-    background: var(--ink, #2d3436);
+    background: var(--ink);
     border-radius: 2px;
 }
 
@@ -7466,7 +7486,7 @@ body.libelles-couleur #plugins-grid .btn[data-category="Détente"] { background:
     align-items: center;
     gap: 4px;
     font-size: 12px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
 }
 
 .edt-reglage-titre {
@@ -7479,15 +7499,15 @@ body.libelles-couleur #plugins-grid .btn[data-category="Détente"] { background:
 }
 
 .edt-reglage-sep { color: #dfe6e9; }
-.edt-reglage b { color: var(--ink, #2d3436); font-variant-numeric: tabular-nums; }
+.edt-reglage b { color: var(--ink); font-variant-numeric: tabular-nums; }
 
 .edt-pas {
     min-width: 26px;
     height: 26px;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 6px;
     background: transparent;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     font: inherit;
     font-size: 14px;
     line-height: 1;
@@ -7988,14 +8008,21 @@ body.disposition-nouvelle:not(.bandes-rentrees):not(.colonne-en-projection) #doc
     white-space: nowrap;
 }
 
+/* LA CROIX DES FENÊTRES, ET UNE CIBLE POUR LE DOIGT. Le volet se fermait
+   d'un « ✕ » tapé au clavier, sur vingt-deux pixels sur vingt : un autre
+   dessin que toutes les autres croix, et la plus petite cible du volet. */
 #dv-fermer {
     border: none;
     background: transparent;
     color: var(--muted);
     cursor: pointer;
-    font-size: 14px;
-    padding: 2px 5px;
-    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 8px;
 }
 
 #dv-fermer:hover { background: rgba(214, 48, 49, 0.12); color: var(--red); }
@@ -8433,7 +8460,7 @@ body.disposition-nouvelle:not(.bandes-rentrees):not(.colonne-en-projection) #doc
     gap: 7px;
     padding: 7px 12px;
     border-radius: 10px;
-    background: var(--ink, #2d3436);
+    background: var(--ink);
     color: #fff;
     font-size: 12.5px;
     font-weight: 600;
@@ -9126,7 +9153,7 @@ body.disposition-nouvelle:not(.bandes-rentrees):not(.colonne-en-projection) #doc
     flex-direction: column;
     gap: 7px;
     padding: 8px;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 9px;
     background: transparent;
     cursor: pointer;
@@ -9161,7 +9188,7 @@ body.disposition-nouvelle:not(.bandes-rentrees):not(.colonne-en-projection) #doc
 .af-theme .af-nom {
     font-size: 12px;
     font-weight: 600;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
 }
 
 .dark-mode .af-rubrique,
@@ -9426,7 +9453,7 @@ body[data-theme-fenetre="contraste"] {
     background:
         linear-gradient(135deg, transparent 44%, currentColor 44%, currentColor 56%, transparent 56%) no-repeat 3px 3px / 10px 10px,
         linear-gradient(135deg, transparent 44%, currentColor 44%, currentColor 56%, transparent 56%) no-repeat 7px 7px / 6px 6px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
 }
 
 .fen-poignee:hover { opacity: 1; color: var(--accent); }
@@ -9445,7 +9472,7 @@ body[data-theme-fenetre="contraste"] {
     gap: 6px;
     flex-wrap: wrap;
     padding: 7px 12px;
-    border-bottom: 1px solid var(--border, #dfe6e9);
+    border-bottom: 1px solid var(--border);
     background: var(--bg, #f8f9fa);
 }
 
@@ -9453,7 +9480,7 @@ body[data-theme-fenetre="contraste"] {
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.04em;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     flex-shrink: 0;
 }
 
@@ -9463,10 +9490,10 @@ body[data-theme-fenetre="contraste"] {
     gap: 5px;
     max-width: 190px;
     padding: 3px 6px 3px 9px;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 13px;
     background: var(--surface, #fff);
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     font-size: 12px;
     font-family: inherit;
     white-space: nowrap;
@@ -9478,7 +9505,7 @@ body[data-theme-fenetre="contraste"] {
 
 .exp-raccourci:hover {
     border-color: var(--accent);
-    background: var(--accent-soft, rgba(9, 132, 227, 0.08));
+    background: var(--accent-soft);
 }
 
 .exp-raccourci-oter {
@@ -9488,7 +9515,7 @@ body[data-theme-fenetre="contraste"] {
     width: 15px;
     height: 15px;
     border-radius: 50%;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font-size: 13px;
     line-height: 1;
     flex-shrink: 0;
@@ -9616,7 +9643,7 @@ body[data-theme-fenetre="contraste"] {
 }
 
 #class-manager-modal .cm-student-row:hover {
-    background: var(--accent-soft, rgba(108, 92, 231, 0.1));
+    background: var(--accent-soft);
 }
 
 #class-manager-modal .cm-poignee {
@@ -9886,10 +9913,10 @@ body[data-theme-fenetre="contraste"] {
     flex: 1;
     min-width: 0;
     padding: 9px 12px;
-    border: 1px solid var(--border, #bdc3c7);
+    border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--bg, #fff);
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     font-size: 15px;
 }
 
@@ -9897,7 +9924,7 @@ body[data-theme-fenetre="contraste"] {
    plutôt que de replier la phrase — une analyse coupée en deux lignes
    ne se lit plus. */
 #analyse-gram-modal #ag-scene {
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--bg, #fff);
     padding: 14px 16px;
@@ -9915,7 +9942,7 @@ body[data-theme-fenetre="contraste"] {
        entre deux mots pour espérer commencer. Cette bande-là est le fond où
        l'on pose le doigt. */
     padding: 18px 12px;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     /* La fente et le cadre se placent par rapport à elle : sans ce repère,
        ils iraient se caler sur la fenêtre et tomberaient à côté. */
     position: relative;
@@ -9993,7 +10020,7 @@ body[data-theme-fenetre="contraste"] {
 }
 
 #analyse-gram-modal .ag-vide {
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font-size: 14px;
     padding: 24px 0;
     text-align: center;
@@ -10001,7 +10028,7 @@ body[data-theme-fenetre="contraste"] {
 
 #analyse-gram-modal #ag-consigne {
     font-size: 12px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     min-height: 16px;
 }
 
@@ -10009,7 +10036,7 @@ body[data-theme-fenetre="contraste"] {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    border-top: 1px solid var(--border, #dfe6e9);
+    border-top: 1px solid var(--border);
     padding-top: 12px;
 }
 
@@ -10061,7 +10088,7 @@ body[data-theme-fenetre="contraste"] {
     background: var(--surface, #fff);
     border-radius: var(--arrondi);
     box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -10069,9 +10096,9 @@ body[data-theme-fenetre="contraste"] {
 
 #palette-commandes #pal-saisie {
     border: none;
-    border-bottom: 1px solid var(--border, #dfe6e9);
+    border-bottom: 1px solid var(--border);
     background: transparent;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     font-size: 17px;
     padding: 16px 18px;
     outline: none;
@@ -10095,14 +10122,14 @@ body[data-theme-fenetre="contraste"] {
     padding: 9px 12px;
     cursor: pointer;
     text-align: left;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     font-size: 14px;
 }
 
 #palette-commandes .pal-item:hover,
 #palette-commandes .pal-item.actif {
-    background: var(--accent-soft, rgba(108, 92, 231, 0.14));
-    color: var(--accent, #6c5ce7);
+    background: var(--accent-soft);
+    color: var(--accent);
 }
 
 #palette-commandes .pal-nom { flex: 1; min-width: 0; }
@@ -10112,10 +10139,10 @@ body[data-theme-fenetre="contraste"] {
 #palette-commandes .pal-touche {
     font-size: 11px;
     font-weight: 700;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 4px;
     padding: 1px 6px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     background: var(--bg, #fff);
 }
 
@@ -10123,19 +10150,19 @@ body[data-theme-fenetre="contraste"] {
    au lieu de dépendre de la recherche. */
 #palette-commandes .pal-lieu {
     font-size: 11px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     white-space: nowrap;
 }
 
 #palette-commandes .pal-vide,
 #palette-commandes .pal-pied {
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font-size: 12px;
     padding: 14px 18px;
 }
 
 #palette-commandes .pal-pied {
-    border-top: 1px solid var(--border, #dfe6e9);
+    border-top: 1px solid var(--border);
     padding: 8px 18px;
     flex: none;
 }
@@ -10145,7 +10172,7 @@ body[data-theme-fenetre="contraste"] {
 #class-manager-modal .cm-imp-bilan,
 #class-manager-modal .cm-imp-vide {
     font-size: 11px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     margin-top: 8px;
     display: flex;
     align-items: center;
@@ -10156,7 +10183,7 @@ body[data-theme-fenetre="contraste"] {
 #class-manager-modal .cm-imp-lien {
     border: none;
     background: none;
-    color: var(--accent, #6c5ce7);
+    color: var(--accent);
     text-decoration: underline;
     cursor: pointer;
     font-size: 11px;
@@ -10167,7 +10194,7 @@ body[data-theme-fenetre="contraste"] {
 #class-manager-modal .cm-imp {
     margin-top: 8px;
     padding: 10px;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 8px;
     display: flex;
     flex-direction: column;
@@ -10178,7 +10205,7 @@ body[data-theme-fenetre="contraste"] {
 #class-manager-modal .cm-imp-titre,
 #class-manager-modal .cm-imp-resultat {
     font-size: 11px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     display: flex;
     align-items: center;
     gap: 6px;
@@ -10186,9 +10213,9 @@ body[data-theme-fenetre="contraste"] {
 }
 
 #class-manager-modal .cm-imp-autre {
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     background: var(--bg, #fff);
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     border-radius: 5px;
     padding: 2px 7px;
     font-size: 11px;
@@ -10204,7 +10231,7 @@ body[data-theme-fenetre="contraste"] {
 /* Une colonne : son intitulé, et un exemple pris dans le fichier — c'est
    l'exemple qui permet de reconnaître la bonne d'un coup d'œil. */
 #class-manager-modal .cm-imp-col {
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     background: var(--bg, #fff);
     border-radius: 6px;
     padding: 4px 8px;
@@ -10217,14 +10244,14 @@ body[data-theme-fenetre="contraste"] {
 }
 
 #class-manager-modal .cm-imp-col.prise {
-    border-color: var(--accent, #6c5ce7);
+    border-color: var(--accent);
     background: rgba(108, 92, 231, 0.12);
 }
 
 #class-manager-modal .cm-imp-col-titre {
     font-size: 11px;
     font-weight: 600;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -10232,13 +10259,13 @@ body[data-theme-fenetre="contraste"] {
 
 #class-manager-modal .cm-imp-col-ex {
     font-size: 10px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-#class-manager-modal .cm-imp-resultat b { color: var(--ink, #2d3436); }
+#class-manager-modal .cm-imp-resultat b { color: var(--ink); }
 
 /* ============================================================
    ATELIER CARTES
@@ -11023,7 +11050,7 @@ body.en-lecture #board { outline: 3px solid rgba(108, 92, 231, 0.55); outline-of
     flex-direction: column;
     gap: 2px;
     padding: 8px 10px 10px;
-    border-bottom: 1px solid var(--border, #dfe6e9);
+    border-bottom: 1px solid var(--border);
 }
 
 .dv-titre {
@@ -11181,7 +11208,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     width: 30px;
     height: 24px;
     padding: 0;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 6px;
     background: none;
     cursor: pointer;
@@ -11236,9 +11263,9 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     width: 22px;
     height: 22px;
     line-height: 1;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     background: transparent;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     font-size: 11px;
     font-weight: 700;
     padding: 0;
@@ -11339,7 +11366,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     gap: 2px;
     flex-wrap: wrap;
     padding-bottom: 0;
-    border-bottom: 1px solid var(--border, #dfe6e9);
+    border-bottom: 1px solid var(--border);
 }
 
 .cm-class-item {
@@ -11350,7 +11377,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     border: 1px solid transparent;
     border-radius: 9px 9px 0 0;
     background: transparent;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font: inherit;
     font-size: 13px;
     cursor: pointer;
@@ -11359,14 +11386,14 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     margin-bottom: -1px;   /* l'onglet actif mord sur le trait du dessous */
 }
 
-.cm-class-item:hover { background: var(--accent-soft); color: var(--ink, #2d3436); }
+.cm-class-item:hover { background: var(--accent-soft); color: var(--ink); }
 
 /* L'onglet ouvert se rattache à ce qu'il montre : il perd son trait du bas. */
 .cm-class-item.actif {
     background: var(--surface, #fff);
-    color: var(--accent, #6c5ce7);
+    color: var(--accent);
     font-weight: 700;
-    border-color: var(--border, #dfe6e9);
+    border-color: var(--border);
     border-bottom-color: var(--surface, #fff);
 }
 
@@ -11377,7 +11404,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     position: absolute;
     left: -1px; right: -1px; top: -1px;
     height: 3px;
-    background: var(--accent, #6c5ce7);
+    background: var(--accent);
     border-radius: 9px 9px 0 0;
 }
 
@@ -11392,9 +11419,9 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 .cm-class-item.actif .cm-onglet-compte { background: var(--accent-soft); }
 
 .cm-onglet-plus {
-    border: 1px dashed var(--border, #dfe6e9);
+    border: 1px dashed var(--border);
     background: transparent;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     border-radius: 9px;
     width: 30px;
     height: 30px;
@@ -11404,7 +11431,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     flex: 0 0 auto;
 }
 
-.cm-onglet-plus:hover { border-style: solid; color: var(--accent, #6c5ce7); background: var(--accent-soft); }
+.cm-onglet-plus:hover { border-style: solid; color: var(--accent); background: var(--accent-soft); }
 
 .dark-mode .cm-onglet-compte { background: rgba(255, 255, 255, 0.1); }
 
@@ -11412,7 +11439,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
    du même nom ne se distinguent pas sans elle. */
 .tree-classe {
     font-size: 10.5px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     background: var(--accent-soft);
     border-radius: 999px;
     padding: 1px 7px;
@@ -11432,7 +11459,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 }
 
 .tree-action-btn.prete {
-    color: var(--accent, #6c5ce7);
+    color: var(--accent);
 }
 
 /* Les VUES d'une classe : élèves, points, plan. Trois façons de regarder la
@@ -11455,7 +11482,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 .cm-vue {
     border: none;
     background: transparent;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font: inherit;
     font-size: 12.5px;
     font-weight: 600;
@@ -11465,11 +11492,11 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     white-space: nowrap;
 }
 
-.cm-vue:hover { background: var(--accent-soft); color: var(--ink, #2d3436); }
+.cm-vue:hover { background: var(--accent-soft); color: var(--ink); }
 
 .cm-vue.actif {
     background: var(--surface, #fff);
-    color: var(--accent, #6c5ce7);
+    color: var(--accent);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
 
@@ -11481,16 +11508,16 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     list-style: none;
     font-size: 12.5px;
     font-weight: 600;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     padding: 8px 12px;
-    border: 1px dashed var(--border, #dfe6e9);
+    border: 1px dashed var(--border);
     border-radius: 9px;
     margin-top: 4px;
     user-select: none;
 }
 
 .cm-fiche-prive > summary::-webkit-details-marker { display: none; }
-.cm-fiche-prive > summary:hover { color: var(--accent, #6c5ce7); border-color: var(--accent, #6c5ce7); }
+.cm-fiche-prive > summary:hover { color: var(--accent); border-color: var(--accent); }
 .cm-fiche-prive[open] > summary { border-style: solid; margin-bottom: 6px; }
 
 /* ============================================================
@@ -11583,9 +11610,9 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 /* Sans aucune classe, on ne peut rien découvrir : une classe fictive permet
    de voir à quoi ressemble un bilan avant d'avoir saisi trente noms. */
 .cm-onglet-demo {
-    border: 1px dashed var(--accent, #6c5ce7);
+    border: 1px dashed var(--accent);
     background: var(--accent-soft);
-    color: var(--accent, #6c5ce7);
+    color: var(--accent);
     border-radius: 999px;
     padding: 6px 14px;
     font: inherit;
@@ -11623,10 +11650,10 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     align-items: center;
     gap: 6px;
     padding: 5px 11px;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--surface, #fff);
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     font: inherit;
     font-size: 13px;
     font-weight: 600;
@@ -11635,7 +11662,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
 }
 
-#classe-pastille:hover { border-color: var(--accent, #6c5ce7); color: var(--accent, #6c5ce7); }
+#classe-pastille:hover { border-color: var(--accent); color: var(--accent); }
 
 /* L'emploi du temps, juste à côté : même hauteur, même bord, mais rond et
    sans texte — c'est un raccourci vers la grille, pas un second état de la
@@ -11647,7 +11674,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     width: 30px;
     height: 30px;
     padding: 0;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--surface, #fff);
     color: var(--muted);
@@ -11655,7 +11682,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
 }
 
-#classe-edt:hover { border-color: var(--accent, #6c5ce7); color: var(--accent, #6c5ce7); }
+#classe-edt:hover { border-color: var(--accent); color: var(--accent); }
 
 /* UNE ICÔNE, ET LE NOM AU SURVOL.
    « Pour les classes, je préférerais qu'une icône, et quand on passe dessus on
@@ -11691,14 +11718,14 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
    contour prend la couleur d'accent quand il y en a une, et reste discret
    quand il n'y en a pas — « vide » est posé par « majPastilleDeClasse ». */
 #classe-pastille:not(.vide) {
-    border-color: var(--accent, #6c5ce7);
-    box-shadow: 0 0 0 1px var(--accent, #6c5ce7) inset, 0 2px 6px rgba(0, 0, 0, 0.08);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent) inset, 0 2px 6px rgba(0, 0, 0, 0.08);
 }
 /* Un nom de classe peut être long (« 4A — groupe 2 ») : il se coupe plutôt
    que de pousser la pastille sous le tiroir des plugins. */
 #classe-pastille .cp-nom { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #classe-pastille .cp-chevron { font-size: 10px; color: var(--muted); }
-#classe-pastille.vide { color: var(--muted, #636e72); font-weight: 500; }
+#classe-pastille.vide { color: var(--muted); font-weight: 500; }
 
 #classe-menu {
     position: absolute;
@@ -11736,7 +11763,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     text-align: left;
     border: none;
     background: transparent;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     font: inherit;
     font-size: 13px;
     font-weight: 600;
@@ -11748,7 +11775,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     white-space: nowrap;
 }
 
-.cl-ligne.actif .cl-nom { color: var(--accent, #6c5ce7); }
+.cl-ligne.actif .cl-nom { color: var(--accent); }
 .cl-compte { font-size: 11px; font-weight: 500; color: var(--muted); }
 
 .cl-geste {
@@ -11761,7 +11788,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     cursor: pointer;
 }
 
-.cl-geste:hover { background: var(--surface, #fff); border-color: var(--accent, #6c5ce7); }
+.cl-geste:hover { background: var(--surface, #fff); border-color: var(--accent); }
 
 .cl-titre {
     font-size: 10.5px;
@@ -11772,24 +11799,24 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     padding: 6px 9px 4px;
 }
 
-.cl-vide { padding: 10px; font-size: 12.5px; color: var(--muted, #636e72); }
+.cl-vide { padding: 10px; font-size: 12.5px; color: var(--muted); }
 
 .cl-gerer {
     width: 100%;
     border: none;
     background: transparent;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font: inherit;
     font-size: 12px;
     text-align: left;
     padding: 8px 9px;
     border-radius: 8px;
     cursor: pointer;
-    border-top: 1px solid var(--border, #dfe6e9);
+    border-top: 1px solid var(--border);
     margin-top: 4px;
 }
 
-.cl-gerer:hover { background: var(--bg, #f1f2f6); color: var(--ink, #2d3436); }
+.cl-gerer:hover { background: var(--bg, #f1f2f6); color: var(--ink); }
 
 .dark-mode #classe-pastille { background: #2d3436; color: #f1f2f6; border-color: #4a5560; }
 .dark-mode #classe-menu { background: #22282c; border-color: #4a5560; }
@@ -11803,14 +11830,14 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     align-items: center;
     gap: 8px;
     padding: 4px 6px 8px;
-    border-bottom: 1px solid var(--border, #dfe6e9);
+    border-bottom: 1px solid var(--border);
     margin-bottom: 4px;
 }
 
 .cl-retour {
     border: none;
     background: transparent;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font-size: 18px;
     line-height: 1;
     padding: 2px 6px;
@@ -11818,8 +11845,8 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     cursor: pointer;
 }
 
-.cl-retour:hover { background: var(--bg, #f1f2f6); color: var(--ink, #2d3436); }
-.cl-appel-compte { margin-left: auto; font-size: 11.5px; color: var(--muted, #636e72); }
+.cl-retour:hover { background: var(--bg, #f1f2f6); color: var(--ink); }
+.cl-appel-compte { margin-left: auto; font-size: 11.5px; color: var(--muted); }
 
 .cl-appel-liste {
     display: grid;
@@ -11835,7 +11862,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     gap: 6px;
     border: none;
     background: transparent;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     font: inherit;
     font-size: 12.5px;
     text-align: left;
@@ -11856,7 +11883,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     width: 100%;
     border: none;
     background: transparent;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font: inherit;
     font-size: 12px;
     text-align: left;
@@ -11865,7 +11892,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     cursor: pointer;
 }
 
-.cl-aucune:hover { background: var(--bg, #f1f2f6); color: var(--ink, #2d3436); }
+.cl-aucune:hover { background: var(--bg, #f1f2f6); color: var(--ink); }
 
 .dark-mode .cl-eleve { color: #f1f2f6; }
 .dark-mode .cl-eleve:hover { background: rgba(255, 255, 255, 0.06); }
@@ -11883,14 +11910,14 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     line-height: 1;
 }
 
-.cm-onglet-menu:hover { background: var(--accent-soft); color: var(--accent, #6c5ce7); }
+.cm-onglet-menu:hover { background: var(--accent-soft); color: var(--accent); }
 
 .cm-onglet-popup {
     position: fixed;
     z-index: 100060;
     min-width: 208px;
     background: var(--surface, #fff);
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 10px;
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
     padding: 5px;
@@ -11901,7 +11928,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     width: 100%;
     border: none;
     background: transparent;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     font: inherit;
     font-size: 12.5px;
     text-align: left;
@@ -11930,7 +11957,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 .pts-bilan-mode {
     border: none;
     background: transparent;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font: inherit;
     font-size: 11.5px;
     font-weight: 700;
@@ -11940,7 +11967,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     white-space: nowrap;
 }
 
-.pts-bilan-mode.actif { background: var(--surface, #fff); color: var(--accent, #6c5ce7); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.pts-bilan-mode.actif { background: var(--surface, #fff); color: var(--accent); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 
 /* Ce que le bilan met de côté : la barre des modes et la bande des badges. */
 .pts-hors-jeu { display: none !important; }
@@ -11958,7 +11985,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     text-align: center;
     color: #2d3436;
     background: #fff;
-    border: 2px solid var(--accent, #6c5ce7);
+    border: 2px solid var(--accent);
     border-radius: 7px;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
 }
@@ -11976,7 +12003,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     padding: 6px 2px;
 }
 
-.frise-hauteur input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent, #6c5ce7); }
+.frise-hauteur input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
 .frise-hauteur b { min-width: 26px; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ============================================================
@@ -12119,7 +12146,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     padding: 0;
     border: none;
     background: none;
-    color: var(--faint, #b2bec3);
+    color: var(--faint);
     font: inherit;
     font-size: 11px;
     letter-spacing: 0.04em;
@@ -12197,7 +12224,7 @@ body.barre-outils-courte #system-toolbar-main .outil-en-plus { display: none !im
 /* La poignée s'annonce : c'est elle qui rend ce qui manque. */
 body.barre-outils-courte #system-toolbar-main .custom-resizer {
     opacity: 1;
-    color: var(--accent, #6c5ce7);
+    color: var(--accent);
     cursor: nwse-resize;
 }
 
@@ -12288,8 +12315,8 @@ body.focus-mode #bar-document.vertical.visible { transform: translateY(-50%); }
 #bar-document.vertical #doc-total { font-size: 11px; }
 #bar-document.vertical .slider-container input[type="range"] { width: 58px; }
 
-.btn-orienter:hover { color: var(--accent, #6c5ce7); background: #f1f2f6; }
-.btn-orienter.actif { color: var(--accent, #6c5ce7); }
+.btn-orienter:hover { color: var(--accent); background: #f1f2f6; }
+.btn-orienter.actif { color: var(--accent); }
 .dark-mode .btn-orienter:hover { background: #2f3941; }
 
 /* ==========================================================================
@@ -13174,7 +13201,7 @@ body.focus-mode #bar-document.vertical.visible { transform: translateY(-50%); }
     display: flex;
     flex-direction: column;
     background: var(--surface, #fff);
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     border: 1px solid var(--contour);
     border-radius: var(--arrondi);
     box-shadow: var(--ombre-haute);
@@ -13203,7 +13230,7 @@ body.focus-mode #bar-document.vertical.visible { transform: translateY(-50%); }
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.5px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
 }
 
 .compo-champ input,
@@ -13233,7 +13260,7 @@ body.focus-mode #bar-document.vertical.visible { transform: translateY(-50%); }
     border-radius: 9px;
     cursor: pointer;
 }
-.compo-case:hover { background: var(--accent-soft, rgba(108, 92, 231, 0.1)); }
+.compo-case:hover { background: var(--accent-soft); }
 .compo-case input { width: 17px; height: 17px; margin: 0; flex-shrink: 0; cursor: pointer; }
 
 .compo-recherche {
@@ -13247,7 +13274,7 @@ body.focus-mode #bar-document.vertical.visible { transform: translateY(-50%); }
 .compo-compte {
     font-size: 12px;
     font-weight: 700;
-    color: var(--accent, #6c5ce7);
+    color: var(--accent);
     white-space: nowrap;
 }
 
@@ -13264,7 +13291,7 @@ body.focus-mode #bar-document.vertical.visible { transform: translateY(-50%); }
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.6px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     padding: 14px 0 6px;
     position: sticky;
     top: 0;
@@ -13287,8 +13314,8 @@ body.focus-mode #bar-document.vertical.visible { transform: translateY(-50%); }
     font-size: 13.5px;
     line-height: 1.25;
 }
-.compo-outil:hover { background: var(--accent-soft, rgba(108, 92, 231, 0.1)); }
-.compo-outil.coche { background: var(--accent-soft, rgba(108, 92, 231, 0.14)); font-weight: 600; }
+.compo-outil:hover { background: var(--accent-soft); }
+.compo-outil.coche { background: var(--accent-soft); font-weight: 600; }
 .compo-outil input { width: 16px; height: 16px; margin: 0; flex-shrink: 0; cursor: pointer; }
 
 .compo-icone {
@@ -13325,9 +13352,9 @@ body.focus-mode #bar-document.vertical.visible { transform: translateY(-50%); }
     color: inherit;
     cursor: pointer;
 }
-.compo-btn:hover { background: var(--accent-soft, rgba(108, 92, 231, 0.12)); }
-.compo-valider { background: var(--accent, #6c5ce7); border-color: var(--accent, #6c5ce7); color: #fff; }
-.compo-valider:hover { filter: brightness(1.08); background: var(--accent, #6c5ce7); }
+.compo-btn:hover { background: var(--accent-soft); }
+.compo-valider { background: var(--accent); border-color: var(--accent); color: #fff; }
+.compo-valider:hover { filter: brightness(1.08); background: var(--accent); }
 
 /* L'entrée du panneau de réglages d'une barre */
 /* La taille de ses voisins de rangée — la corbeille et la coche — et non le
@@ -13342,11 +13369,11 @@ body.focus-mode #bar-document.vertical.visible { transform: translateY(-50%); }
     padding: 0;
     border-radius: 8px;
     border: none;
-    background: var(--accent-soft, rgba(108, 92, 231, 0.12));
-    color: var(--accent, #6c5ce7);
+    background: var(--accent-soft);
+    color: var(--accent);
     cursor: pointer;
 }
-.compo-ouvrir:hover { background: var(--accent-soft, rgba(108, 92, 231, 0.12)); }
+.compo-ouvrir:hover { background: var(--accent-soft); }
 
 @media (max-width: 640px) {
     .compo-reglages { grid-template-columns: 1fr; }
@@ -13442,7 +13469,7 @@ body.focus-mode #barre-ecran #btn-ecran-suite {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.6px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
 }
 
 .ouje-nom {
@@ -13471,7 +13498,7 @@ body.focus-mode #barre-ecran #btn-ecran-suite {
     line-height: 1.35;
     padding-left: 18px;
     position: relative;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
 }
 
 .ouje-ligne::before {
@@ -13488,7 +13515,7 @@ body.focus-mode #barre-ecran #btn-ecran-suite {
 .ouje-bon::before { background: #00b894; }
 .ouje-attente::before { border: 2px solid var(--muted); }
 .ouje-encours::before { background: #0984e3; animation: oujePulse 1.1s ease-in-out infinite; }
-.ouje-attente { color: var(--muted, #636e72); }
+.ouje-attente { color: var(--muted); }
 
 @keyframes oujePulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .ouje-encours::before { animation: none; } }
@@ -13505,7 +13532,7 @@ body.focus-mode #barre-ecran #btn-ecran-suite {
     color: inherit;
     cursor: pointer;
 }
-.ouje-action:hover { background: var(--accent-soft, rgba(108, 92, 231, 0.12)); }
+.ouje-action:hover { background: var(--accent-soft); }
 
 /* --- L'état, à côté du titre du tableau --- */
 /* LA CIBLE FAIT VINGT-QUATRE PIXELS, MÊME QUAND LE DESSIN EST PLUS PETIT.
@@ -13526,7 +13553,7 @@ body.focus-mode #barre-ecran #btn-ecran-suite {
     border-radius: 999px;
     border: 1px solid var(--contour);
     background: var(--surface, #fff);
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font: inherit;
     font-size: 11.5px;
     font-weight: 600;
@@ -13590,7 +13617,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
 .premier-texte {
     font-size: 14px;
     line-height: 1.6;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     margin-bottom: 18px;
 }
 
@@ -13613,9 +13640,9 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
     color: inherit;
     cursor: pointer;
 }
-.premier-porte:hover { background: var(--accent-soft, rgba(108, 92, 231, 0.12)); border-color: var(--accent); }
+.premier-porte:hover { background: var(--accent-soft); border-color: var(--accent); }
 .premier-porte b { font-size: 15px; }
-.premier-porte span { font-size: 12.5px; color: var(--muted, #636e72); }
+.premier-porte span { font-size: 12.5px; color: var(--muted); }
 
 /* La note de la fenêtre de reprise : ce qu'on craint en cliquant
    « nouveau tableau », c'est de perdre l'heure d'avant. */
@@ -13624,7 +13651,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
     margin-top: 10px;
     font-size: 12.5px;
     line-height: 1.5;
-    color: var(--muted, #636e72);
+    color: var(--muted);
 }
 
 /* ==========================================================
@@ -13639,7 +13666,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
     justify-content: space-between;
     gap: 12px;
     padding: 12px 16px;
-    border-bottom: 1px solid var(--border, #dfe6e9);
+    border-bottom: 1px solid var(--border);
 }
 
 #dictee-modal .dic-titre { font-weight: bold; font-size: 15px; }
@@ -13660,7 +13687,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
     font-size: 15px;
     line-height: 1.5;
     padding: 10px 12px;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 8px;
     resize: vertical;
     font-family: inherit;
@@ -13671,7 +13698,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
 /* Un conseil n'est pas une alerte : la voix compacte marche, elle est juste
    laide. On le dit en gris, pas en orange. */
 #dictee-modal #dic-sansvoix.dic-conseil {
-    color: var(--muted, #636e72);
+    color: var(--muted);
     background: rgba(99, 110, 114, 0.08);
     border-color: rgba(99, 110, 114, 0.22);
 }
@@ -13694,7 +13721,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
 
 #dictee-modal .dic-resume {
     font-size: 13px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     background: rgba(108, 92, 231, 0.07);
     border: 1px dashed rgba(108, 92, 231, 0.30);
     border-radius: 8px;
@@ -13725,13 +13752,13 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
 
 #dictee-modal .dic-niveaux button,
 #dictee-modal .dic-boutons button {
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     background: transparent;
     border-radius: 7px;
     padding: 6px 10px;
     font: inherit;
     font-size: 12px;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     cursor: pointer;
 }
 
@@ -13747,7 +13774,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
 #dictee-modal .dic-ou {
     font-size: 20px;
     font-weight: 700;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     text-align: center;
     min-height: 26px;
     font-variant-numeric: tabular-nums;
@@ -13783,7 +13810,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
     border: 1px solid var(--contour, #dfe6e9);
     border-radius: 8px;
     background: transparent;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font: inherit;
     font-size: 12.5px;
     font-weight: 600;
@@ -13794,8 +13821,8 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
 
 #dictee-modal .dic-plier:hover,
 #dictee-modal .dic-plier:focus-visible {
-    background: var(--accent-soft, rgba(108, 92, 231, 0.08));
-    color: var(--accent, #6c5ce7);
+    background: var(--accent-soft);
+    color: var(--accent);
 }
 
 #dictee-modal .dic-fleche {
@@ -13817,15 +13844,15 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
 #dictee-modal .dic-voix-zone select {
     width: 100%;
     padding: 7px 9px;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 8px;
     font: inherit;
     font-size: 13px;
     background: var(--surface, #fff);
-    color: var(--ink, #2d3436);
+    color: var(--ink);
 }
 
-#dictee-modal .dic-voix-mot { font-size: 11px; color: var(--muted, #636e72); }
+#dictee-modal .dic-voix-mot { font-size: 11px; color: var(--muted); }
 
 #dictee-modal .dic-etiquette {
     font-size: 10px;
@@ -13864,7 +13891,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
     white-space: nowrap;
     min-width: 76px;
     text-align: right;
-    color: var(--ink, #2d3436);
+    color: var(--ink);
 }
 
 .dark-mode #dictee-modal .dic-voix-zone select { background: #2f3941; color: #dfe6e9; border-color: #3d4852; }
@@ -13934,7 +13961,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
 /* AUJOURD'HUI SE VOIT. Sans cela on cherche sa colonne des yeux, et l'on
    remplit le cahier du mauvais jour. */
 .edt-colonne.edt-aujourdhui .edt-titre {
-    color: var(--accent, #6c5ce7);
+    color: var(--accent);
     font-weight: 700;
 }
 .edt-colonne.edt-aujourdhui .edt-jour { background: rgba(108, 92, 231, 0.045); }
@@ -13960,7 +13987,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
     z-index: 200050;
     width: 300px;
     max-width: calc(100vw - 16px);
-    background: var(--surface-pleine, #ffffff);
+    background: var(--surface-pleine);
     border: 1px solid var(--contour);
     border-radius: var(--arrondi);
     box-shadow: var(--contour-ombre);
@@ -14053,7 +14080,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
 .edt-onglet {
     border: none;
     background: transparent;
-    color: var(--ink-doux, #636e72);
+    color: var(--muted);
     font-family: inherit;
     font-size: 14px;
     font-weight: 600;
@@ -14120,7 +14147,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
 #edt-semaine-avant, #edt-semaine-apres { width: 30px; padding: 0; }
 #edt-navigation button:hover { background: var(--accent-soft); color: var(--accent); }
 #edt-semaine-lue { font-weight: 600; min-width: 170px; }
-#edt-semaine-lue.actif { border-color: var(--accent, #6c5ce7); color: var(--accent, #6c5ce7); }
+#edt-semaine-lue.actif { border-color: var(--accent); color: var(--accent); }
 
 /* ==========================================================
    EXPORTER LE CAHIER DE TEXTE
@@ -14188,7 +14215,7 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
-    border: 1px solid var(--bordure, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 8px;
     background: #fff;
     padding: 8px;
@@ -14296,7 +14323,7 @@ body.dark-mode .cdx-apercu { background: #fff; }
     min-height: 30px;
     border: 1px solid var(--contour, rgba(45, 52, 54, 0.18));
     background: var(--surface, #fff);
-    color: var(--ink, #2d3436);
+    color: var(--ink);
     font-size: 17px;
     font-weight: 600;
     border-radius: 8px;
@@ -14948,12 +14975,12 @@ body.rail-en-place #exit-focus-cross { display: none; }
     display: flex; gap: 6px; padding: 8px 12px; flex: none;
     overflow-x: auto; scrollbar-width: none;
     background: var(--surface-douce, #f4f6f7);
-    border-bottom: 1px solid var(--border, #dfe6e9);
+    border-bottom: 1px solid var(--border);
 }
 #fdc-modal #fdc-onglets::-webkit-scrollbar { display: none; }
 #fdc-modal .fdc-onglet {
-    border: 1px solid var(--border, #dfe6e9);
-    background: var(--surface-pleine, #fff);
+    border: 1px solid var(--border);
+    background: var(--surface-pleine);
     color: var(--texte, #2c3e50);
     border-radius: 999px; padding: 6px 14px; font-size: 13px;
     white-space: nowrap; cursor: pointer;
@@ -14968,13 +14995,13 @@ body.rail-en-place #exit-focus-cross { display: none; }
 }
 #fdc-modal #fdc-reglages {
     width: 300px; flex: none; overflow-y: auto; padding: 12px;
-    border-right: 1px solid var(--border, #dfe6e9);
+    border-right: 1px solid var(--border);
     background: var(--surface-douce, #f8f9fa);
     display: flex; flex-direction: column; gap: 10px;
 }
 #fdc-modal .fdc-bloc {
-    background: var(--surface-pleine, #fff);
-    border: 1px solid var(--border, #dfe6e9);
+    background: var(--surface-pleine);
+    border: 1px solid var(--border);
     border-radius: 8px; padding: 10px;
     display: flex; flex-direction: column; gap: 7px;
 }
@@ -14992,8 +15019,8 @@ body.rail-en-place #exit-focus-cross { display: none; }
 #fdc-modal .fdc-ligne select {
     width: 100%; box-sizing: border-box; font: inherit; font-size: 13px;
     padding: 5px 7px; border-radius: 6px;
-    border: 1px solid var(--border, #dfe6e9);
-    background: var(--surface-pleine, #fff); color: var(--texte, #2c3e50);
+    border: 1px solid var(--border);
+    background: var(--surface-pleine); color: var(--texte, #2c3e50);
 }
 #fdc-modal .fdc-ligne textarea { resize: vertical; line-height: 1.35; }
 #fdc-modal .fdc-ligne input:disabled,
@@ -15020,7 +15047,7 @@ body.rail-en-place #exit-focus-cross { display: none; }
     #fdc-modal #fdc-corps { flex-direction: column; }
     #fdc-modal #fdc-reglages {
         width: auto; max-height: 38%; border-right: none;
-        border-bottom: 1px solid var(--border, #dfe6e9);
+        border-bottom: 1px solid var(--border);
     }
 }
 
@@ -15030,16 +15057,16 @@ body.rail-en-place #exit-focus-cross { display: none; }
 #fdc-modal .fdc-teintes.eteint { opacity: .4; pointer-events: none; }
 #fdc-modal .fdc-teinte {
     width: 24px; height: 24px; border-radius: 6px; cursor: pointer;
-    border: 1px solid var(--border, #dfe6e9); padding: 0;
+    border: 1px solid var(--border); padding: 0;
 }
 #fdc-modal .fdc-teinte.choisie {
     border: 2px solid #2c3e50;
-    box-shadow: 0 0 0 2px var(--surface-pleine, #fff) inset;
+    box-shadow: 0 0 0 2px var(--surface-pleine) inset;
 }
 #fdc-modal .fdc-teinte-libre {
     width: 28px; height: 24px; padding: 0; cursor: pointer;
-    border: 1px solid var(--border, #dfe6e9); border-radius: 6px;
-    background: var(--surface-pleine, #fff);
+    border: 1px solid var(--border); border-radius: 6px;
+    background: var(--surface-pleine);
 }
 
 /* ==========================================================================
@@ -15125,8 +15152,8 @@ body.rail-en-place #exit-focus-cross { display: none; }
     top: 10vh; left: 0;
     width: min(80vw, 70vh);
     height: 78vh;
-    background: var(--surface-pleine, #ffffff);
-    border: 1px solid var(--border, #bdc3c7);
+    background: var(--surface-pleine);
+    border: 1px solid var(--border);
     border-radius: 14px;
     box-shadow: 0 20px 60px rgba(0, 0, 0, .4);
     display: flex;
@@ -15193,7 +15220,7 @@ body.rail-en-place #exit-focus-cross { display: none; }
     color: var(--texte-doux, #7f8c8d);
 }
 /* Le cadran reprend le dessin du petit : mêmes traits, même axe. */
-#horloge-en-grand .th-cadran { fill: var(--surface-pleine, #fff); stroke: var(--texte, #2c3e50); stroke-width: .7; }
+#horloge-en-grand .th-cadran { fill: var(--surface-pleine); stroke: var(--texte, #2c3e50); stroke-width: .7; }
 #horloge-en-grand .th-reperes line { stroke: var(--texte-doux, #7f8c8d); stroke-width: .5; stroke-linecap: round; }
 #horloge-en-grand .th-reperes line.th-quart { stroke: var(--texte, #2c3e50); stroke-width: .9; }
 #horloge-en-grand .th-heure,
@@ -15222,8 +15249,8 @@ body.rail-en-place #exit-focus-cross { display: none; }
     transform: translateX(-50%);
     width: min(1060px, 92vw);
     height: min(640px, 74vh);
-    background: var(--surface-pleine, #ffffff);
-    border: 1px solid var(--border, #dfe6e9);
+    background: var(--surface-pleine);
+    border: 1px solid var(--border);
     border-radius: 16px;
     box-shadow: 0 18px 50px rgba(0, 0, 0, .22);
     /* La visibilité appartient au script, et à lui seul : la fenêtre n'est
@@ -15253,7 +15280,7 @@ body.rail-en-place #exit-focus-cross { display: none; }
     box-sizing: border-box;
     padding: 12px 10px;
     background: var(--surface-douce, #f8f9fa);
-    border-right: 1px solid var(--border, #dfe6e9);
+    border-right: 1px solid var(--border);
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -15280,8 +15307,8 @@ body.rail-en-place #exit-focus-cross { display: none; }
 #catalogue .cat-famille:hover { background: rgba(99, 110, 114, .1); }
 
 #catalogue .cat-famille.choisie {
-    background: var(--accent-soft, #ece9ff);
-    color: var(--accent, #6c5ce7);
+    background: var(--accent-soft);
+    color: var(--accent);
     font-weight: 600;
 }
 
@@ -15302,12 +15329,12 @@ body.rail-en-place #exit-focus-cross { display: none; }
 
 #catalogue .cat-famille.choisie .cat-n {
     background: rgba(108, 92, 231, .18);
-    color: var(--accent, #6c5ce7);
+    color: var(--accent);
 }
 
 #catalogue .cat-trait {
     height: 1px;
-    background: var(--border, #dfe6e9);
+    background: var(--border);
     margin: 8px 6px;
 }
 
@@ -15324,7 +15351,7 @@ body.rail-en-place #exit-focus-cross { display: none; }
     align-items: center;
     gap: 14px;
     padding: 14px 16px;
-    border-bottom: 1px solid var(--border, #dfe6e9);
+    border-bottom: 1px solid var(--border);
 }
 
 /* LA RECHERCHE EST DANS LE CATALOGUE, pas à côté : on ne multiplie pas les
@@ -15338,7 +15365,7 @@ body.rail-en-place #exit-focus-cross { display: none; }
     gap: 10px;
     height: 40px;
     padding: 0 14px;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 10px;
     color: var(--texte-doux, #636e72);
 }
@@ -15429,8 +15456,8 @@ body.rail-en-place #exit-focus-cross { display: none; }
     flex-direction: column;
     gap: 2px;
     padding: 7px;
-    background: var(--surface-pleine, #ffffff);
-    border: 1px solid var(--border, #dfe6e9);
+    background: var(--surface-pleine);
+    border: 1px solid var(--border);
     border-radius: 11px;
     box-shadow: 0 10px 26px rgba(0, 0, 0, .18);
 }
@@ -15459,7 +15486,7 @@ body.rail-en-place #exit-focus-cross { display: none; }
 #catalogue .cat-barre:hover { background: rgba(99, 110, 114, .12); }
 
 #catalogue .cat-barre-neuve {
-    color: var(--accent, #6c5ce7);
+    color: var(--accent);
     font-weight: 600;
 }
 
@@ -15472,9 +15499,9 @@ body.rail-en-place #exit-focus-cross { display: none; }
     min-height: 86px;
     box-sizing: border-box;
     padding: 11px 12px;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 11px;
-    background: var(--surface-pleine, #ffffff);
+    background: var(--surface-pleine);
     color: var(--texte, #2d3436);
     font-family: inherit;
     text-align: left;
@@ -15482,7 +15509,7 @@ body.rail-en-place #exit-focus-cross { display: none; }
 }
 
 #catalogue .cat-carte:hover {
-    border-color: var(--accent, #6c5ce7);
+    border-color: var(--accent);
     box-shadow: 0 4px 14px rgba(0, 0, 0, .09);
 }
 
@@ -15507,9 +15534,9 @@ body.rail-en-place #exit-focus-cross { display: none; }
 /* « MES BARRES » : un groupe par ligne entière, ses onglets dessous. */
 #catalogue .cat-groupe {
     grid-column: 1 / -1;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 11px;
-    background: var(--surface-pleine, #ffffff);
+    background: var(--surface-pleine);
     padding: 10px 12px;
     display: flex;
     flex-direction: column;
@@ -15542,7 +15569,7 @@ body.rail-en-place #exit-focus-cross { display: none; }
 #catalogue .cat-groupe-btn {
     min-height: 32px;
     padding: 0 12px;
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 8px;
     background: none;
     color: var(--texte, #2d3436);
@@ -15552,7 +15579,7 @@ body.rail-en-place #exit-focus-cross { display: none; }
     cursor: pointer;
 }
 
-#catalogue .cat-groupe-btn:hover { border-color: var(--accent, #6c5ce7); color: var(--accent, #6c5ce7); }
+#catalogue .cat-groupe-btn:hover { border-color: var(--accent); color: var(--accent); }
 
 #catalogue .cat-groupe-onglets { display: flex; flex-direction: column; gap: 2px; }
 
@@ -15562,7 +15589,7 @@ body.rail-en-place #exit-focus-cross { display: none; }
     gap: 9px;
     min-height: 36px;
     padding: 0 4px;
-    border-top: 1px solid var(--border, #dfe6e9);
+    border-top: 1px solid var(--border);
 }
 
 #catalogue .cat-onglet-icone { display: flex; width: 18px; height: 18px; color: var(--texte-doux, #636e72); }
@@ -15866,7 +15893,7 @@ body.disposition-nouvelle #bande-bas.portes-en-icones .bb-barres-nombre {
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--muted, #636e72);
+    color: var(--muted);
 }
 #bb-liste-barres .bb-lb-liste {
     list-style: none;
@@ -15913,7 +15940,7 @@ body.disposition-nouvelle #bande-bas.portes-en-icones .bb-barres-nombre {
 #bb-liste-barres .bb-lb-onglets,
 #bb-liste-barres .bb-lb-rouvrir {
     flex: none;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font-size: 12px;
 }
 
@@ -15932,7 +15959,9 @@ body.disposition-nouvelle .bb-btn[aria-disabled="true"] {
 /* Annuler et Refaire, grisés quand il n'y a rien de leur côté — dans la
    colonne de l'ancienne disposition aussi (« majAnnulerRefaire »). */
 #btn-undo[aria-disabled="true"],
-#btn-redo[aria-disabled="true"] {
+#btn-redo[aria-disabled="true"],
+[data-copie-de="btn-undo"][aria-disabled="true"],
+[data-copie-de="btn-redo"][aria-disabled="true"] {
     opacity: .35;
 }
 
@@ -16021,8 +16050,8 @@ body.disposition-nouvelle .bb-outil {
    148), et cette règle fait le reste d'elle-même : bandes rentrées, elle ne
    s'applique plus, et la colonne montre les siens. Un seul « annuler »
    visible dans chaque état, et jamais zéro. */
-body.disposition-nouvelle:not(.bandes-rentrees) #system-toolbar-main #btn-undo,
-body.disposition-nouvelle:not(.bandes-rentrees) #system-toolbar-main #btn-redo {
+body.disposition-nouvelle:not(.bandes-rentrees) #system-toolbar-main [data-copie-de="btn-undo"],
+body.disposition-nouvelle:not(.bandes-rentrees) #system-toolbar-main [data-copie-de="btn-redo"] {
     display: none !important;
 }
 
@@ -16049,6 +16078,17 @@ body.disposition-nouvelle .bb-instrument.bb-mini {
 body.disposition-nouvelle .bb-instrument.bb-mini svg {
     width: 12px;
     height: 12px;
+}
+
+/* SA ZONE D'APPUI PREND LA MARGE QUI LE SUIT. Vingt pixels de large, c'est
+   peu pour un doigt sur un tableau blanc ; l'élargir pousserait toute la
+   rangée, et à 1024 pixels chaque pixel est compté (chapitre 154). Les
+   quatre pixels de marge à sa droite n'appartiennent à personne : ils sont
+   à lui. */
+body.disposition-nouvelle .bb-instrument.bb-mini::after {
+    /* Au-dessus et au-dessous, la même rallonge que tous les boutons de la
+       bande (« .bb-btn::after ») : seule la droite change. */
+    right: -4px;
 }
 
 /* LE CŒUR : au trait, et rouge au survol seulement. */
@@ -16631,7 +16671,7 @@ body.disposition-nouvelle #barre-ecran {
 
 body.disposition-nouvelle #barre-ecran button,
 body.disposition-nouvelle #ecran-pages {
-    border: 1px solid var(--border, #dfe6e9);
+    border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--surface, #fff);
     color: var(--muted);
@@ -16643,15 +16683,15 @@ body.disposition-nouvelle #ecran-pages {
    déjà — une seconde règle ici ne changeait rien, mesuré.) */
 
 body.disposition-nouvelle #barre-ecran button:not(:disabled):hover {
-    border-color: var(--accent, #6c5ce7);
-    color: var(--accent, #6c5ce7);
+    border-color: var(--accent);
+    color: var(--accent);
     background: var(--surface, #fff);
 }
 
 body.disposition-nouvelle #barre-ecran button.actif,
 body.disposition-nouvelle #barre-ecran button[aria-pressed="true"] {
-    border-color: var(--accent, #6c5ce7);
-    color: var(--accent, #6c5ce7);
+    border-color: var(--accent);
+    color: var(--accent);
 }
 
 body.disposition-nouvelle #ecran-sep,
@@ -16753,7 +16793,7 @@ body.disposition-nouvelle .bh-seance-champ {
     height: 28px;
     padding: 0 8px;
     margin-left: -6px;
-    border: 1px solid var(--accent, #6c5ce7);
+    border: 1px solid var(--accent);
     border-radius: 6px;
     background: var(--surface, #fff);
     outline: none;
@@ -16943,7 +16983,7 @@ body.disposition-nouvelle:not(.bandes-rentrees) #dock {
 }
 #bb-recherche .bb-r-mot {
     padding: 8px 10px;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font-size: 13px;
 }
 #bb-recherche .bb-r-trouve {
@@ -16985,7 +17025,7 @@ body.disposition-nouvelle:not(.bandes-rentrees) #dock {
 }
 #bb-recherche .bb-r-famille {
     flex: none;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     font-size: 12px;
 }
 #bb-recherche .bb-r-etoile {
@@ -16998,7 +17038,7 @@ body.disposition-nouvelle:not(.bandes-rentrees) #dock {
     border: 0;
     border-radius: 8px;
     background: transparent;
-    color: var(--muted, #636e72);
+    color: var(--muted);
     cursor: pointer;
 }
 #bb-recherche .bb-r-etoile:hover { color: var(--accent); }
@@ -17010,7 +17050,7 @@ body.disposition-nouvelle:not(.bandes-rentrees) #dock {
     gap: 8px;
     padding: 8px 12px;
     border-top: 1px solid var(--border);
-    color: var(--muted, #636e72);
+    color: var(--muted);
 }
 /* Le champ est seul dans sa bulle : c'est la ligne entière qui dit qu'on y
    écrit, pas un second cadre violet dans le premier. */
@@ -17273,7 +17313,7 @@ body.disposition-nouvelle.bandes-rentrees #board {
 /* UN RÉGLAGE ALLUMÉ SE VOIT. Savoir que le tableau sombre est déjà mis
    évite de l'éteindre en croyant l'allumer, devant la classe. */
 #panneau-reglages .ps-allume {
-    color: var(--accent-ink, #4b3fd0);
+    color: var(--accent-ink);
     font-weight: 600;
 }
 

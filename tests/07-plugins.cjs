@@ -1014,15 +1014,22 @@ module.exports = async function (browser) {
         await new Promise(ok => setTimeout(ok, 350));
         // Les rubriques des onglets, elles, doivent retrouver le centre du
         // tiroir : c'est ce que la gouttière des deux côtés leur rend.
-        const onglets = [...document.querySelectorAll('#plugin-tabs .btn')].map(x => x.getBoundingClientRect());
-        const centreOnglets = (onglets[0].left + onglets[onglets.length - 1].right) / 2;
+        // RANGÉE PAR RANGÉE. Quand le tiroir s'étrécit entre ses deux coins,
+        // les rubriques passent à la ligne : la gauche de la première rangée et
+        // la droite de la dernière ne disent plus où est le centre.
+        const onglets = [...document.querySelectorAll('#plugin-tabs .btn')]
+            .map(x => x.getBoundingClientRect()).filter(q => q.width > 0);
+        const rangs = {};
+        onglets.forEach(q => { const k = Math.round(q.top); (rangs[k] = rangs[k] || []).push(q); });
+        const centresDesRangs = Object.values(rangs).map(rs =>
+            (Math.min(...rs.map(q => q.left)) + Math.max(...rs.map(q => q.right))) / 2);
         return {
             memeColonne: Math.abs(l.x - p.x) <= 1,
             lunSousLautre: p.top >= l.bottom - 1,
             hautTiroir: Math.round(tiroir.height),
             basColonne: Math.round(c.getBoundingClientRect().bottom - tiroir.top),
             marge, pire,
-            ecartAuCentre: Math.round(Math.abs(centreOnglets - (tiroir.left + tiroir.width / 2)))
+            ecartAuCentre: Math.round(Math.max(...centresDesRangs.map(c => Math.abs(c - (tiroir.left + tiroir.width / 2)))))
         };
     });
     r.verifie('la loupe et le « ⋯ » sont dans la même colonne, l\'un sous l\'autre',
@@ -1121,10 +1128,20 @@ module.exports = async function (browser) {
             el.style.display = 'none';
         });
     });
+    // ET L'ON LAISSE PASSER DEUX IMAGES. Ce qu'on vient de cacher bordait le
+    // tiroir du haut, qui se replace entre ses deux coins à l'image suivante :
+    // mesuré dans la même image, le bouton visé n'était plus sous le pointeur
+    // au moment de l'appui.
+    await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    await page.waitForTimeout(100);
     const attraper = async (dx) => {
         const ou = await page.evaluate(() => {
             const g = document.getElementById('plugins-grid');
-            g.style.display = 'grid';
+            // LA GRILLE COMME L'APPLICATION LA MONTRE : en « flex ». Forcée en
+            // « grid », elle prenait une autre forme le temps de la mesure ;
+            // l'application la remettait en « flex » avant l'appui, et le
+            // bouton visé n'était plus sous le pointeur.
+            if (getComputedStyle(g).display === 'none' || g.style.display === 'grid') g.style.display = 'flex';
             const b = [...g.querySelectorAll('.btn')]
                 .find(x => getComputedStyle(x).display !== 'none'
                         && x.getBoundingClientRect().width > 8);

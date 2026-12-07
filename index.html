@@ -6,8 +6,8 @@
     <!-- CETTE PAGE-CI NE SE GARDE PAS EN CACHE.
          « Le lecteur de dictée a deux étages » — il ne les avait plus depuis
          des heures, mais le navigateur servait une page d'avant. Tout le
-         dépôt est protégé par des numéros de version — « style.css?v=304 »,
-         « script.js?v=517 » — et ces numéros sont écrits DANS CETTE PAGE.
+         dépôt est protégé par des numéros de version — « style.css?v=306 »,
+         « script.js?v=519 » — et ces numéros sont écrits DANS CETTE PAGE.
          Gardée en cache, elle réclame les anciens fichiers : le mécanisme
          entier ne sert alors à rien, et l'on croit un correctif absent quand
          il est simplement pas encore reçu. La page se revalide donc à chaque
@@ -43,7 +43,7 @@
     <script src="./lib/localforage/localforage.min.js?v=1"></script>
     <script src="./lib/qrcode/qrcode.min.js?v=1"></script>
     <script src="./lib/fonts/nunito-base64.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=304">
+    <link rel="stylesheet" href="style.css?v=306">
 
     <!-- S'INSTALLER, POUR OUVRIR LES PDF DEPUIS WINDOWS.
          « Comment faire pour ouvrir un PDF par défaut avec Au Tableau, ou le
@@ -356,7 +356,7 @@
     <div id="doc-volet">
         <div class="dv-tete">
             <strong id="dv-nom">Document</strong>
-            <button id="dv-fermer" data-tooltip="Fermer le volet">✕</button>
+            <button id="dv-fermer" data-tooltip="Fermer le volet" aria-label="Fermer le volet"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
         </div>
         <input type="search" id="dv-chercher" placeholder="Chercher…" aria-label="Chercher dans le document">
         <!-- LES REGLAGES DE LA PAGE VIVENT ICI, et non plus dans la barre.
@@ -3851,7 +3851,7 @@
              ce qu'un glissement va faire — deplacer le cadre, ou faire
              coulisser la page dedans. -->
         <button class="doc-btn doc-mode" id="doc-mode-bascule"
-            data-tooltip="Glisser déplace le CADRE — cliquez pour faire coulisser la page à la place">
+            data-tooltip="Glisser déplace le cadre — cliquez pour faire coulisser la page à la place">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round" id="icone-mode-doc"></svg></button>
         </span>
@@ -4576,15 +4576,15 @@
     <!-- Le fond de carte du monde (Natural Earth, domaine public) est livré
          avec l'application : la géographie doit marcher sans connexion. -->
     <script src="./lib/maps/monde.js?v=1"></script>
-    <script src="script.js?v=517"></script>
+    <script src="script.js?v=519"></script>
     <script src="pc-figures.js?v=1"></script>
-    <script src="plugin.js?v=144"></script>
-    <script src="./lib/documents/documents.js?v=2"></script>
+    <script src="plugin.js?v=145"></script>
+    <script src="./lib/documents/documents.js?v=3"></script>
     <script src="./lib/cloud/explorateur.js?v=7"></script>
     <script src="./lib/cloud/config.js?v=1"></script>
-    <script src="./lib/cloud/drive.js?v=7"></script>
+    <script src="./lib/cloud/drive.js?v=8"></script>
     <script src="./lib/cloud/nextcloud.js?v=3"></script>
-    <script src="./lib/cloud/dropbox.js?v=2"></script>
+    <script src="./lib/cloud/dropbox.js?v=3"></script>
     <script>
         if (window.location.search.includes('admin=true')) {
             document.getElementById('btn-floating-record').style.display = 'flex';
