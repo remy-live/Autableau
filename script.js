@@ -6452,7 +6452,16 @@ function boiteDuTexte(t) {
 }
 
 // --- 1. L'Algorithme Magique de Recadrage ---
-function getAutoBoundingBox(padding = 40) {
+//
+// CE QUE COUVRE LE DESSIN, EN COORDONNÉES DU TABLEAU. Une seule mesure, pour
+// l'export ET pour « Tout voir ». « Quand on met l'icône Tout voir, il ne
+// prend pas en compte le rayon des cercles et ne montre pas tous les
+// cercles. » « Tout voir » tenait sa propre liste : elle prenait le centre
+// d'un cercle et le point de son bord — un seul côté —, et oubliait le reste
+// du rond, les queues de bulles, les flèches des légendes, les images
+// penchées. L'export, lui, savait tout cela depuis longtemps. Deux listes
+// divergent toujours ; il n'y en a plus qu'une.
+function boiteDesDessins() {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     let hasContent = false;
 
@@ -6507,17 +6516,23 @@ function getAutoBoundingBox(padding = 40) {
     });
 
     // Si la page est vide, on crée une fausse zone au milieu
-    if (!hasContent) return {
+    if (!hasContent) return null;
+    return { x: minX, y: minY, l: maxX - minX, h: maxY - minY };
+}
+
+function getAutoBoundingBox(padding = 40) {
+    const b = boiteDesDessins();
+    if (!b) return {
         startX: canvas.width / 2 - 200, startY: canvas.height / 2 - 200,
         endX: canvas.width / 2 + 200, endY: canvas.height / 2 + 200
     };
 
     // On convertit les coordonnées logiques en coordonnées écran (Zoom & Pan)
     return {
-        startX: (minX - padding) * zoom + panX,
-        startY: (minY - padding) * zoom + panY,
-        endX: (maxX + padding) * zoom + panX,
-        endY: (maxY + padding) * zoom + panY
+        startX: (b.x - padding) * zoom + panX,
+        startY: (b.y - padding) * zoom + panY,
+        endX: (b.x + b.l + padding) * zoom + panX,
+        endY: (b.y + b.h + padding) * zoom + panY
     };
 }
 
@@ -53701,14 +53716,12 @@ function boiteDuTravail() {
         if (x < minX) minX = x; if (x > maxX) maxX = x;
         if (y < minY) minY = y; if (y > maxY) maxY = y;
     };
-    const boite = (b) => { if (b) { prendre(b.bx, b.by); prendre(b.bx + b.bw, b.by + b.bh); } };
-
-    (points || []).forEach(p => prendre(p.x, p.y));
-    (freehands || []).concat(curves || []).forEach(f => (f.points || []).forEach(p => prendre(p.x, p.y)));
-    (images || []).forEach(o => { prendre(o.x, o.y); prendre(o.x + o.w, o.y + o.h); });
-    (texts || []).forEach(o => boite(getItemLogicalBounds('text', o)));
+    // Le dessin, mesuré comme pour l'export (voir « boiteDesDessins ») —
+    // cercles entiers compris. Les post-it n'y sont pas : ce sont des
+    // fenêtres posées sur le tableau, qu'on ramène à l'écran aussi.
+    const dessin = boiteDesDessins();
+    if (dessin) { prendre(dessin.x, dessin.y); prendre(dessin.x + dessin.l, dessin.y + dessin.h); }
     (htmlPostits || []).forEach(o => { prendre(o.x, o.y); prendre(o.x + (o.w || 200), o.y + (o.h || 150)); });
-    (arcs || []).forEach(a => { prendre(a.cx - a.radius, a.cy - a.radius); prendre(a.cx + a.radius, a.cy + a.radius); });
 
     if (minX === Infinity) return null;
     return { x: minX, y: minY, l: maxX - minX, h: maxY - minY };
@@ -53784,6 +53797,45 @@ function bandeauxDeLEcran() {
 const ZOOM_TOUT_VOIR_MAX = 2;    // au-delà, « tout voir » ne montre plus que du gros
 const ZOOM_TOUT_VOIR_MIN = 0.05;
 
+// CE QUI EST POSÉ SUR LE TABLEAU, BORD PAR BORD, en pixels de la toile.
+// « Tout voir » ne laissait de place qu'aux anciens tiroirs : dans la
+// nouvelle disposition, un dessin large finissait sous la colonne d'outils —
+// on « voyait tout », sauf ce qui était dessous.
+function lesMeublesDuCadre(canvas) {
+    const { enHaut, enBas } = bandeauxDeLEcran();
+    const m = { gauche: 0, droite: 0, enHaut, enBas };
+    const toile = canvas.getBoundingClientRect();
+    const L = canvas.clientWidth || window.innerWidth;
+    const vu = (el) => !!el && el.getClientRects().length > 0
+        && getComputedStyle(el).visibility !== 'hidden';
+    // Le rail de la projection, quand il réserve un bord.
+    if (typeof cadreUtile === 'function') {
+        const c = cadreUtile();
+        m.gauche = c.x; m.droite = Math.max(0, L - c.x - c.L);
+    }
+    // LES BANDES N'ONT RIEN À RÉSERVER EN PLUS — essayé, et le sabotage l'a
+    // dit : la toile s'arrête déjà au-dessus de celle du bas, et celle du
+    // haut (38 px) tient sous les trente pixels de « bandeauxDeLEcran » plus
+    // la marge, qui ne descend jamais sous vingt-quatre.
+    // LA COLONNE D'OUTILS, du côté où elle est rangée. Réduite, elle n'est
+    // plus à l'écran (« vu » le dit) ; posée en travers de l'écran (plus d'un
+    // tiers), elle ne tient plus un bord et l'on ne réserve rien.
+    //
+    // DANS LA NOUVELLE DISPOSITION SEULEMENT : c'est là qu'elle tient un
+    // bord. Dans l'ancienne, elle flotte où on l'a posée, et le cadrage
+    // symétrique y est gardé par le chapitre 37.
+    const col = document.getElementById('system-toolbar-main');
+    const nouvelle = typeof window.dispositionNouvelle === 'function' && window.dispositionNouvelle();
+    if (nouvelle && vu(col)) {
+        const r = col.getBoundingClientRect();
+        if (r.width < L / 3) {
+            if (r.left + r.width / 2 < toile.left + L / 2) m.gauche = Math.max(m.gauche, r.right - toile.left);
+            else m.droite = Math.max(m.droite, toile.right - r.left);
+        }
+    }
+    return m;
+}
+
 function voirToutLeTableau() {
     const canvas = document.getElementById('board');
     if (!canvas) return false;
@@ -53792,7 +53844,7 @@ function voirToutLeTableau() {
 
     const L = canvas.clientWidth || window.innerWidth;
     const H = canvas.clientHeight || window.innerHeight;
-    const { enHaut, enBas } = bandeauxDeLEcran();
+    const { gauche, droite, enHaut, enBas } = lesMeublesDuCadre(canvas);
     const marge = Math.max(24, Math.round(Math.min(L, H) * 0.05));
 
     const boite = boiteDuTravail();
@@ -53805,13 +53857,13 @@ function voirToutLeTableau() {
         return true;
     }
 
-    const libreL = Math.max(120, L - marge * 2);
+    const libreL = Math.max(120, L - gauche - droite - marge * 2);
     const libreH = Math.max(120, H - enHaut - enBas - marge * 2);
     // Une boîte plate — tout sur une ligne, ou un seul point — donnerait une
     // division par zéro : on lui laisse un pixel de côté.
     const k = Math.min(libreL / Math.max(1, boite.l), libreH / Math.max(1, boite.h));
     zoom = Math.max(ZOOM_TOUT_VOIR_MIN, Math.min(ZOOM_TOUT_VOIR_MAX, k));
-    panX = marge + (libreL - boite.l * zoom) / 2 - boite.x * zoom;
+    panX = gauche + marge + (libreL - boite.l * zoom) / 2 - boite.x * zoom;
     panY = enHaut + marge + (libreH - boite.h * zoom) / 2 - boite.y * zoom;
 
     majCurseurZoom(); majPastilleZoom(); draw();
@@ -55684,7 +55736,11 @@ function laFormeDUneFenetre(el) {
     // sa croix, c'est lui donner un chapeau plus grand qu'elle — et lui
     // prendre le tiers de sa hauteur. Le mot du cours se ferme en cliquant à
     // côté, comme la palette de couleurs.
-    if (el.id === 'edt-mot-du-cours') return false;
+    //
+    // LA LOUPE DES ÉPINGLES NON PLUS. Elle reçut, une demi-seconde après
+    // s'être ouverte, un plein écran, une croix et une poignée d'angle : une
+    // liste qu'on ferme en cliquant à côté, coiffée comme un logiciel.
+    if (el.id === 'edt-mot-du-cours' || el.id === 'bb-recherche') return false;
     const s = getComputedStyle(el);
     if (s.display === 'none' || s.visibility === 'hidden') return false;
     // CE QUI PORTE UNE BARRE DE TITRE EST UNE FENÊTRE, MÊME POSÉE EN
@@ -58877,16 +58933,34 @@ window.addEventListener('load', () => {
         return [...compte.entries()].map(([cat, n]) => ({ cat, n }));
     }
 
+    // ÉPINGLÉ, C'EST LA LISTE DES FAVORIS QUI LE DIT, pas la classe
+    // « is-fav » que la grille pose sur ses boutons : les neuf outils venus
+    // du tiroir ne la portent jamais. On les épinglait, la bande les
+    // montrait, et le catalogue gardait leur étoile éteinte et ne les
+    // comptait pas dans « Favoris ».
+    const idDe = (b) => b.dataset.pluginKey || b.dataset.pluginId
+        || b.getAttribute('data-tooltip') || b.title || '';
+    function estEpingle(b) {
+        const favoris = (typeof getFavoriteToolIds === 'function') ? getFavoriteToolIds() : [];
+        const id = idDe(b);
+        return favoris.includes(typeof normalizePluginId === 'function' ? normalizePluginId(id) : id);
+    }
+
+    // CHERCHER, UNE SEULE FOIS. Le catalogue et la loupe de la bande
+    // (« chercherLesOutils », plus bas) posent la même question ; ils
+    // reçoivent la même réponse, accents et autres noms compris.
+    const repond = (b, q) => {
+        const texte = cherchableDe(b);
+        return q.every(mot => texte.includes(mot));
+    };
+
     function retenus() {
         const q = sansAccent(recherche).split(/\s+/).filter(Boolean);
         return lesOutils().filter(b => {
             if (!nomDe(b)) return false;
-            if (q.length) {
-                const texte = cherchableDe(b);
-                return q.every(mot => texte.includes(mot));
-            }
+            if (q.length) return repond(b, q);
             if (familleChoisie === 'tout') return true;
-            if (familleChoisie === 'fav') return b.classList.contains('is-fav');
+            if (familleChoisie === 'fav') return estEpingle(b);
             return (b.dataset.category || '') === familleChoisie;
         });
     }
@@ -58894,7 +58968,7 @@ window.addEventListener('load', () => {
     function dessinerLesFamilles(boite) {
         const colonne = boite.querySelector('.cat-familles');
         if (!colonne) return;
-        const favoris = lesOutils().filter(b => b.classList.contains('is-fav')).length;
+        const favoris = lesOutils().filter(estEpingle).length;
         const entrees = [
             { cat: 'fav', nom: 'Favoris', n: favoris },
             { cat: 'tout', nom: 'Tout', n: lesOutils().length }
@@ -59022,7 +59096,7 @@ window.addEventListener('load', () => {
             // le nom, enregistre, resynchronise la grille et refait la barre
             // des favoris. Écrire notre propre liste aurait donné deux vérités
             // sur la même question.
-            const epingle = b.classList.contains('is-fav');
+            const epingle = estEpingle(b);
             const etoile = document.createElement('button');
             etoile.type = 'button';
             etoile.className = 'cat-etoile' + (epingle ? ' posee' : '');
@@ -59234,6 +59308,47 @@ window.addEventListener('load', () => {
 
     window.ouvrirLeCatalogue = ouvrirLeCatalogue;
     window.fermerLeCatalogue = fermerLeCatalogue;
+
+    // CE QUE LA LOUPE DE LA BANDE TROUVE. Les outils dont le NOM commence
+    // par ce qu'on tape passent devant : « cer » doit donner « Cercle »
+    // avant « Exercice ».
+    //
+    // ET LES OUTILS DE LA COLONNE AVEC. Le catalogue ne les montre pas — ils
+    // ont leur colonne —, mais qui tape « cercle » cherche le cercle, pas un
+    // module qui en parle : ne rien trouver aurait été la pire réponse. Ils
+    // n'ont pas d'étoile ici : la colonne est déjà leur place.
+    const COLONNE = '#bar-tools .btn:not(#btn-undo):not(#btn-redo)';
+    const nomDeColonne = (b) => (typeof window.nomCourtDOutil === 'function')
+        ? window.nomCourtDOutil(b) : nomDe(b);
+    window.chercherLesOutils = (texte) => {
+        const q = sansAccent(texte).split(/\s+/).filter(Boolean);
+        if (!q.length) return [];
+        const sorte = [];
+        document.querySelectorAll(COLONNE).forEach(b => {
+            const nom = nomDeColonne(b);
+            if (!nom) return;
+            const texteDe = sansAccent(nom + ' ' + (b.getAttribute('aria-label') || '')
+                + ' ' + (b.getAttribute('data-tooltip') || b.title || '') + ' ' + (b.dataset.mots || ''));
+            if (!q.every(mot => texteDe.includes(mot))) return;
+            sorte.push({ bouton: b, nom, famille: 'Colonne', id: b.dataset.mode || b.id, epingle: null });
+        });
+        lesOutils().forEach(b => {
+            if (!nomDe(b) || !repond(b, q)) return;
+            sorte.push({
+                bouton: b,
+                nom: nomDe(b),
+                famille: NOMS_DE_FAMILLE[b.dataset.category] || b.dataset.category || '',
+                id: idDe(b),
+                epingle: estEpingle(b)      // voir « estEpingle »
+            });
+        });
+        // Le nom qui COMMENCE par ce qu'on tape passe devant ; à égalité,
+        // l'ordre de la page (la colonne d'abord).
+        const debut = (t) => sansAccent(t.nom).startsWith(q[0]) ? 0 : 1;
+        return sorte.map((t, i) => ({ t, i, d: debut(t) }))
+            .sort((x, y) => x.d - y.d || x.i - y.i)
+            .map(({ t }) => t);
+    };
     // Le quai vient de changer la liste des favoris : les étoiles suivent,
     // si le catalogue est sous les yeux. Fermé, il se remplira en s'ouvrant.
     window.rafraichirLeCatalogue = () => {
@@ -59649,8 +59764,225 @@ window.addEventListener('load', () => {
         return z;
     }
 
+    // --- LA LOUPE : CHERCHER UN OUTIL SANS OUVRIR LE CATALOGUE ---
+    //
+    // « Ce serait bien, je pense, de mettre une loupe au niveau des futurs
+    //   favoris pour chercher directement, et que ça s'affiche en liste
+    //   au-dessus. »
+    //
+    // Chercher un outil demandait trois gestes : ouvrir « Outils », taper,
+    // choisir — dans une fenêtre qui couvre le tableau. Celui qui sait ce
+    // qu'il veut tape son nom ici, et la réponse monte au-dessus de la bande,
+    // là où son regard est déjà. Elle vit À CÔTÉ DES ÉPINGLES parce que c'est
+    // leur affaire : ce qu'on y trouve, une étoile l'y épingle.
+    //
+    // LA RÉPONSE EST CELLE DU CATALOGUE (« chercherLesOutils ») : mêmes
+    // outils, mêmes accents oubliés, mêmes autres noms. Deux recherches qui
+    // ne trouvent pas la même chose, c'est une recherche qui ment.
+    const MAX_TROUVES = 8;
+    let trouves = [];
+    let choisi = 0;
+
+    function boutonDeRecherche() {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.id = 'bb-chercher';
+        b.className = 'bb-btn bb-chercher';
+        b.innerHTML = ICONE('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>');
+        b.setAttribute('aria-label', 'Chercher un outil');
+        b.setAttribute('aria-expanded', laRechercheEstOuverte() ? 'true' : 'false');
+        b.setAttribute('data-tooltip', 'Chercher un outil par son nom');
+        b.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (laRechercheEstOuverte()) fermerLaRecherche();
+            else ouvrirLaRecherche();
+        });
+        return b;
+    }
+
+    function laRechercheEstOuverte() {
+        const r = document.getElementById('bb-recherche');
+        return !!r && !r.hidden;
+    }
+
+    function laBulleDeRecherche() {
+        let r = document.getElementById('bb-recherche');
+        if (r) return r;
+        r = document.createElement('div');
+        r.id = 'bb-recherche';
+        r.className = 'bb-recherche';
+        r.hidden = true;
+        r.setAttribute('role', 'dialog');
+        r.setAttribute('aria-label', 'Chercher un outil');
+        r.innerHTML = '<ul class="bb-r-liste" role="listbox" aria-label="Outils trouvés"></ul>'
+            + '<label class="bb-r-ligne">' + ICONE('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>')
+            + '<input type="search" class="bb-r-champ" placeholder="Chercher un outil…"'
+            + ' aria-label="Chercher un outil" autocomplete="off" spellcheck="false"></label>';
+        const champ = r.querySelector('.bb-r-champ');
+        champ.addEventListener('input', () => { choisi = 0; dessinerLesTrouves(); });
+        champ.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!trouves.length) return;
+                // La liste monte au-dessus du champ, la plus proche en bas :
+                // la flèche du haut s'éloigne du champ, celle du bas y revient.
+                const pas = e.key === 'ArrowUp' ? 1 : -1;
+                choisi = (choisi + pas + trouves.length) % trouves.length;
+                dessinerLesTrouves();
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                if (trouves[choisi]) prendre(trouves[choisi]);
+            } else if (e.key === 'Escape') {
+                // Échap ferme la recherche, et rien d'autre : les bandes ne
+                // l'entendent pas depuis un champ (chapitre 157).
+                e.preventDefault();
+                fermerLaRecherche(true);
+            }
+        });
+        // UN CLIC AILLEURS LA REFERME, comme toutes les bulles de la bande.
+        document.addEventListener('pointerdown', (e) => {
+            if (!laRechercheEstOuverte()) return;
+            if (r.contains(e.target) || e.target.closest('#bb-chercher')) return;
+            fermerLaRecherche();
+        }, true);
+        window.addEventListener('resize', () => { if (laRechercheEstOuverte()) poserLaRecherche(); });
+        document.body.appendChild(r);
+        return r;
+    }
+
+    function poserLaRecherche() {
+        const r = document.getElementById('bb-recherche');
+        const loupe = document.getElementById('bb-chercher');
+        const bande = document.getElementById(ID);
+        if (!r || !loupe || !bande) return;
+        const l = loupe.getBoundingClientRect();
+        const large = r.offsetWidth;
+        const gauche = Math.max(8, Math.min(window.innerWidth - large - 8, Math.round(l.left - 8)));
+        r.style.left = gauche + 'px';
+        r.style.bottom = Math.round(window.innerHeight - bande.getBoundingClientRect().top + 8) + 'px';
+    }
+
+    function ouvrirLaRecherche() {
+        const r = laBulleDeRecherche();
+        const champ = r.querySelector('.bb-r-champ');
+        champ.value = '';
+        choisi = 0;
+        dessinerLesTrouves();
+        r.hidden = false;
+        poserLaRecherche();
+        const loupe = document.getElementById('bb-chercher');
+        if (loupe) { loupe.setAttribute('aria-expanded', 'true'); loupe.classList.add('actif'); }
+        champ.focus();
+    }
+
+    function fermerLaRecherche(rendreLaMain) {
+        const r = document.getElementById('bb-recherche');
+        if (!r || r.hidden) return;
+        r.hidden = true;
+        const loupe = document.getElementById('bb-chercher');
+        if (loupe) {
+            loupe.setAttribute('aria-expanded', 'false');
+            loupe.classList.remove('actif');
+            if (rendreLaMain) loupe.focus();
+        }
+    }
+    window.fermerLaRecherche = fermerLaRecherche;
+
+    // ON APPELLE LE VRAI BOUTON, comme la carte du catalogue : une copie
+    // perdrait ses gestionnaires.
+    function prendre(t) {
+        fermerLaRecherche();
+        t.bouton.click();
+    }
+
+    function lesEpinglesTrouvees() {
+        const ids = (typeof getFavoriteToolIds === 'function') ? getFavoriteToolIds() : [];
+        return ids.map(id => {
+            const b = (typeof getPluginSourceButton === 'function') ? getPluginSourceButton(id) : null;
+            if (!b) return null;
+            const nom = (b.dataset.libelle || b.getAttribute('data-tooltip') || b.title || id).trim();
+            return { bouton: b, nom, famille: b.dataset.category || '', id, epingle: true };
+        }).filter(Boolean);
+    }
+
+    function dessinerLesTrouves() {
+        const r = document.getElementById('bb-recherche');
+        if (!r) return;
+        const liste = r.querySelector('.bb-r-liste');
+        const texte = r.querySelector('.bb-r-champ').value;
+        // VIDE, ELLE MONTRE CE QUI EST ÉPINGLÉ — toutes les épingles, celles
+        // que la bande n'a pas pu tenir comprises : c'est là que mène le
+        // « +3 » posé sur elle.
+        trouves = !texte.trim() ? lesEpinglesTrouvees()
+            : (typeof window.chercherLesOutils === 'function')
+                ? window.chercherLesOutils(texte).slice(0, MAX_TROUVES) : [];
+        if (choisi >= trouves.length) choisi = 0;
+        liste.innerHTML = '';
+        if (!trouves.length) {
+            const mot = document.createElement('li');
+            mot.className = 'bb-r-mot';
+            mot.textContent = texte.trim()
+                ? 'Aucun outil ne porte ce nom.'
+                : 'Tapez le nom d’un outil : cercle, chrono, règle… Ce que vous épinglez s’affichera ici.';
+            liste.appendChild(mot);
+            return;
+        }
+        // LA PLUS PROCHE DU CHAMP EST LA MEILLEURE : la liste se lit en
+        // remontant, et l'œil n'a pas à sauter par-dessus les autres pour
+        // trouver celle qu'Entrée prendra.
+        trouves.slice().reverse().forEach((t) => {
+            const rang = trouves.indexOf(t);
+            const li = document.createElement('li');
+            li.className = 'bb-r-trouve' + (rang === choisi ? ' choisi' : '');
+            li.setAttribute('role', 'option');
+            li.setAttribute('aria-selected', rang === choisi ? 'true' : 'false');
+            const outil = document.createElement('button');
+            outil.type = 'button';
+            outil.className = 'bb-r-outil';
+            const svg = t.bouton.querySelector('svg');
+            outil.innerHTML = (svg ? svg.outerHTML : '')
+                + '<span class="bb-r-nom"></span><span class="bb-r-famille"></span>';
+            outil.querySelector('.bb-r-nom').textContent = t.nom;
+            outil.querySelector('.bb-r-famille').textContent = t.famille;
+            outil.addEventListener('click', () => prendre(t));
+            outil.addEventListener('pointerenter', () => {
+                if (choisi === rang) return;
+                choisi = rang;
+                liste.querySelectorAll('.bb-r-trouve').forEach(x => {
+                    const oui = x === li;
+                    x.classList.toggle('choisi', oui);
+                    x.setAttribute('aria-selected', oui ? 'true' : 'false');
+                });
+            });
+            li.appendChild(outil);
+            if (t.epingle === null) { liste.appendChild(li); return; }
+            // ET CE QU'ON A TROUVÉ, ON L'ÉPINGLE SUR PLACE — la même étoile
+            // que celle du catalogue, donc la même liste de favoris.
+            const etoile = document.createElement('button');
+            etoile.type = 'button';
+            etoile.className = 'bb-r-etoile' + (t.epingle ? ' posee' : '');
+            etoile.setAttribute('aria-pressed', t.epingle ? 'true' : 'false');
+            etoile.setAttribute('aria-label', (t.epingle ? 'Retirer des favoris : ' : 'Épingler : ') + t.nom);
+            etoile.setAttribute('data-tooltip', t.epingle ? 'Retirer de la bande' : 'Épingler dans la bande');
+            etoile.innerHTML = ICONE('<path d="M12 4l2.3 5.2 5.7.5-4.3 3.7 1.3 5.6L12 16l-5 3 1.3-5.6L4 9.7l5.7-.5z"/>');
+            etoile.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (typeof togglePluginFavorite === 'function') togglePluginFavorite(e, t.id);
+                if (typeof window.rafraichirLeBandeauDuBas === 'function') window.rafraichirLeBandeauDuBas();
+                if (typeof window.rafraichirLeCatalogue === 'function') window.rafraichirLeCatalogue();
+                choisi = rang;
+                dessinerLesTrouves();
+                poserLaRecherche();
+                r.querySelector('.bb-r-champ').focus();
+            });
+            li.appendChild(etoile);
+            liste.appendChild(li);
+        });
+    }
+
     function remplirLesEpingles(z) {
         z.innerHTML = '';
+        z.appendChild(boutonDeRecherche());
         const ids = (typeof getFavoriteToolIds === 'function') ? getFavoriteToolIds() : [];
         if (!ids.length) {
             // ET LE VIDE SE DIT. Un bandeau qui ne montre rien laisse croire
@@ -59697,19 +60029,38 @@ window.addEventListener('load', () => {
         // tomber les autres sans rien dire. On aurait épinglé un septième
         // outil, il n'aurait paru nulle part, et l'on aurait cru l'étoile
         // cassée. Un plafond qu'on ne voit pas est indiscernable d'un bogue.
-        if (ids.length > 6) {
-            // UNE PASTILLE, PLUS UNE PHRASE. « +3 dans Favoris » coûtait cent
-            // dix pixels — deux épingles — pour dire ce que « +3 » dit aussi
-            // bien dans une bande où l'on vient justement de compter des
-            // épingles. Le mot entier reste dans l'infobulle, pour qui
-            // s'arrête dessus.
-            const reste = document.createElement('span');
-            reste.className = 'bb-vide bb-reste';
-            reste.textContent = '+' + (ids.length - 6);
-            reste.setAttribute('data-tooltip',
-                (ids.length - 6) + ' autres outils épinglés, dans « Favoris » au catalogue');
-            z.appendChild(reste);
+        //
+        // UNE PASTILLE, PLUS UNE PHRASE — ET PLUS UNE PASTILLE À PART. « +3 »
+        // se pose sur la loupe, qui sait les montrer : ouverte sans rien
+        // taper, elle liste ce qui est épinglé. La pastille séparée coûtait
+        // trente pixels, et c'est la loupe qui les prend désormais.
+        poserLeReste(z, ids.length - 6);
+    }
+
+    // LE COMPTE DE CE QUI N'A PAS TENU, SUR LA LOUPE. Une pastille à côté
+    // d'elle, c'était une épingle de moins à 1024 px avec un PDF — on
+    // retombait sur « aucun outil épinglé ne tient ». Sur la loupe, il ne
+    // prend aucune place, et le geste qui les montre est juste dessous.
+    function poserLeReste(z, n) {
+        const loupe = z.querySelector('#bb-chercher');
+        if (!loupe) return;
+        let p = loupe.querySelector('.bb-reste');
+        if (n <= 0) {
+            if (p) p.remove();
+            loupe.setAttribute('data-tooltip', 'Chercher un outil par son nom');
+            loupe.setAttribute('aria-label', 'Chercher un outil');
+            return;
         }
+        if (!p) {
+            p = document.createElement('span');
+            p.className = 'bb-reste';
+            p.setAttribute('aria-hidden', 'true');
+            loupe.appendChild(p);
+        }
+        p.textContent = '+' + n;
+        const dit = n + (n > 1 ? ' autres outils épinglés' : ' autre outil épinglé');
+        loupe.setAttribute('data-tooltip', 'Chercher un outil — et les ' + dit);
+        loupe.setAttribute('aria-label', 'Chercher un outil, ' + dit);
     }
 
     // --- LES TROIS PORTES, ET ELLES SONT NOMMÉES ---
@@ -59954,17 +60305,7 @@ window.addEventListener('load', () => {
             const dernier = [...z.querySelectorAll('.bb-outil')].pop();
             if (!dernier) break;
             dernier.remove();
-            const reste = total - z.querySelectorAll('.bb-outil').length;
-            let mot = z.querySelector('.bb-vide');
-            if (!mot) {
-                mot = document.createElement('span');
-                mot.className = 'bb-vide bb-reste';
-                z.appendChild(mot);
-            }
-            mot.classList.add('bb-reste');
-            mot.textContent = '+' + reste;
-            mot.setAttribute('data-tooltip',
-                reste + ' autres outils épinglés, dans « Favoris » au catalogue');
+            poserLeReste(z, total - z.querySelectorAll('.bb-outil').length);
         }
         // ET LA PASTILLE, ELLE, NE S'EFFACE JAMAIS.
         //
@@ -59977,7 +60318,8 @@ window.addEventListener('load', () => {
         // qu'on ne voit pas est indiscernable d'un bogue ».
         //
         // Quarante pixels pour ne pas mentir valent mieux que vingt-quatre
-        // pixels d'appui. On garde la pastille.
+        // pixels d'appui. On garde la pastille. (Elle vit maintenant sur la
+        // loupe, qui ne s'en va jamais : le compte non plus.)
     }
 
     // =====================================================================
@@ -61267,6 +61609,10 @@ function equilibrerLesCloisons(corps) {
                 copie.__source = src;
                 recopierLEtat(copie, src);
                 copie.addEventListener('click', (ev) => {
+                    // La bulle est posée avant d'être ouverte (voir
+                    // « .bulle-de-la-bande » dans la feuille de style pour ce
+                    // qui la faisait arriver « de je ne sais où »).
+                    if (cle === 'btn-zoom-toggle') poserLaBulleDuZoom(copie);
                     src.click();
                     // LE ZOOM OUVRE SON CURSEUR, ET IL LE GARDE OUVERT.
                     //
@@ -61282,7 +61628,8 @@ function equilibrerLesCloisons(corps) {
                     // à la copie, et la bulle vient se poser au-dessus d'elle.
                     if (cle === 'btn-zoom-toggle') {
                         ev.stopPropagation();
-                        poserLaBulleDuZoom(copie);
+                        if (typeof majCurseurZoom === 'function') majCurseurZoom();
+                        if (typeof majPastilleZoom === 'function') majPastilleZoom();
                     }
                 });
                 copie.__veille = new MutationObserver(() => recopierLEtat(copie, src));
@@ -61306,7 +61653,7 @@ function equilibrerLesCloisons(corps) {
     // sans jamais sortir de l'écran.
     function poserLaBulleDuZoom(copie) {
         const bulle = document.getElementById('popup-zoom');
-        if (!bulle || !bulle.classList.contains('show')) return;
+        if (!bulle) return;
         if (bulle.parentElement !== document.body) document.body.appendChild(bulle);
         bulle.classList.add('bulle-de-la-bande');
         const r = copie.getBoundingClientRect();
@@ -61317,9 +61664,6 @@ function equilibrerLesCloisons(corps) {
         bulle.style.bottom = Math.round(window.innerHeight - r.top + 12) + 'px';
         // La pointe reste sur le bouton même quand la bulle bute au bord.
         bulle.style.setProperty('--pointe', Math.round(r.left + r.width / 2 - gauche) + 'px');
-        const curseur = document.getElementById('zoom-slider');
-        if (curseur && typeof majCurseurZoom === 'function') majCurseurZoom();
-        if (typeof majPastilleZoom === 'function') majPastilleZoom();
     }
     window.poserLaBulleDuZoom = poserLaBulleDuZoom;
 
@@ -61496,6 +61840,7 @@ function equilibrerLesCloisons(corps) {
         if (oui && typeof fermerLesPanneaux === 'function') fermerLesPanneaux();
         // La bulle du zoom aussi : elle pointe sur un bouton de la bande.
         if (oui && typeof closeAllPopups === 'function') closeAllPopups();
+        if (oui && typeof window.fermerLaRecherche === 'function') window.fermerLaRecherche();
         // ET CE QUI VIT AU BORD DU BAS SE REPOSE. La barre du document et
         // celle du style se garent en bas pendant qu'on projette : elles
         // montent d'un cran quand la bande revient, et redescendent quand
@@ -62000,6 +62345,7 @@ function equilibrerLesCloisons(corps) {
         const coupe = long.split(/\s*[\/:(—–]\s*/)[0].trim();
         return coupe.length > 20 ? coupe.slice(0, 19).trim() + '…' : coupe;
     }
+    window.nomCourtDOutil = nomCourt;
 
     // LA PLACE DE GAUCHE, CELLE D'AVANT LE PASSAGE À DROITE. On ne peut pas
     // la relire dans « board_floating_toolbars » : la barre y range sa

@@ -32,6 +32,14 @@
     outline: none !important;
 }
 
+/* NI DANS LE CHAMP DE LA LOUPE DE LA BANDE. Il est seul dans sa bulle et il
+   a le focus dès qu'elle s'ouvre : l'anneau y faisait un second cadre dans
+   le premier. Le focus s'y lit quand même — la loupe de la ligne passe à
+   l'accent, et le curseur clignote. */
+#bb-recherche .bb-r-champ:focus-visible {
+    outline: none !important;
+}
+
 /* SUR UN FOND SOMBRE, le violet ne se détache pas : les bandeaux d'outils, les
    fenêtres en mode nuit et les barres noires des Studios prennent un contour
    clair. */
@@ -4500,6 +4508,14 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande {
     top: auto;
     transform: translateY(10px);
     z-index: 100035;
+    /* ELLE S'OUVRE EN MONTANT DE DIX PIXELS, ET RIEN D'AUTRE NE S'ANIME.
+       « La première fois qu'on active la loupe, le bloc slide arrive de je
+       ne sais où. » Les bulles d'origine animent « all » : la première
+       fois, « left » et « bottom » glissaient depuis sa place dans
+       l'ancienne barre, en haut de l'écran, jusqu'au « 100 % » — on l'a
+       mesurée partant de −15 px, descendant à 809 et rebondissant. Sa
+       place, elle la prend maintenant d'un coup. */
+    transition: opacity .18s ease, transform .18s ease, visibility .18s;
 }
 body.disposition-nouvelle #popup-zoom.bulle-de-la-bande.show {
     transform: none;
@@ -16109,7 +16125,12 @@ body.disposition-nouvelle .bb-btn:disabled {
    mot qui dit « porte ». */
 body.disposition-nouvelle .bb-porte {
     gap: 6px;
-    padding: 0 10px;
+    /* SIX PIXELS DE CHAQUE CÔTÉ, ET NON DIX. La loupe des épingles a pris
+       la place d'une épingle ; à 1280, il manquait vingt-deux pixels, et
+       c'étaient les noms des trois portes qui partaient pour eux. Vingt-
+       quatre pixels de marge autour de mots déjà séparés par des filets
+       valaient moins que les mots eux-mêmes. */
+    padding: 0 6px;
     /* LE NOM D'UNE PORTE NE SE COUPE JAMAIS. */
     white-space: nowrap;
     font-size: 13px;
@@ -16341,6 +16362,26 @@ body.disposition-nouvelle .bb-reste {
     border: 1px dashed var(--border);
     color: var(--muted);
 }
+/* ELLE SE POSE SUR LA LOUPE, en exposant, sans prendre de place dans la
+   rangée : la loupe vide liste justement ce qui est épinglé. */
+body.disposition-nouvelle #bb-chercher .bb-reste {
+    position: absolute;
+    top: -2px;
+    right: -6px;
+    min-width: 18px;
+    height: 16px;
+    padding: 0 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    line-height: 1;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    pointer-events: none;
+}
 
 /* LES ÉPINGLES PRENNENT CE QUI RESTE, ET LE RENDENT. C'est la seule zone
    élastique : elle s'étend entre les pages et le document, et se resserre
@@ -16352,7 +16393,14 @@ body.disposition-nouvelle .bb-epingles {
     flex: 1 1 0;
     min-width: 46px;
     align-self: stretch;
-    overflow: hidden;
+    /* ON COUPE EN LARGEUR, PAS EN HAUTEUR. Ce qui ne tient pas dans la
+       largeur, on le compte et on l'annonce (« +3 ») ; mais l'appui d'un
+       bouton déborde de huit pixels au-dessus et au-dessous de son dessin,
+       et « overflow: hidden » le rognait : la loupe ne répondait plus qu'à
+       son dessin. « clip » coupe un seul axe, sans faire de la zone une
+       boîte à défilement. */
+    overflow-x: clip;
+    overflow-y: visible;
 }
 
 /* ET LE VIDE SE DIT. Une zone muette laisse croire que la bande est
@@ -17014,6 +17062,124 @@ body.disposition-nouvelle.bandes-rentrees #bandes-poignee:focus-visible {
    barre perdue — on n'en voyait plus qu'un liseré. */
 body.disposition-nouvelle:not(.bandes-rentrees) #dock {
     bottom: calc(var(--bb-haut, 52px) + 12px);
+}
+
+/* LA LOUPE DES ÉPINGLES ET CE QU'ELLE TROUVE.
+
+   « Mettre une loupe au niveau des futurs favoris pour chercher
+     directement, et que ça s'affiche en liste au-dessus. »
+
+   La bulle monte au-dessus de la bande, son champ EN BAS — au plus près de
+   la loupe qu'on vient de toucher — et la liste au-dessus de lui, la
+   meilleure réponse contre le champ. Même habit que les panneaux de la
+   bande : surface pleine, cerne pâle, coins de quatorze pixels. */
+#bb-recherche {
+    position: fixed;
+    width: min(320px, calc(100vw - 16px));
+    display: flex;
+    flex-direction: column;
+    background: var(--surface-pleine);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-hover);
+    z-index: 100040;
+    overflow: hidden;
+}
+#bb-recherche[hidden] { display: none; }
+#bb-recherche .bb-r-liste {
+    list-style: none;
+    margin: 0;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: min(360px, calc(100vh - 160px));
+    overflow-y: auto;
+}
+#bb-recherche .bb-r-mot {
+    padding: 8px 10px;
+    color: var(--muted, #636e72);
+    font-size: 13px;
+}
+#bb-recherche .bb-r-trouve {
+    display: flex;
+    align-items: center;
+    border-radius: 8px;
+}
+#bb-recherche .bb-r-trouve.choisi {
+    background: var(--accent-soft);
+}
+#bb-recherche .bb-r-outil {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;            /* un doigt, pas une souris */
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+#bb-recherche .bb-r-outil svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+}
+#bb-recherche .bb-r-trouve.choisi .bb-r-outil { color: var(--accent); }
+#bb-recherche .bb-r-nom {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#bb-recherche .bb-r-famille {
+    flex: none;
+    color: var(--muted, #636e72);
+    font-size: 12px;
+}
+#bb-recherche .bb-r-etoile {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted, #636e72);
+    cursor: pointer;
+}
+#bb-recherche .bb-r-etoile:hover { color: var(--accent); }
+#bb-recherche .bb-r-etoile.posee { color: var(--accent); }
+#bb-recherche .bb-r-etoile.posee svg { fill: currentColor; }
+#bb-recherche .bb-r-ligne {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    color: var(--muted, #636e72);
+}
+/* Le champ est seul dans sa bulle : c'est la ligne entière qui dit qu'on y
+   écrit, pas un second cadre violet dans le premier. */
+#bb-recherche .bb-r-ligne:focus-within { color: var(--accent); }
+#bb-recherche .bb-r-champ {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
 }
 
 #panneau-seance,

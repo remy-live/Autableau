@@ -200,6 +200,10 @@ module.exports = async function (browser) {
 
     await epingler(page, 6);
     const sixEpingles = await page.evaluate(VU);
+    // Sans document, à 1280 : la loupe, les six épingles, ET les noms des
+    // trois portes. C'est ce que la loupe ne devait coûter à personne.
+    r.egal('sans document, à 1280 : six épingles à côté de la loupe, et les portes nommées',
+        { epingles: sixEpingles.epingles, portes: sixEpingles.portesNommees }, { epingles: 6, portes: 3 });
     const bordDroit = repos.zoneDoc ? repos.zoneDoc.d : null;
 
     await poserUnPdf(page, 3);
@@ -256,8 +260,13 @@ module.exports = async function (browser) {
     // épingles tiennent à côté du document. Elles ne cèdent qu'ensuite, et
     // ce cas-là — qui dit « +N » — se mesure à 1024, plus bas.
     r.egal('un PDF en main à 1280 : le cœur lui a cédé sa place', tenu.coeur, false);
-    r.egal('et les six épingles tiennent', { pendant: tenu.epingles, reste: tenu.reste },
-        { pendant: sixEpingles.epingles, reste: '' });
+    // CINQ, ET LA SIXIÈME SUR LA LOUPE. « Mettre une loupe au niveau des
+    // futurs favoris » : elle a pris la place d'une épingle. La sixième n'est
+    // pas perdue — « +1 » est posé sur la loupe, qui la liste quand on
+    // l'ouvre sans rien taper (chapitre 157).
+    r.egal('et cinq épingles tiennent, la sixième comptée sur la loupe',
+        { pendant: tenu.epingles, reste: tenu.reste },
+        { pendant: sixEpingles.epingles - 1, reste: '+1' });
 
     // Ses flèches tournent les pages du PDF : c'est la vraie barre.
     const page2 = await page.evaluate(async () => {
