@@ -503,6 +503,10 @@ module.exports = async function (browser) {
     await poserLePdf(page, polyDense);
     await page.evaluate(() => basculerLePleinEcranDuDocument());
     await page.waitForTimeout(900);
+    // Même attente que plus haut : sous la charge, la colonne finit de se
+    // ranger après les 900 ms, et le cadre se lisait à 1164 au lieu de 1280.
+    await page.waitForFunction(() => typeof cadreUtile === 'function'
+        && cadreUtile().L === window.innerWidth, { timeout: 5000 }).catch(() => {});
     const couche = await page.evaluate(VU);
     r.egal('un poly couché garde son rapport', couche.rapportBoite, 1.4135);
     r.egal('ce qu\'on en voit a le même', couche.rapportEcran, couche.rapportBoite);

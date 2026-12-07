@@ -53,6 +53,69 @@ module.exports = async function (browser) {
     r.egal('… et elle seule : les flèches et le « + » n\'en portent pas', noms.fleches, [true, true, true]);
     r.verifie('… et son texte reste le rang qu\'on lit', /^\d+\/\d+$/.test(noms.texteDuRang || ''), noms.texteDuRang);
 
+    // UNE SEULE PAIRE DE FLÈCHES À LA FOIS (« ok pour C »). Le PDF qui se
+    // feuillette est tenu : ses flèches restent, celles du tableau s'effacent,
+    // et le rang du tableau se replie en un bouton qui ouvre son menu.
+    const vus = () => page.evaluate(() => {
+        const vu = (e) => !!e && !!e.offsetParent && e.getBoundingClientRect().width > 0;
+        const copie = (src) => document.querySelector('#bande-bas .bb-copie[data-source="' + src + '"]');
+        const rang = copie('ecran-page-rang');
+        return {
+            fleches: ['btn-ecran-page-prec', 'btn-ecran-page-suiv', 'btn-ecran-page-plus'].map(s => vu(copie(s))),
+            rang: vu(rang),
+            chevron: vu(rang && rang.querySelector('.bb-rang-chevron')),
+            texte: rang ? rang.textContent.trim() : null,
+            document: vu(document.getElementById('doc-prec')) && vu(document.getElementById('doc-suiv'))
+        };
+    });
+    const tenuC = await vus();
+    r.egal('un PDF tenu : les flèches du tableau s\'effacent', tenuC.fleches, [false, false, false], JSON.stringify(tenuC));
+    r.verifie('… celles du document restent, et le rang du tableau aussi, replié avec son chevron',
+        tenuC.document && tenuC.rang && tenuC.chevron && /^\d+\/\d+$/.test(tenuC.texte || ''), JSON.stringify(tenuC));
+    const parLeRang = await page.evaluate(async () => {
+        document.querySelector('#bande-bas .bb-copie[data-source="ecran-page-rang"]').click();
+        await new Promise(k => setTimeout(k, 300));
+        const p = document.getElementById('panneau-appui');
+        const ouvert = !!p && p.getBoundingClientRect().width > 0; // fixe : pas d'offsetParent
+        const texte = p ? p.textContent : '';
+        if (typeof fermerPanneauAppui === 'function') fermerPanneauAppui();
+        else if (p) p.remove();
+        return { ouvert, nouvelle: /nouvelle page/i.test(texte) };
+    });
+    r.verifie('… et ce rang ouvre le menu des pages du tableau, où l\'on en ajoute', parLeRang.ouvert && parLeRang.nouvelle,
+        JSON.stringify(parLeRang));
+    // On lâche le document : ni choisi, ni en annotation.
+    await page.evaluate(async () => {
+        window.__tenu = { choix: selectedItems.slice(), annote: docEnAnnotation };
+        selectedItems = []; docEnAnnotation = null; majBarreDocument(); draw();
+        await new Promise(k => setTimeout(k, 300));
+    });
+    const libreC = await vus();
+    r.egal('le document lâché, les flèches du tableau reviennent, sans chevron', [libreC.fleches, libreC.chevron],
+        [[true, true, true], false], JSON.stringify(libreC));
+    // Une image tenue n'a pas de pages : la bande garde les flèches du tableau.
+    const imageC = await page.evaluate(async () => {
+        const pdf = getObjectById('image', window.__tenu.annote) || (window.__tenu.choix[0] && getObjectById('image', window.__tenu.choix[0].id));
+        if (!pdf) return { pasDePdf: true };
+        // Une simple image : la copie de l'objet du PDF, sans ce qui le feuillette.
+        const o = Object.assign({}, pdf, { pluginData: null, id: 'simple-image-172', x: pdf.x + 50 });
+        images.push(o);
+        selectedItems = [{ type: 'image', id: o.id }]; majBarreDocument(); draw();
+        await new Promise(k => setTimeout(k, 300));
+        const copie = document.querySelector('#bande-bas .bb-copie[data-source="btn-ecran-page-suiv"]');
+        const res = { barre: document.getElementById('bar-document').classList.contains('visible'),
+                      fleche: !!copie && !!copie.offsetParent };
+        selectedItems = []; images.splice(images.indexOf(o), 1);
+        return res;
+    });
+    r.verifie('une image tenue n\'a pas de pages : les flèches du tableau restent', imageC.barre && imageC.fleche,
+        JSON.stringify(imageC));
+    // On reprend le PDF pour la suite.
+    await page.evaluate(async () => {
+        selectedItems = window.__tenu.choix; docEnAnnotation = window.__tenu.annote;
+        majBarreDocument(); draw(); await new Promise(k => setTimeout(k, 300));
+    });
+
     // LE DOIGT : la zone d'appui des boutons du pagineur prend toute la
     // hauteur de la barre amarrée, sans rien élargir.
     const appui = await page.evaluate(() => {

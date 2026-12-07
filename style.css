@@ -15749,6 +15749,29 @@ body.disposition-nouvelle .bb-page {
    « les pages du TABLEAU » sans un mot de plus ; elle est dessinée, pas
    écrite, pour que le texte du bouton reste le rang qu'on lit. Le rang
    seul : posée sur les quatre boutons, elle doublait les flèches. */
+/* UN PDF QUI SE FEUILLETTE EST TENU : les flèches du tableau s'effacent,
+   celles du document restent (voir « suivreLaBarreAmarree »). Le rang du
+   tableau reste, replié en bouton : un chevron dit qu'il ouvre un menu. */
+body.disposition-nouvelle #bande-bas.pdf-pagine .bb-page:not([data-source="ecran-page-rang"]) {
+    display: none;
+}
+
+body.disposition-nouvelle .bb-rang-chevron {
+    display: none;
+}
+
+body.disposition-nouvelle #bande-bas.pdf-pagine .bb-rang-chevron {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-left: 4px;
+    vertical-align: 1px;
+    background: currentColor;
+    opacity: 0.6;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M1 2.5l3 3 3-3' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M1 2.5l3 3 3-3' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
 body.disposition-nouvelle .bb-page[data-source="ecran-page-rang"]::before {
     content: "";
     display: inline-block;

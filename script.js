@@ -61784,6 +61784,19 @@ window.addEventListener('load', () => {
             b.className = 'bb-btn bb-copie bb-page';
             b.dataset.source = source;
             b.textContent = src.textContent.trim();
+            // Le rang porte un chevron, montré quand il se replie en menu
+            // (un PDF tenu, voir « suivreLaBarreAmarree »). Il vit dans son
+            // propre élément : le texte du rang, lui, change à chaque page.
+            if (source === 'ecran-page-rang') {
+                b.textContent = '';
+                const t = document.createElement('span');
+                t.className = 'bb-rang-texte';
+                t.textContent = src.textContent.trim();
+                const c = document.createElement('span');
+                c.className = 'bb-rang-chevron';
+                c.setAttribute('aria-hidden', 'true');
+                b.append(t, c);
+            }
             b.setAttribute('aria-label', nom);
             b.setAttribute('data-tooltip', nom);
             // LE CLIC APPELLE L'ORIGINAL. Pas une seconde implémentation de
@@ -61989,10 +62002,25 @@ window.addEventListener('load', () => {
         if (!z) return;
         const tenu = !!barre && barre.classList.contains('amarree') && barre.classList.contains('visible');
         const large = tenu ? Math.round(barre.offsetWidth) : 0;
-        const signe = (tenu ? 'tenu ' : 'libre ') + large;
+        // UNE SEULE PAIRE DE FLÈCHES À LA FOIS.
+        //
+        //   « Je suis en train de m'interroger quant à la pagination des pages
+        //     du tableau et du PDF. » — maquette des trois façons — « ok pour C ».
+        //
+        // Un PDF qui se feuillette tenu, deux paginations se suivaient dans la
+        // bande : mêmes flèches, même « 1/3 », à trois épingles d'écart. Devant
+        // la classe, on tournait la page du tableau en croyant tourner celle du
+        // PDF. Ce sont donc les flèches du document qui restent, puisque c'est
+        // lui qu'on tient ; celles du tableau s'effacent, et son rang se replie
+        // en un bouton « 1/3 » qui ouvre le menu des pages — y aller, en
+        // ajouter, trier. Une image tenue n'a pas de pages : rien ne change.
+        const pages = document.getElementById('doc-pages');
+        const pagine = tenu && !!pages && pages.style.display !== 'none';
+        const signe = (tenu ? 'tenu ' : 'libre ') + (pagine ? 'pagine ' : '') + large;
         if (z.dataset.amarre === signe) return;
         z.dataset.amarre = signe;
         z.classList.toggle('tenu', tenu);
+        bande.classList.toggle('pdf-pagine', pagine);
         z.querySelector('.bb-doc-place').style.width = large + 'px';
         ajusterLesEpingles(true);
     }
@@ -62020,7 +62048,8 @@ window.addEventListener('load', () => {
             // bouton de la bande dont le texte vit.
             if (b.dataset.source === 'ecran-page-rang') {
                 const t = src.textContent.trim();
-                if (t && b.textContent.trim() !== t) b.textContent = t;
+                const ou = b.querySelector('.bb-rang-texte') || b;
+                if (t && ou.textContent.trim() !== t) ou.textContent = t;
             }
         });
     }

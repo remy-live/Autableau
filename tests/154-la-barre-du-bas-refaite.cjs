@@ -260,17 +260,16 @@ module.exports = async function (browser) {
     });
     r.egal('sa capsule porte l\'étiquette « PDF »', etiquette, '"PDF"');
 
-    // À 1280, LE CŒUR SUFFIT : les noms des portes et lui partis, les six
-    // épingles tiennent à côté du document. Elles ne cèdent qu'ensuite, et
-    // ce cas-là — qui dit « +N » — se mesure à 1024, plus bas.
-    r.egal('un PDF en main à 1280 : le cœur lui a cédé sa place', tenu.coeur, false);
-    // LES SIX, BOUTONS SERRÉS. « Mettre une loupe au niveau des futurs
-    // favoris » : elle avait pris la place d'une épingle, et la sixième
-    // attendait sur la loupe (« +1 »). Les boutons d'une zone qui se touchent,
-    // dernier recours d'un document en main, la rendent : rien n'attend.
-    r.egal('et les six épingles tiennent, boutons serrés : rien n’attend sur la loupe',
+    // À 1280, PLUS RIEN N'A À CÉDER QUE LES NOMS. Le cœur partait, puis les
+    // boutons se serraient pour que la sixième épingle n'attende pas sur la
+    // loupe. Mais une seule pagination vit désormais dans la bande (« ok pour
+    // C ») : les flèches du tableau s'effacent devant celles du document, et
+    // leur place suffit au cœur comme aux six épingles, boutons au large. Ce
+    // qui cède encore — et dit « +N » — se mesure à 1024, plus bas.
+    r.egal('un PDF en main à 1280 : le cœur garde sa place', tenu.coeur, true);
+    r.egal('et les six épingles tiennent, sans serrer les boutons : rien n’attend sur la loupe',
         { pendant: tenu.epingles, reste: tenu.reste, serres: tenu.serres },
-        { pendant: sixEpingles.epingles, reste: '', serres: true });
+        { pendant: sixEpingles.epingles, reste: '', serres: false });
 
     // Ses flèches tournent les pages du PDF : c'est la vraie barre.
     const page2 = await page.evaluate(async () => {
