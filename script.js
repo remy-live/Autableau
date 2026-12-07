@@ -20690,6 +20690,66 @@ function ouvrirLeVolet(ouvrir) {
 }
 window.ouvrirLeVolet = ouvrirLeVolet;
 
+// LA COLONNE S'ÉCARTE DU VOLET.
+//
+// Le volet se posait PAR-DESSUS la colonne : ouvrir les pages d'un polycopié
+// retirait le crayon, la gomme et le surligneur, et il fallait refermer les
+// vignettes pour écrire sur la page qu'on venait d'y choisir. Or feuilleter
+// puis écrire, c'est le geste même du cours.
+//
+// La colonne se décale donc de la largeur du volet, le temps qu'il est
+// ouvert — une MARGE, et non une transformation : « offsetLeft » la compte,
+// et la réserve de la projection (voir « reserveDeLaColonne ») écarte ainsi
+// la page de la colonne décalée sans rien savoir du volet. Sa place à elle
+// (« left », celle qu'on enregistre) ne bouge pas : refermer le volet la rend
+// exactement où elle était.
+//
+// Seule celle qui est SOUS le volet s'écarte : rangée à droite, ou posée plus
+// loin, elle ne gêne rien et ne bouge pas.
+let colonneEcartee = 0;
+let colonneTenue = false;
+function laColonneSEcarteDuVolet(volet) {
+    const c = document.getElementById('system-toolbar-main');
+    let ecart = 0;
+    if (volet && c && !colonneTenue) {
+        const largeur = volet.offsetWidth;
+        // Sa place sans l'écart : « left » quand elle l'a, sinon la mesure,
+        // dont on retire l'écart qu'on lui a déjà donné.
+        const place = parseFloat(c.style.left);
+        const gauche = Number.isFinite(place) ? place : c.offsetLeft - colonneEcartee;
+        if (gauche < largeur) ecart = largeur;
+    }
+    if (ecart === colonneEcartee) return;
+    colonneEcartee = ecart;
+    document.body.style.setProperty('--ecart-du-volet', ecart + 'px');
+    document.body.classList.toggle('colonne-ecartee-du-volet', ecart > 0);
+    // En projection, la page s'écarte avec elle.
+    if (typeof laColonneAChange === 'function') laColonneAChange();
+}
+
+// ON LA PREND EN MAIN PENDANT QUE LE VOLET EST OUVERT. Le geste lit sa place
+// dans « offsetLeft », qui compte l'écart : on le verse donc dans sa place
+// réelle, et l'on suspend l'écart jusqu'au lâcher. Elle ne saute pas sous le
+// doigt, et le côté où on la lâche se lit là où on la voit.
+function laColonneEstPriseEnMain(barre) {
+    if (!barre || barre.id !== 'system-toolbar-main') return;
+    colonneTenue = true;
+    if (!colonneEcartee) return;
+    barre.style.left = barre.offsetLeft + 'px';
+    colonneEcartee = 0;
+    document.body.style.setProperty('--ecart-du-volet', '0px');
+    document.body.classList.remove('colonne-ecartee-du-volet');
+}
+window.laColonneEstPriseEnMain = laColonneEstPriseEnMain;
+
+// Lâchée : l'écart se relit à la prochaine image. Lâchée contre le bord
+// gauche, elle serait de nouveau sous le volet — elle s'en écarte.
+function laColonneEstLachee(barre) {
+    if (!barre || barre.id !== 'system-toolbar-main') return;
+    colonneTenue = false;
+}
+window.laColonneEstLachee = laColonneEstLachee;
+
 // Appelée à chaque image du tableau : elle doit donc rester bon marché. Rien
 // n'est retouché tant que ni la page ni le document n'ont changé.
 let voletPageMontree = null;
@@ -20706,6 +20766,7 @@ function majLeVolet() {
     const unDocument = obj && typeof estUnDocumentPose === 'function' && estUnDocumentPose(obj);
     volet.classList.toggle('visible', voletOuvert && !!unDocument);
     volet.classList.toggle('sans-pages', !feuilletable);
+    laColonneSEcarteDuVolet(voletOuvert && !!unDocument ? volet : null);
     const bouton = document.getElementById('doc-volet-btn');
     if (bouton) bouton.classList.toggle('actif', voletOuvert);
     if (!voletOuvert || !unDocument) return;
@@ -20771,6 +20832,9 @@ function peuplerLeVolet() {
     if (voletTrouvailles) voletTrouvailles.forEach(t => { extraits[t.page] = t.extrait; });
 
     voletPageMontree = null;               // la liste est neuve : tout est à refaire
+    // Les vignettes vont par deux ; les trouvailles d'une recherche, une par
+    // ligne : leur extrait ne se lit pas sur quatre-vingts pixels.
+    liste.classList.toggle('avec-extraits', !!voletTrouvailles);
     // LE « ⇔ » EST À CÔTÉ DE LA VIGNETTE, ET NON DEDANS : un bouton ne se
     // niche pas dans un bouton — le navigateur en fait ce qu'il veut, et le
     // clavier n'y arrive plus. L'enveloppe porte les deux.
@@ -24677,6 +24741,16 @@ function majReglagesDuVolet() {
                 : 'Montrer la page entière';
         }
     }
+    // LES RÉGLAGES N'ONT PLUS QUE LEUR ICÔNE à l'écran (voir la feuille de
+    // style) : leur nom passe dans l'infobulle, et reste ce que lit un
+    // lecteur d'écran. Relu ici puisque l'un d'eux change de nom.
+    bloc.querySelectorAll('button.dv-reglage').forEach(b => {
+        const mot = b.querySelector('span');
+        const nom = mot ? mot.textContent.trim() : '';
+        if (!nom || b.dataset.tooltip === nom) return;
+        b.dataset.tooltip = nom;
+        b.setAttribute('aria-label', nom);
+    });
 }
 window.majReglagesDuVolet = majReglagesDuVolet;
 
@@ -33786,6 +33860,7 @@ function renderFloatingToolbar(toolbar) {
     const stopBar = () => {
         if (!isDraggingBar) return;
         isDraggingBar = false;
+        if (typeof window.laColonneEstLachee === 'function') window.laColonneEstLachee(bar);
         // UNE BARRE REFUSÉE REPART D'OÙ ELLE VENAIT. Lâchée sur le titre d'une
         // barre pleine, elle restait posée dessus et en cachait les onglets :
         // le refus laissait un tableau plus encombré qu'avant le geste.
@@ -33824,6 +33899,9 @@ function renderFloatingToolbar(toolbar) {
         isDraggingBar = true;
         startX = x;
         startY = y;
+        // Écartée du volet, la colonne compte une marge dans « offsetLeft » :
+        // on la verse dans sa place avant de la lire.
+        if (typeof window.laColonneEstPriseEnMain === 'function') window.laColonneEstPriseEnMain(bar);
         initialLeft = bar.offsetLeft;
         initialTop = bar.offsetTop;
         try { head.setPointerCapture(pointerId); } catch (err) { /* doigt déjà levé */ }

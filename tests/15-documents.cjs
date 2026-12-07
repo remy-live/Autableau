@@ -2435,6 +2435,10 @@ module.exports = async function (browser) {
     }
     r.egal('et le réglage agit vraiment sur le document tenu',
         await page.evaluate(() => images[0].ratioLocked), true);
+    // On le referme, comme après les deux cas précédents. Resté ouvert, il se
+    // rouvrait sur chaque document posé plus loin — et la colonne, qui s'en
+    // écarte désormais, venait se mettre là où l'on pose le cache blanc.
+    await fermerLeVolet();
 
     await page.evaluate(() => { images.length = 0; selectedItems = []; majBarreDocument(); draw(); });
     await page.waitForTimeout(200);

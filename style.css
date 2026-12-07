@@ -11718,6 +11718,65 @@ body.en-lecture #board { outline: 3px solid rgba(108, 92, 231, 0.55); outline-of
 .dark-mode .dv-reglage { color: #dfe6e9; }
 .dark-mode .dv-reglage:hover { background: #2f3941; }
 
+/* LES RÉGLAGES DE LA PAGE TIENNENT SUR UNE LIGNE.
+   Écrits en toutes lettres, l'un sous l'autre, ils prenaient près de quatre
+   cents pixels : sur un écran de 768, il ne restait qu'une vignette et demie
+   pour feuilleter — et c'est pour feuilleter qu'on ouvre le volet. Ils n'ont
+   plus que leur icône ; leur nom passe dans l'infobulle (« majReglagesDuVolet »)
+   et reste lu par un lecteur d'écran.
+   Sauf sur un document SANS PAGES (un scan) : il n'y a alors rien d'autre
+   dans le volet, et les noms ont toute la place qu'ils veulent. */
+#doc-volet:not(.sans-pages) #dv-reglages {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 8px 8px;
+}
+#doc-volet:not(.sans-pages) .dv-titre,
+#doc-volet:not(.sans-pages) .dv-reglage > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+#doc-volet:not(.sans-pages) button.dv-reglage {
+    flex: 0 0 auto;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    justify-content: center;
+}
+#doc-volet:not(.sans-pages) .dv-curseur {
+    flex: 1 1 100%;
+    padding: 4px 8px;
+}
+
+/* LES VIGNETTES VONT PAR DEUX : six pages d'un coup d'œil au lieu d'une et
+   demie. Les trouvailles d'une recherche gardent une page par ligne, pour
+   que leur extrait se lise. */
+#dv-liste:not(.avec-extraits) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 6px;
+    padding: 0 8px 12px;
+}
+#dv-liste:not(.avec-extraits) .dv-page { padding: 3px; }
+/* Le cadre garde la place d'une page portrait tant que la vignette n'est pas
+   là ; dessinée, elle prend la sienne — une page à l'italienne n'a pas de
+   bande grise dessous. */
+#dv-liste:not(.avec-extraits) .dv-cadre { min-height: 0; }
+#dv-liste:not(.avec-extraits) .dv-cadre:has(img:not([src])) { aspect-ratio: 1 / 1.414; }
+#dv-liste:not(.avec-extraits) .dv-acote { top: 5px; right: 5px; width: 22px; height: 22px; font-size: 12px; }
+
+/* LA COLONNE S'ÉCARTE DU VOLET quand il s'ouvre par-dessus elle : voir
+   « laColonneSEcarteDuVolet ». Une marge, que « offsetLeft » compte — la
+   page, en projection, s'écarte donc avec elle. */
+body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du-volet, 0px); }
+
 /* L'opacité de la page est un RÉGLAGE, pas un bouton : elle se pousse. Elle
    vivait derrière le bouton de couleur de la barre de style — celle-là même
    qui s'efface quand on tient un document. */
