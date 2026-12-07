@@ -6,8 +6,8 @@
     <!-- CETTE PAGE-CI NE SE GARDE PAS EN CACHE.
          « Le lecteur de dictée a deux étages » — il ne les avait plus depuis
          des heures, mais le navigateur servait une page d'avant. Tout le
-         dépôt est protégé par des numéros de version — « style.css?v=302 »,
-         « script.js?v=515 » — et ces numéros sont écrits DANS CETTE PAGE.
+         dépôt est protégé par des numéros de version — « style.css?v=303 »,
+         « script.js?v=516 » — et ces numéros sont écrits DANS CETTE PAGE.
          Gardée en cache, elle réclame les anciens fichiers : le mécanisme
          entier ne sert alors à rien, et l'on croit un correctif absent quand
          il est simplement pas encore reçu. La page se revalide donc à chaque
@@ -43,7 +43,7 @@
     <script src="./lib/localforage/localforage.min.js?v=1"></script>
     <script src="./lib/qrcode/qrcode.min.js?v=1"></script>
     <script src="./lib/fonts/nunito-base64.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=302">
+    <link rel="stylesheet" href="style.css?v=303">
 
     <!-- S'INSTALLER, POUR OUVRIR LES PDF DEPUIS WINDOWS.
          « Comment faire pour ouvrir un PDF par défaut avec Au Tableau, ou le
@@ -63,16 +63,6 @@
     <div id="html-postits-container"></div>
 
     <canvas id="board" class="cursor-pointer"></canvas>
-    <div id="evol-studio-ui" style="display:none; position:fixed; z-index:9999;">
-        <div class="preset-bar">
-            <button onclick="addPreset('simple')">Évol. Simple</button>
-            <button onclick="addPreset('successive')">Successives</button>
-            <button onclick="addPreset('reciproque')">+ Réciproque</button>
-        </div>
-
-        <div id="step-by-step-canvas" style="display:flex; align-items:center;">
-        </div>
-    </div>
     <div id="text-toolbar" class="toolbar" style="display: none;">
 
         <!-- ==========================================================
@@ -368,7 +358,7 @@
             <strong id="dv-nom">Document</strong>
             <button id="dv-fermer" data-tooltip="Fermer le volet">✕</button>
         </div>
-        <input type="search" id="dv-chercher" placeholder="Chercher dans le document…">
+        <input type="search" id="dv-chercher" placeholder="Chercher…" aria-label="Chercher dans le document">
         <!-- LES REGLAGES DE LA PAGE VIVENT ICI, et non plus dans la barre.
              Ils s'y trouvaient tous en meme temps, sans un mot pour les
              nommer : dix-sept commandes pour un document, dont on n'en touche
@@ -853,7 +843,7 @@
     </div>
 
     <div class="project-name-wrapper" id="project-name-wrapper">
-        <input type="text" id="project-name-input" class="project-name-input" placeholder="Titre du tableau..."
+        <input type="text" id="project-name-input" class="project-name-input" placeholder="Titre du tableau…"
             data-tooltip="Glissez pour la déplacer — double-clic pour ses réglages ; un clic sur l'horloge permet de l'agrandir" />
         <!-- L'ENREGISTREMENT SE VOIT, IL NE SE DEVINE PAS. Le tableau se sauve
              tout seul depuis toujours, mais rien ne le disait : on cliquait le
@@ -1262,7 +1252,7 @@
                 <div class="aide-section">
                     <h3 style="color: var(--accent); margin-top: 0;">✏️ Dessiner</h3>
                     <ul style="font-size: 13px; line-height: 1.6;">
-                        <li><strong>Tracé Libre :</strong> Cliquer & dessiner</li>
+                        <li><strong>Tracé libre :</strong> Cliquer & dessiner</li>
                         <li><strong>Surligneur :</strong> Même que tracé, effet transparent</li>
                         <li><strong>Le zoom va de 20 % à 4000 %,</strong> et il y glisse au lieu d'y sauter : le
                             point du tableau qui est sous le pointeur y reste pendant tout le mouvement. La course du
@@ -2589,28 +2579,32 @@
         <div class="divider" style="margin-top: -5px; margin-bottom: 10px;"></div>
 
         <div class="tools-grid">
+            <!-- ANNULER ET REFAIRE AU TRAIT, COMME LEURS VOISINS. Deux flèches
+                 pleines, d'un autre jeu d'icônes, voisinaient avec des icônes
+                 dessinées au trait : on aurait dit deux boutons d'une autre
+                 application posés là. -->
             <button class="btn" id="btn-undo" title="Annuler (Ctrl+Z)"><svg xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24">
-                    <path
-                        d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C20.48 11.03 16.84 8 12.5 8z" />
+                    viewBox="0 0 24 24" class="stroke-icon">
+                    <path d="M9 14 4 9l5-5" />
+                    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
                 </svg></button>
             <button class="btn" id="btn-redo" title="Refaire (Ctrl+Y)"><svg xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24">
-                    <path
-                        d="M11.5 8c2.65 0 5.05.99 6.9 2.6L22 7v9h-9l3.62-3.62c-1.39-1.16-3.16-1.88-5.12-1.88-3.54 0-6.55 2.31-7.6 5.5l-2.37-.78C3.52 11.03 7.16 8 11.5 8z" />
+                    viewBox="0 0 24 24" class="stroke-icon">
+                    <path d="m15 14 5-5-5-5" />
+                    <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
                 </svg></button>
 
-            <button class="btn active" data-mode="pointer" title="Sélectionner / Déplacer (Pointeur)"><svg
+            <button class="btn active" data-mode="pointer" title="Sélectionner / déplacer (pointeur)"><svg
                     xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="stroke-icon">
                     <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
                 </svg></button>
-            <button class="btn" data-mode="move" title="Panoramique (Main) - Raccourci: Espace"><svg
+            <button class="btn" data-mode="move" title="Panoramique (main) — raccourci : Espace"><svg
                     xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="stroke-icon">
                     <path d="M10 14V5a2 2 0 0 1 4 0v5" />
                     <path d="M14 10V6a2 2 0 0 1 4 0v7" />
                     <path d="M18 13v-2a2 2 0 0 1 4 0v5a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7V9a2 2 0 0 1 4 0v5" />
                 </svg></button>
-            <button class="btn" data-mode="freehand" title="Tracé Libre (Maintenez pour redresser !)"><svg
+            <button class="btn" data-mode="freehand" title="Tracé libre — maintenez pour redresser"><svg
                     xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="stroke-icon">
                     <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
                 </svg></button>
@@ -2620,7 +2614,7 @@
                     <path d="M4 21h16M7 14l3.5 3.5L19 9 15.5 5.5 7 14zM4 17l3 3M13 7.5l3.5 3.5" />
                 </svg></button>
 
-            <button class="btn" data-mode="text" title="Texte & Maths (ex: $x^2$)"><svg
+            <button class="btn" data-mode="text" title="Texte et maths — formules entre $, ex. : $x^2$"><svg
                     xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
                     <path d="M5 4v3h5.5v12h3V7H19V4z" />
                 </svg></button>
@@ -2639,7 +2633,7 @@
                     <path d="M22 21H7" />
                     <path d="m5 11 9 9" />
                 </svg></button>
-            <button class="btn" data-mode="laser" title="Pointeur Laser"><svg xmlns="http://www.w3.org/2000/svg"
+            <button class="btn" data-mode="laser" title="Pointeur laser"><svg xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 24 24" class="stroke-icon">
                     <path
                         d="M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M4.93 19.07l1.41-1.41M17.66 4.93l1.41 1.41" />
@@ -2667,7 +2661,7 @@
                     viewBox="0 0 24 24" class="stroke-icon">
                     <line x1="2" y1="22" x2="22" y2="2" />
                 </svg></button>
-            <button class="btn" data-mode="curve" title="Courbe Lisse"><svg xmlns="http://www.w3.org/2000/svg"
+            <button class="btn" data-mode="curve" title="Courbe lisse"><svg xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 24 24" class="stroke-icon">
                     <path d="M3 12c4-8 8 8 12 0s4-8 6 0" />
                     <circle cx="3" cy="12" r="2" fill="currentColor" stroke="none" />
@@ -2764,7 +2758,7 @@
                     </svg>
                 </button>
                 <input type="text" id="plugin-search-input" class="plugin-search-input"
-                    placeholder="Rechercher un outil..." oninput="filterPluginSearch(this.value)"
+                    placeholder="Rechercher un outil…" oninput="filterPluginSearch(this.value)"
                     onkeydown="handlePluginSearchKeydown(event)">
                 <div id="plugin-search-results" class="plugin-search-results"></div>
             </div>
@@ -3474,7 +3468,7 @@
                     </button>
                 </div>
             </div>
-            <input type="text" id="explorer-search-bar" placeholder="Rechercher..."
+            <input type="text" id="explorer-search-bar" placeholder="Rechercher…"
                 style="display:none; width:100%; margin-top:8px; padding:6px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--ink); font-size:12px;"
                 oninput="filterExplorerTree()">
         </div>
@@ -3828,13 +3822,13 @@
             </svg></button>
         <i class="doc-sep" id="doc-plein-ecran-sep"></i>
         <span id="doc-pages">
-            <button class="doc-btn" id="doc-prec" data-tooltip="Page précédente">◀</button>
+            <button class="doc-btn" id="doc-prec" data-tooltip="Page précédente du document">◀</button>
             <!-- Le numéro est un champ : sur un document de quarante pages,
                  atteindre la 37e ne doit pas demander 36 clics. -->
             <input type="text" inputmode="numeric" id="doc-page-num" value="1"
                 data-tooltip="Numéro de page : tapez-le et Entrée">
             <span id="doc-total">/1</span>
-            <button class="doc-btn" id="doc-suiv" data-tooltip="Page suivante">▶</button>
+            <button class="doc-btn" id="doc-suiv" data-tooltip="Page suivante du document">▶</button>
         </span>
         <!-- LE VOLET N'EST PAS QU'UNE LISTE DE PAGES : il tient aussi les
              réglages — rogner, proportions, quadrillage. Son bouton était
@@ -3857,7 +3851,7 @@
              ce qu'un glissement va faire — deplacer le cadre, ou faire
              coulisser la page dedans. -->
         <button class="doc-btn doc-mode" id="doc-mode-bascule"
-            data-tooltip="Glisser deplace le CADRE — cliquez pour faire coulisser la page a la place">
+            data-tooltip="Glisser déplace le CADRE — cliquez pour faire coulisser la page à la place">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round" id="icone-mode-doc"></svg></button>
         </span>
@@ -4380,7 +4374,7 @@
                     <button type="button" id="cdt-reprendre" class="btn-action secondary">Reprendre</button>
                 </div>
 
-                <div id="cdt-copies">
+                <div class="cdt-copies">
                     <button type="button" id="cdt-copier-contenu" class="btn-action primary">Copier le contenu de séance</button>
                     <button type="button" id="cdt-copier-devoirs" class="btn-action primary">Copier le travail à faire</button>
                 </div>
@@ -4397,7 +4391,7 @@
                      tableau, et le rejoue au rythme où il a été écrit.
                      Il vit là, et pas dans l'export, parce que c'est ici qu'on
                      prépare ce qu'on va coller. -->
-                <div id="cdt-copies" style="margin-top:8px;">
+                <div class="cdt-copies" style="margin-top:8px;">
                     <button type="button" id="cdt-lien-replay" class="btn-action secondary">🔗 Copier le lien du replay</button>
                     <button type="button" id="cdt-lien-tableau" class="btn-action secondary">🔗 Copier le lien du tableau</button>
                 </div>
@@ -4582,9 +4576,9 @@
     <!-- Le fond de carte du monde (Natural Earth, domaine public) est livré
          avec l'application : la géographie doit marcher sans connexion. -->
     <script src="./lib/maps/monde.js?v=1"></script>
-    <script src="script.js?v=515"></script>
+    <script src="script.js?v=516"></script>
     <script src="pc-figures.js?v=1"></script>
-    <script src="plugin.js?v=143"></script>
+    <script src="plugin.js?v=144"></script>
     <script src="./lib/documents/documents.js?v=2"></script>
     <script src="./lib/cloud/explorateur.js?v=7"></script>
     <script src="./lib/cloud/config.js?v=1"></script>

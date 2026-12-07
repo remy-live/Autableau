@@ -90,7 +90,11 @@ const ROUTES = {
     // --- onze réglages derrière « Réglages » ---
     'btn-explorer-save': { ou: 'Réglages' }, 'btn-composer-barre': { ou: 'Réglages' },
     'rp-nuit': { ou: 'Réglages' }, 'rp-apparence': { ou: 'Réglages' },
-    'rp-libelles': { ou: 'Réglages' }, 'rp-date': { ou: 'Réglages' },
+    // IL NOMMAIT LES BOUTONS DU TIROIR DES PLUGINS, absent ici : allumé
+    // d'usine, il ne changeait rien. Nommer les instruments, c'est « Les
+    // instruments portent leur nom », dans le même panneau.
+    'rp-libelles': { sansObjet: 'il nommait les boutons d\'un tiroir absent ; la colonne a « Les instruments portent leur nom »' },
+    'rp-date': { ou: 'Réglages' },
     'rp-barre-courte': { ou: 'Réglages' }, 'rp-encre-accrochee': { ou: 'Réglages' },
     'rp-pdf-en-grand': { ou: 'Réglages' }, 'rp-astuces': { ou: 'Réglages' },
     'btn-reglages-barre': { sansObjet: 'c’était la porte du panneau : la porte « Réglages » la remplace' },

@@ -147,11 +147,10 @@ module.exports = async function (browser) {
     // cloison qui passe à la ligne ne cloisonne plus rien.
     r.egal('et les quatre cloisons tiennent côte à côte, sur une rangée',
         ouverture.rangees, 1);
-    // LA LIGNE QUI RASSURE. Ce qui inquiète en changeant de meuble, ce n'est
-    // pas le nombre de commandes : c'est de croire qu'on en a perdu.
-    r.verifie('le panneau dit lui-même qu\'aucune commande n\'a été retirée',
-        /retirée/i.test(ouverture.pied) && /tiroir/i.test(ouverture.pied),
-        ouverture.pied);
+    // PLUS DE « LIGNE QUI RASSURE » : elle parlait du « tiroir du bas » à
+    // quelqu'un qui n'en a jamais vu dans cette disposition. Ce qui garde de
+    // rien perdre, c'est l'audit du chapitre 142, pas une phrase à l'écran.
+    r.egal('aucune phrase ne parle d\'un tiroir que l\'écran n\'a pas', ouverture.pied, '');
 
     // =====================================================================
     // UN CONTRÔLE PAR FONCTION DÉMÉNAGÉE

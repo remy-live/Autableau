@@ -112,7 +112,9 @@ module.exports = async function (browser) {
     });
     r.egal('la tête d\'une phrase d\'aide en fait un nom', noms.tete, 'Découper');
     r.egal('les ciseaux s\'appellent « Découper »', noms.decouper, 'Découper');
-    r.egal('la flèche s\'appelle « Page précédente »', noms.precedente, 'Page précédente');
+    // Celle du document dit qu'elle est au document : la pagination du
+    // tableau, à côté, a les mêmes flèches.
+    r.egal('la flèche s\'appelle « Page précédente du document »', noms.precedente, 'Page précédente du document');
     // ET LA TOUCHE N'EST PAS LE NOM : « Dupliquer (Ctrl+D) » n'est pas un nom.
     r.egal('et la touche ne s\'invite pas dans le nom', noms.dupliquer, 'Dupliquer');
 

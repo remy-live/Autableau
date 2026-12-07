@@ -31,7 +31,9 @@ const ONZE = [
     { nom: 'Composer une barre', source: 'btn-composer-barre' },
     { nom: 'Tableau sombre, craie claire', source: 'rp-nuit' },
     { nom: 'Apparence des fenêtres…', source: 'rp-apparence' },
-    { nom: 'Le nom sous chaque outil', source: 'rp-libelles' },
+    // Il reste dans le tiroir de l'ancienne disposition, mais pas dans ce
+    // panneau : voir plus bas, « un réglage qui ne fait rien n'est pas offert ».
+    { nom: 'Le nom sous chaque outil', source: 'rp-libelles', ancienneSeulement: true },
     { nom: 'Afficher la date', source: 'rp-date' },
     { nom: 'Barre d’outils courte', source: 'rp-barre-courte' },
     { nom: 'L’encre suit ce qu’elle recouvre', source: 'rp-encre-accrochee' },
@@ -264,8 +266,9 @@ module.exports = async function (browser) {
     r.egal('avec un vrai espace entre le dessin et le mot',
         ouverture.icones.filter(i => i.ecart < 4).map(i => [i.titre, i.ecart]), []);
     r.egal('chaque icône est carrée', ouverture.icones.filter(i => !i.carree).map(i => i.titre), []);
-    r.verifie('il dit lui-même qu\'aucun réglage n\'a été retiré',
-        /retiré/i.test(ouverture.pied) && /tiroir/i.test(ouverture.pied), ouverture.pied);
+    // PLUS DE PIED QUI PARLE DE TIROIRS : il n'y en a pas dans cette
+    // disposition, et l'enseignant ne les a jamais vus.
+    r.egal('aucune phrase ne parle d\'un tiroir que l\'écran n\'a pas', ouverture.pied, '');
     // Onze réglages retrouvés du tiroir, les trois états de la colonne, et le
     // réglage des médias venu d'« Importer » — où il n'avait rien à faire.
     // ET LE PAPIER, QUI FAIT SEIZE : « je ne trouve pas l'endroit pour changer
@@ -273,7 +276,12 @@ module.exports = async function (browser) {
     // ET LES BANDES QUI SE RENTRENT, QUI FONT DIX-SEPT : « les tiroirs ne
     // pouvaient-ils pas être auto-rétractables ? » Le réglage existait ; il
     // avait été déclaré sans objet, à tort (chapitre 155).
-    r.egal('il porte les dix-sept entrées', ouverture.entrees.length, 17);
+    // ET « LE NOM SOUS CHAQUE OUTIL » EN SORT, QUI FAIT SEIZE : il nommait les
+    // boutons d'un tiroir absent, allumé sans rien changer. Un réglage qui ne
+    // fait rien n'est pas offert.
+    r.egal('il porte les seize entrées', ouverture.entrees.length, 16);
+    r.verifie('« Le nom sous chaque outil » n\'y est plus : il ne faisait rien ici',
+        !ouverture.entrees.includes('Le nom sous chaque outil'), JSON.stringify(ouverture.entrees));
 
     // =====================================================================
     // UN CONTRÔLE PAR RÉGLAGE RETROUVÉ
@@ -282,7 +290,7 @@ module.exports = async function (browser) {
     // Comme pour les vingt du panneau « Séance » : un compte de onze entrées
     // se satisferait de onze noms qui ne font rien. On pose un mouchard sur
     // l'original, on appuie sur l'entrée, et l'on regarde si le clic arrive.
-    for (const e of ONZE) {
+    for (const e of ONZE.filter(x => !x.ancienneSeulement)) {
         const arrive = await page.evaluate(async ({ nom, source }) => {
             if (typeof window.ouvrirLesReglages !== 'function') return null;
             window.ouvrirLesReglages();

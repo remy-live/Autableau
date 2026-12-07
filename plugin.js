@@ -495,27 +495,6 @@ function ajusterTampon(stamp, part = 0.85) {
 }
 window.ajusterTampon = ajusterTampon;
 
-function createRasterStampFromSVG(svgStr, callback, scale = 2) {
-    const svgData = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgStr);
-    const img = new Image();
-    img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = img.naturalWidth * scale;
-        canvas.height = img.naturalHeight * scale;
-        const ctx = canvas.getContext('2d');
-        ctx.scale(scale, scale);
-        ctx.drawImage(img, 0, 0);
-        const pngData = canvas.toDataURL("image/png");
-        const pngImg = new Image();
-        pngImg.onload = () => {
-            if (typeof imageCache !== 'undefined') imageCache[pngData] = pngImg;
-            callback({ img: pngImg, src: pngData, w: img.naturalWidth, h: img.naturalHeight });
-        };
-        pngImg.src = pngData;
-    };
-    img.src = svgData;
-}
-
 const categoryIcons = {
     'Maths - Numérique': `<svg viewBox="0 0 24 24" class="stroke-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 7h6" />
@@ -30093,13 +30072,6 @@ registerPlugin('scratchBlocksTool', 'Informatique', {
         });
 
         // --- DEFINITION DE LA CLASSE BLOCK (Moteur Scratch) ---
-
-        function getBlockAbsPos(b) {
-            const box = b.pathEl.getBoundingClientRect();
-            const pt = self.widgetEl.querySelector('#sc-svg-canvas').createSVGPoint();
-            pt.x = box.left; pt.y = box.top;
-            return pt.matrixTransform(self.widgetEl.querySelector('#sc-svg-canvas').getScreenCTM().inverse());
-        }
 
         function getTextWidth(text) {
             const c = document.createElement("canvas");

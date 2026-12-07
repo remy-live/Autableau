@@ -1567,8 +1567,6 @@ function updatePageUI() {
 }
 
 // --- MODALES ET INITIALISATION ---
-function openDonationModal() { document.getElementById('donationModal').style.display = 'flex'; }
-function closeDonationModal() { document.getElementById('donationModal').style.display = 'none'; }
 
 let confirmCallback = null;
 let cancelCallback = null;
@@ -1737,18 +1735,6 @@ function handleWorkspaceArrange() {
     }
 }
 
-function handleWorkspaceReset() {
-    openConfirmModal("Réinitialiser l'espace", "Toutes vos palettes et l'organisation actuelle seront réinitialisées.", true, () => {
-        localStorage.removeItem('auTableauV7');
-        localStorage.removeItem('board_floating_toolbars');
-        localStorage.removeItem('board_toolbars_migrated_v2');
-        localStorage.removeItem('board_favorites');
-        localStorage.removeItem('drawer_favorites_view');
-        localStorage.removeItem('drawer_active_category');
-        localforage.removeItem(AUTO_SAVE_KEY).finally(() => window.location.reload());
-    });
-}
-
 function handleWorkspaceDarkMode() {
     toggleDarkMode();
 }
@@ -1879,10 +1865,6 @@ function majLePointDAffichage() {
     if (typeof majInterrupteursBarre === 'function') majInterrupteursBarre();
 }
 window.majLePointDAffichage = majLePointDAffichage;
-
-function handleWorkspaceFocus() {
-    cyclerLAffichage();
-}
 
 function arrangeToolbars() {
     const bars = Array.from(document.querySelectorAll('.custom-toolbar:not([style*="display: none"])'));
@@ -2036,8 +2018,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.modal-backdrop').forEach(modal => {
         modal.addEventListener('mousedown', function (e) {
             if (e.target === this) {
-                if (this.id === 'donationModal') closeDonationModal();
-                else if (this.id === 'confirm-modal') triggerConfirmCancel();
+                if (this.id === 'confirm-modal') triggerConfirmCancel();
                 else if (this.id === 'help-modal') this.style.display = 'none';
             }
         });
@@ -4654,6 +4635,33 @@ function redo() {
     }
 }
 
+// ANNULER ET REFAIRE DISENT S'ILS PEUVENT AGIR. On touchait « Refaire » sur le
+// TBI, rien ne se passait, et rien ne disait pourquoi — alors que les flèches
+// de page, à côté, se grisent quand il n'y a rien de leur côté.
+//
+// « aria-disabled » et non « disabled » : l'état est relu à chaque dessin, et
+// un chemin qui change l'historique sans redessiner laisserait un vrai
+// « disabled » en retard — le bouton refuserait alors un clic qui avait de
+// quoi faire. Ici, au pire, le gris retarde d'une image ; le clic, lui,
+// appelle toujours « undo », qui sait mieux que personne s'il a de quoi.
+function majAnnulerRefaire() {
+    let jetee = false;
+    try { jetee = !!pageJetee; } catch (e) { /* pas encore déclarée au premier dessin */ }
+    const peutAnnuler = jetee || historyIndex > 0;
+    const peutRefaire = historyIndex < history.length - 1;
+    // TOUS LES EXEMPLAIRES, PAS LE PREMIER. La colonne et les barres posent
+    // des copies du bouton qui gardent son « id » : « getElementById » rend
+    // alors la copie de la colonne, et l'original — que la bande observe —
+    // restait allumé. Chaque exemplaire reçoit le même état.
+    [['btn-undo', peutAnnuler], ['btn-redo', peutRefaire]].forEach(([id, peut]) => {
+        const voulu = peut ? 'false' : 'true';
+        document.querySelectorAll('[id="' + id + '"]').forEach(b => {
+            if (b.getAttribute('aria-disabled') !== voulu) b.setAttribute('aria-disabled', voulu);
+        });
+    });
+}
+window.majAnnulerRefaire = majAnnulerRefaire;
+
 document.getElementById('btn-undo').addEventListener('click', undo);
 document.getElementById('btn-redo').addEventListener('click', redo);
 
@@ -4674,10 +4682,13 @@ if (btnTrashNow) {
         const btnContainer = modal.querySelector('div[style*="display: flex; gap"]');
         btnContainer.innerHTML = '';
 
-        // Bouton Annuler
+        // « NE RIEN EFFACER », PAS « ANNULER ». La bande porte déjà un
+        // « Annuler » qui défait le dernier geste : le même mot, dans une
+        // boîte qui efface tout, se lisait « annuler ce que je viens de
+        // faire ». La sortie dit ce qu'elle fait.
         const btnCancel = document.createElement('button');
         btnCancel.className = 'btn-action secondary';
-        btnCancel.textContent = 'Annuler';
+        btnCancel.textContent = 'Ne rien effacer';
         btnCancel.style.flex = '1';
         btnCancel.onclick = () => modal.style.display = 'none';
         btnContainer.appendChild(btnCancel);
@@ -4690,9 +4701,12 @@ if (btnTrashNow) {
         btnDelete.onclick = () => { commencerUnDocumentVide(); modal.style.display = 'none'; };
         btnContainer.appendChild(btnDelete);
 
-        // Bouton Réinitialiser interface
+        // RÉINITIALISER EST UNE SECONDE DESTRUCTION, PAS L'ACTION PRINCIPALE.
+        // Il était le bouton le plus saturé de la boîte — violet plein — et à
+        // la main, devant la classe, on touche le plus visible. Il passe en
+        // contour : il reste là pour qui le cherche.
         const btnReset = document.createElement('button');
-        btnReset.className = 'btn-action primary';
+        btnReset.className = 'btn-action secondary';
         btnReset.textContent = 'Réinitialiser l\'interface';
         btnReset.style.flex = '1';
         btnReset.onclick = () => {
@@ -8740,6 +8754,12 @@ window.addEventListener('keydown', (e) => {
             supprimerLaZoneChoisie();
             return;
         }
+    }
+    // LE VOLET DU DOCUMENT SE FERME D'UN ÉCHAP, comme toutes les fenêtres
+    // de la bande. Il était le seul à demander sa croix.
+    if (e.key === 'Escape' && typeof voletOuvert !== 'undefined' && voletOuvert) {
+        const v = document.getElementById('doc-volet');
+        if (v && v.classList.contains('visible')) { e.preventDefault(); ouvrirLeVolet(false); return; }
     }
     // ROGNAGE : on en sort comme on sort d'une saisie, par Échap ou Entrée.
     // Sans cela, il fallait retrouver le bouton ✂ pour rendre aux poignées
@@ -18132,6 +18152,7 @@ function draw() {
     // Les points posés sur un croisement suivent leurs objets
     majPointsDependants();
     if (typeof majBarreDocument === 'function') { majBarreDocument(); barreDuDocumentDejaFaite = true; }
+    majAnnulerRefaire();
 
     // Le lissage des images est en qualité BASSE par défaut : un filtre bon
     // marché qui granule dès qu'on réduit beaucoup — et une page de PDF
@@ -20110,19 +20131,19 @@ function showToast(msg) {
     minuterLaToast(toast);
 }
 
-// --- MOTEUR D'IMPORTATION PDF ---
-if (window.pdfjsLib) {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = window.getPdfWorkerUrl ? window.getPdfWorkerUrl() : './lib/pdfjs/pdf.worker.min.js';
-}
-
 // ==========================================
 // MOTEUR D'IMPORTATION PDF (AVEC SÉLECTEUR DE QUALITÉ)
 // ==========================================
 let currentPdfQuality = 2.5; // Qualité standard par défaut
 let currentPdfMargin = 120; // Marge de sécurité par défaut
 
-if (window.pdfjsLib) {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = window.getPdfWorkerUrl ? window.getPdfWorkerUrl() : './lib/pdfjs/pdf.worker.min.js';
+// LE MOTEUR DES PDF EST EMBARQUÉ, ET RIEN D'AUTRE. « index.html » lui donne
+// son ouvrier, fabriqué depuis « pdf.worker.embedded.js » : c'est le seul qui
+// marche depuis un fichier ouvert sans serveur. L'ancien repli vers
+// « pdf.worker.min.js » — un mégaoctet livré et mis de côté hors ligne — ne
+// servait jamais : il est parti avec son fichier.
+if (window.pdfjsLib && window.getPdfWorkerUrl) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = window.getPdfWorkerUrl();
 }
 
 function createPdfMetadata(file, pageNum) {
@@ -25695,8 +25716,8 @@ function majIconeDuMode(obj) {
     poserHtml(icone, ICONES_MODE_DOC[enPage ? 'page' : 'cadre']);
     bouton.classList.toggle('actif', enPage && !(obj && obj.locked));
     poserAttribut(bouton, 'data-tooltip', enPage
-        ? 'Glisser fait coulisser la PAGE dans son cadre — cliquez pour deplacer le cadre a la place'
-        : 'Glisser deplace le CADRE — cliquez pour faire coulisser la page a la place');
+        ? 'Glisser fait coulisser la PAGE dans son cadre — cliquez pour déplacer le cadre à la place'
+        : 'Glisser déplace le CADRE — cliquez pour faire coulisser la page à la place');
 }
 
 // Les reglages du volet disent leur etat comme les boutons de la barre le
@@ -25799,7 +25820,7 @@ function brancherBarreDocument() {
         if (typeof showToast === 'function') {
             showToast(modeDocument === 'page'
                 ? 'Glisser fait coulisser la PAGE dans son cadre ; la molette la zoome'
-                : 'Glisser deplace le CADRE sur le tableau');
+                : 'Glisser déplace le CADRE sur le tableau');
         }
     });
 
@@ -27191,11 +27212,6 @@ function tailleDeBaseSaisie() {
 }
 
 // Taille (logique) du texte à l'endroit où commence la sélection
-function tailleSelectionCourante() {
-    const st = styleSelectionCourante();
-    return st && st.taille ? st.taille : null;
-}
-
 // L'élément qui porte réellement le style au début de la plage. Après un
 // habillage, la borne est posée AVANT un <span> : il faut descendre dedans,
 // sinon on relit le style du parent et un clic sur deux serait perdu.
@@ -33711,7 +33727,11 @@ function majLeBoutonDeLaColonne() {
     const b = document.getElementById('bb-colonne');
     if (!b) return;
     const rangee = document.body.classList.contains('colonne-rangee');
-    const dit = rangee ? 'Rouvrir la barre d’outils' : 'Réduire la barre d’outils';
+    // « LA COLONNE », COMME DANS RÉGLAGES. Le bouton disait « la barre
+    // d'outils », le panneau « La colonne », et « Barre d'outils courte »
+    // désigne encore autre chose : trois noms pour un meuble, c'est trois
+    // meubles pour qui cherche.
+    const dit = rangee ? 'Rouvrir la colonne des outils' : 'Réduire la colonne des outils';
     if (b.getAttribute('aria-label') !== dit) {
         b.setAttribute('aria-label', dit);
         b.setAttribute('data-tooltip', dit);
@@ -34391,7 +34411,25 @@ const ICONE_DE_LA_COLONNE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 
 function nomDeLaBarre(b) {
     if (!b) return '';
     if (b.id === 'system-toolbar-main') return 'Outils';
-    return (b.name || '').trim() || 'Barre sans nom';
+    return (b.name || '').trim() || nomTireDuContenu(b) || 'Barre sans nom';
+}
+
+// UNE BARRE SANS NOM SE NOMME PAR CE QU'ELLE PORTE. La liste des barres
+// rangées disait deux fois « Barre sans nom », et seule une icône de seize
+// pixels les distinguait. « Formules, Fractions… » se reconnaît d'un regard.
+function nomTireDuContenu(b) {
+    const ids = (b.items || []).filter(i => i && i !== 'separator-bar');
+    const noms = [];
+    for (const id of ids) {
+        const src = typeof getPluginSourceButton === 'function' ? getPluginSourceButton(id) : null;
+        if (!src) continue;
+        const nom = typeof window.nomCourtDOutil === 'function' ? window.nomCourtDOutil(src)
+            : teteDuNom(src.getAttribute('aria-label') || src.getAttribute('data-tooltip') || src.title || '');
+        if (nom && !noms.includes(nom)) noms.push(nom);
+        if (noms.length === 2) break;
+    }
+    if (!noms.length) return '';
+    return noms.join(', ') + (ids.length > noms.length ? '…' : '');
 }
 window.nomDeLaBarre = nomDeLaBarre;
 
@@ -41808,7 +41846,7 @@ async function openClassManagerModal(classeVoulue, vueVoulue) {
                 </div>
 
                 <div class="cm-ajout">
-                    <input type="text" id="cm-add-student-input" placeholder="Nom de l'élève...">
+                    <input type="text" id="cm-add-student-input" placeholder="Nom de l'élève…">
                     <button id="cm-add-student-btn" class="btn-action primary">+ Ajouter</button>
                     <button id="cm-trier" class="btn-action secondary cm-ico"
                             title="Ranger les élèves par ordre alphabétique">A→Z</button>
@@ -44144,8 +44182,8 @@ document.addEventListener('DOMContentLoaded', () => {
     drawer.id = 'thumbnail-drawer';
     drawer.style.cssText = `
         position: fixed; left: -190px; top: 70px; bottom: 20px; width: 170px;
-        background: var(--panel-bg, #ffffff); border: 1px solid #dfe6e9; border-left: none;
-        border-radius: 0 12px 12px 0; box-shadow: 4px 4px 15px rgba(0,0,0,0.08); z-index: 9999;
+        background: var(--surface-pleine); border: 1px solid var(--contour); border-left: none;
+        border-radius: 0 var(--arrondi) var(--arrondi) 0; box-shadow: none; z-index: 9999;
         transition: left 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
         overflow-y: auto; display: flex; flex-direction: column;
         padding: 15px 10px; gap: 12px;
@@ -44201,12 +44239,11 @@ document.addEventListener('DOMContentLoaded', () => {
     //    les pages… ». Un geste caché derrière un chiffre n'existe pas.
     window.ouvrirLeTrieur = function (force) {
         isDrawerOpen = (force === undefined) ? !isDrawerOpen : !!force;
-
-        if (typeof isDarkMode !== 'undefined' && isDarkMode) {
-            drawer.style.background = '#2d3436'; drawer.style.borderColor = '#636e72';
-        } else {
-            drawer.style.background = '#ffffff'; drawer.style.borderColor = '#dfe6e9';
-        }
+        // Le fond et le trait suivent le thème par leurs variables ; l'ombre
+        // ne se pose qu'à l'ouverture : fermé, le tiroir dépassait d'un filet
+        // et de son ombre sur tout le bord gauche — une ligne parasite sur
+        // une page blanche projetée.
+        drawer.style.boxShadow = isDrawerOpen ? 'var(--contour-ombre)' : 'none';
 
         if (isDrawerOpen) {
             // On s'assure que la miniature actuelle est à jour avant d'ouvrir
@@ -44473,6 +44510,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isDrawerOpen) {
             isDrawerOpen = false;
             drawer.style.left = '-190px';
+            drawer.style.boxShadow = 'none';
         }
     });
 });
@@ -45546,7 +45584,7 @@ function buildTree(items, parentId) {
         li.className = 'tree-item inline-create';
         li.innerHTML = `
             <span class="icon">${inlineCreationState.type === 'folder' ? TREE_ICON_FOLDER : (currentExplorerTab === 'tableaux' ? TREE_ICON_TABLEAU : TREE_ICON_INTERFACE)}</span>
-            <input type="text" id="inline-create-input" placeholder="Nom..." style="width:100%; border:none; outline:none; background:transparent; font-size:13px; color:inherit; padding-left: 8px;">
+            <input type="text" id="inline-create-input" placeholder="Nom…" style="width:100%; border:none; outline:none; background:transparent; font-size:13px; color:inherit; padding-left: 8px;">
         `;
         ul.appendChild(li);
 
@@ -54045,7 +54083,7 @@ function ensureMediaPlayerStyles() {
             position: fixed; bottom: 20px; right: 20px; width: 320px; min-width: 260px; max-width: 800px;
             display: flex; flex-direction: column;
             background: var(--surface, rgba(255, 255, 255, 0.92)); color: var(--ink, #2d3436); border-radius: 12px;
-            box-shadow: var(--contour-ombre), 0 12px 32px rgba(45, 52, 54, 0.22);
+            box-shadow: var(--contour-ombre);
             backdrop-filter: blur(16px);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
             /* L'étage des panneaux épinglés — voir PANNEAU_Z. */
@@ -54325,7 +54363,7 @@ function ensureMediaPlayerStyles() {
             min-width: 186px; padding: 6px;
             background: var(--surface, #fff); color: var(--ink, #2d3436);
             border: 1px solid var(--contour, #2d3436); border-radius: 10px;
-            box-shadow: var(--contour-ombre), 0 10px 28px rgba(45, 52, 54, 0.24);
+            box-shadow: var(--contour-ombre);
         }
         .media-habits.ouvert { display: block; }
         .media-player-panel.habits-ouverts { overflow: visible; }
@@ -55658,65 +55696,6 @@ async function importerDocument(fichier, positionEcran) {
 // qu'on pouvait en faire. La DÉMONSTRATION la remplace, plus bas dans ce
 // fichier : elle se joue sur le vrai tableau, et montre au lieu de nommer.
 
-function processMath(textObj) {
-    // LaTeX n'est pas supporté pour le rendu canvas - garder le texte brut
-    // Les formules $...$ seront affichées comme texte ordinaire
-}
-
-function debugShowElements() {
-    const canvas = document.createElement('canvas');
-    canvas.id = 'debug-canvas';
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    canvas.style.cssText = `
-        position: fixed;
-        top: 0;
-        left: 0;
-        pointer-events: none;
-        z-index: 99999;
-    `;
-    document.body.appendChild(canvas);
-
-    const ctx = canvas.getContext('2d');
-    ctx.font = '12px Arial';
-    ctx.lineWidth = 2;
-
-    const elements = [
-        { id: 'bar-tools', color: '#FF6B6B', label: 'Bar Tools' },
-        { id: 'bar-plugins', color: '#4ECDC4', label: 'Bar Plugins' },
-        { id: 'btn-import-menu', color: '#45B7D1', label: 'Import Menu' },
-        { id: 'btn-magnet', color: '#FFA07A', label: 'Magnet' },
-        { id: 'btn-help', color: '#98D8C8', label: 'Help' },
-        { id: 'right-drawer', color: '#F7DC6F', label: 'Right Drawer' },
-        { id: 'bottom-drawer', color: '#BB8FCE', label: 'Bottom Drawer' },
-    ];
-
-    elements.forEach(el => {
-        const elem = document.getElementById(el.id);
-        if (elem) {
-            const rect = elem.getBoundingClientRect();
-            const surface = (rect.width * rect.height).toFixed(0);
-
-            ctx.strokeStyle = el.color;
-            ctx.strokeRect(rect.left, rect.top, rect.width, rect.height);
-
-            ctx.fillStyle = el.color;
-            const text = `${el.label} [${rect.left.toFixed(0)},${rect.top.toFixed(0)}] ${rect.width.toFixed(0)}x${rect.height.toFixed(0)} (${surface})`;
-            ctx.fillText(text, rect.left + 5, rect.top + 15);
-
-            console.log(`${el.label}: x=${rect.left.toFixed(0)}, y=${rect.top.toFixed(0)}, w=${rect.width.toFixed(0)}, h=${rect.height.toFixed(0)}, surface=${surface}`);
-        }
-    });
-
-    console.log('\n✅ Elements visualisés sur le canvas !');
-    console.log(`Window size: ${window.innerWidth} x ${window.innerHeight}`);
-}
-
-function debugRemoveElements() {
-    const canvas = document.getElementById('debug-canvas');
-    if (canvas) canvas.remove();
-}
-
 // Les deux boutons de l'aide lancent la DÉMONSTRATION : ils sont branchés
 // plus bas, avec elle, une fois la page prête.
 
@@ -55752,38 +55731,6 @@ document.getElementById('donate-modal').addEventListener('click', function (e) {
         closeDonateModal();
     }
 });
-
-function openFormulaModal() {
-    const modal = document.getElementById('formula-modal');
-    const input = document.getElementById('formula-input');
-    const preview = document.getElementById('formula-preview');
-
-    input.value = '';
-    preview.innerHTML = 'Aperçu en temps réel';
-    modal.style.display = 'flex';
-    input.focus();
-}
-
-function closeFormulaModal() {
-    document.getElementById('formula-modal').style.display = 'none';
-}
-
-function insertFormula() {
-    const input = document.getElementById('formula-input');
-    const formula = input.value.trim();
-    if (!formula) return;
-
-    showToast('✅ Formule insérée !');
-    closeFormulaModal();
-}
-
-if (document.getElementById('formula-modal')) {
-    document.getElementById('formula-modal').addEventListener('click', function (e) {
-        if (e.target === this) {
-            closeFormulaModal();
-        }
-    });
-}
 
 // Les fonds « feuille » posent une page à un endroit précis du tableau : si
 // l'on se trouvait ailleurs, on ne voyait qu'un bout de feuille sur du gris.
@@ -61086,7 +61033,11 @@ window.addEventListener('load', () => {
         if (!colonne) return;
         const favoris = lesOutils().filter(estEpingle).length;
         const entrees = [
-            { cat: 'fav', nom: 'Favoris', n: favoris },
+            // « ÉPINGLÉS », COMME DANS LA BANDE. L'étoile du catalogue et
+            // celle de la loupe posent l'outil dans la bande ; la bande dit
+            // « épinglez », « retiré de la bande ». Un seul verbe pour un
+            // seul geste.
+            { cat: 'fav', nom: 'Épinglés', n: favoris },
             { cat: 'tout', nom: 'Tout', n: lesOutils().length },
             { cat: 'barres', nom: 'Mes barres', n: lesBarresAMoi().length }
         ].concat(lesFamilles().map(f => ({
@@ -61153,7 +61104,7 @@ window.addEventListener('load', () => {
         if (titre) {
             titre.textContent = recherche ? 'Résultats'
                 : familleChoisie === 'tout' ? 'Tous les outils'
-                    : familleChoisie === 'fav' ? 'Vos favoris'
+                    : familleChoisie === 'fav' ? 'Vos outils épinglés'
                         : (NOMS_DE_FAMILLE[familleChoisie] || familleChoisie);
         }
         if (combien) {
@@ -61223,7 +61174,7 @@ window.addEventListener('load', () => {
             etoile.className = 'cat-etoile' + (epingle ? ' posee' : '');
             etoile.setAttribute('aria-pressed', epingle ? 'true' : 'false');
             etoile.setAttribute('aria-label',
-                (epingle ? 'Retirer des favoris : ' : 'Ajouter aux favoris : ') + nomDe(b));
+                (epingle ? 'Retirer de la bande : ' : 'Épingler dans la bande : ') + nomDe(b));
             etoile.innerHTML = '<svg viewBox="0 0 24 24" stroke="currentColor"'
                 + ' stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">'
                 + '<path d="M12 4l2.3 5.2 5.7.5-4.3 3.7 1.3 5.6L12 16l-5 3 1.3-5.6'
@@ -61580,6 +61531,11 @@ window.addEventListener('load', () => {
     function ouvrirLeCatalogue() {
         let boite = document.getElementById(ID);
         if (!boite) boite = construire();
+        // UNE PORTE À LA FOIS. « Séance » et « Réglages » s'ouvraient
+        // par-dessus « Tous les outils », qui restait dessous : trois
+        // fenêtres empilées pour trois portes voisines.
+        if (typeof fermerLesPanneaux === 'function') fermerLesPanneaux();
+        if (typeof suivreLaFenetreDUnePorte === 'function') suivreLaFenetreDUnePorte(boite);
         boite.style.display = 'flex';
         remplir(boite);
         if (typeof passerDevant === 'function') passerDevant(boite);
@@ -61723,11 +61679,18 @@ window.addEventListener('load', () => {
     // rang « 1/1 » s'affichait loin des flèches qui le font changer.
     //
     // Le rang descend donc entre ses flèches, à sa place.
+    //
+    // ET CHAQUE PAGINATION DIT DE QUOI ELLE PARLE. Un PDF tenu amarre la
+    // sienne juste à côté : deux paires de flèches, et toutes deux
+    // s'appelaient « Page précédente ». Celle du tableau change de page — et
+    // le polycopié disparaît avec l'ancienne. Devant la classe, on vise la
+    // page 2 du poly et l'on quitte le tableau. Chacune porte donc son nom
+    // entier, et le rang du tableau sa petite feuille (feuille de style).
     const COPIES = [
-        { source: 'btn-ecran-page-prec', nom: 'Page précédente' },
-        { source: 'ecran-page-rang', nom: 'Les pages : y aller, en ajouter, trier, jeter' },
-        { source: 'btn-ecran-page-suiv', nom: 'Page suivante' },
-        { source: 'btn-ecran-page-plus', nom: 'Ajouter une page vierge' }
+        { source: 'btn-ecran-page-prec', nom: 'Page précédente du tableau' },
+        { source: 'ecran-page-rang', nom: 'Les pages du tableau : y aller, en ajouter, trier, jeter' },
+        { source: 'btn-ecran-page-suiv', nom: 'Page suivante du tableau' },
+        { source: 'btn-ecran-page-plus', nom: 'Ajouter une page vierge au tableau' }
     ];
 
     // ANNULER ET REFAIRE DESCENDENT, ET C'EST LE PLUS LONG TRAJET DE
@@ -62039,6 +62002,10 @@ window.addEventListener('load', () => {
             const src = document.getElementById(b.dataset.source);
             if (!src) return;
             b.disabled = !!src.disabled;
+            // Annuler et Refaire se grisent par « aria-disabled » (voir
+            // « majAnnulerRefaire ») : la copie le reprend tel quel.
+            const grise = src.getAttribute('aria-disabled');
+            if (grise !== null && b.getAttribute('aria-disabled') !== grise) b.setAttribute('aria-disabled', grise);
             // ET LE RANG SUIT SON TEXTE. « 1/1 » devient « 2/3 » quand on
             // tourne la page : une copie qui garderait le premier rang
             // mentirait à chaque changement de page, et c'est le seul
@@ -62256,7 +62223,7 @@ window.addEventListener('load', () => {
             etoile.type = 'button';
             etoile.className = 'bb-r-etoile' + (t.epingle ? ' posee' : '');
             etoile.setAttribute('aria-pressed', t.epingle ? 'true' : 'false');
-            etoile.setAttribute('aria-label', (t.epingle ? 'Retirer des favoris : ' : 'Épingler : ') + t.nom);
+            etoile.setAttribute('aria-label', (t.epingle ? 'Retirer de la bande : ' : 'Épingler dans la bande : ') + t.nom);
             etoile.setAttribute('data-tooltip', t.epingle ? 'Retirer de la bande' : 'Épingler dans la bande');
             etoile.innerHTML = ICONE('<path d="M12 4l2.3 5.2 5.7.5-4.3 3.7 1.3 5.6L12 16l-5 3 1.3-5.6L4 9.7l5.7-.5z"/>');
             etoile.addEventListener('click', (e) => {
@@ -62396,8 +62363,18 @@ window.addEventListener('load', () => {
             + '<rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>')
             + '<span class="bb-porte-nom">Outils</span>';
         tous.setAttribute('aria-label', 'Tous les outils');
-        tous.setAttribute('data-tooltip', 'Tous les outils : parcourir et chercher les 91 outils, les épingler, les ranger dans une barre');
+        // Sans nombre écrit en dur : il disait « 91 » quand le catalogue en
+        // montrait cent un.
+        tous.setAttribute('data-tooltip', 'Tous les outils : les parcourir, les chercher, les épingler dans la bande, les ranger dans une barre');
+        // ET C'EST UNE PORTE COMME LES AUTRES : un second appui referme ce
+        // qu'elle a ouvert. Elle seule laissait sa fenêtre ouverte.
+        tous.setAttribute('aria-expanded', 'false');
         tous.addEventListener('click', () => {
+            const c = document.getElementById('catalogue');
+            if (c && c.style.display !== 'none' && c.isConnected) {
+                if (typeof window.fermerLeCatalogue === 'function') window.fermerLeCatalogue();
+                return;
+            }
             if (typeof window.ouvrirLeCatalogue === 'function') window.ouvrirLeCatalogue();
         });
         z.appendChild(tous);
@@ -62410,6 +62387,7 @@ window.addEventListener('load', () => {
             + 'A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>')
             + '<span class="bb-porte-nom">Séance</span>';
         seance.setAttribute('aria-label', 'Séance');
+        seance.setAttribute('aria-expanded', 'false');
         seance.setAttribute('data-tooltip', 'Séance : la séance en cours, et mes tableaux');
         // ELLE OUVRE LE PANNEAU QUI A VIDÉ LE TIROIR DU BAS. Vingt de ses
         // trente-neuf boutons — ouvrir, importer, exporter, enregistrer,
@@ -62456,6 +62434,7 @@ window.addEventListener('load', () => {
             }
             if (typeof window.ouvrirLesReglages === 'function') window.ouvrirLesReglages();
         });
+        reglages.setAttribute('aria-expanded', 'false');
         z.appendChild(reglages);
 
         return z;
@@ -62512,7 +62491,7 @@ window.addEventListener('load', () => {
     // quatre autres zones, les quatre intervalles et les deux marges : six
     // nombres à tenir à jour, dont chacun se démentira au premier bouton
     // ajouté. On retire donc la dernière épingle tant que la bande déborde,
-    // et le « +N dans Favoris » qui existait déjà dit combien sont restées
+    // et le « +N » de la loupe qui existait déjà dit combien sont restées
     // au vestiaire. Cinq tours au maximum, sur la vraie mise en page.
     function ajusterLesEpingles(aNeuf) {
         const bande = document.getElementById(ID);
@@ -62573,7 +62552,7 @@ window.addEventListener('load', () => {
         // Une épingle est une COMMODITÉ ; une porte est le seul chemin vers
         // ce qu'elle ouvre. On ne sacrifie pas un chemin pour un raccourci.
         //
-        // Et rien ne se perd en silence : le « +N dans Favoris » dit combien
+        // Et rien ne se perd en silence : le « +N » de la loupe dit combien
         // attendent, et le catalogue est à une porte de là.
         //
         // MAIS LES NOMS DES PORTES CÈDENT AVANT ELLES.
@@ -62775,11 +62754,14 @@ window.addEventListener('load', () => {
         // L'ÉTAT DES FLÈCHES VIENT DE LA SOURCE, QUAND LA SOURCE CHANGE.
         // Pas de minuterie qui relirait dix fois par seconde un état qui
         // bouge dix fois par heure.
-        ['btn-ecran-page-prec', 'btn-ecran-page-suiv'].forEach(id => {
-            const src = document.getElementById(id);
-            if (!src) return;
-            new MutationObserver(suivreLEtatDesPages)
-                .observe(src, { attributes: true, attributeFilter: ['disabled'] });
+        // Chaque exemplaire du bouton est observé : une copie gardant l'id
+        // de l'original peut précéder celui-ci dans la page, et c'est alors
+        // elle que les autres lisent.
+        ['btn-ecran-page-prec', 'btn-ecran-page-suiv', 'btn-undo', 'btn-redo'].forEach(id => {
+            document.querySelectorAll('[id="' + id + '"]').forEach(src => {
+                new MutationObserver(suivreLEtatDesPages)
+                    .observe(src, { attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
+            });
         });
         // ET LES ÉPINGLES SUIVENT LA GRILLE, PAS « storage ».
         //
@@ -63500,6 +63482,30 @@ function panneauOuvert() {
     return null;
 }
 
+// LES PORTES DISENT SI ELLES SONT OUVERTES. « Barres » le disait déjà
+// (« aria-expanded ») ; les trois portes, non — et qui ne voit pas l'écran
+// n'avait aucun moyen de savoir qu'un second appui refermerait. On suit la
+// fenêtre elle-même plutôt que les fonctions qui l'ouvrent : Échap et la
+// croix la ferment par le système de fenêtres, sans passer par elles.
+const FENETRES_DES_PORTES = { 'bb-porte-outils': 'catalogue', 'bb-porte-seance': 'panneau-seance',
+    'bb-porte-reglages': 'panneau-reglages' };
+function suivreLesPortes() {
+    for (const porte in FENETRES_DES_PORTES) {
+        const b = document.getElementById(porte);
+        if (!b) continue;
+        const f = document.getElementById(FENETRES_DES_PORTES[porte]);
+        const voulu = (f && f.isConnected && f.style.display !== 'none') ? 'true' : 'false';
+        if (b.getAttribute('aria-expanded') !== voulu) b.setAttribute('aria-expanded', voulu);
+    }
+}
+const fenetresSuivies = new WeakSet();
+function suivreLaFenetreDUnePorte(f) {
+    if (!f || fenetresSuivies.has(f)) return;
+    fenetresSuivies.add(f);
+    new MutationObserver(suivreLesPortes).observe(f, { attributes: true, attributeFilter: ['style', 'hidden'] });
+}
+window.suivreLesPortes = suivreLesPortes;
+
 function fermerLesPanneaux(sauf) {
     LES_PANNEAUX.forEach(id => {
         if (id === sauf) return;
@@ -63788,15 +63794,11 @@ function equilibrerLesCloisons(corps) {
         });
         equilibrerLesCloisons(corps);
 
-        // ET LA LIGNE QUI RASSURE. « Tu vas perdre des gens. » Ce qui perd
-        // les gens, ce n'est pas le nombre de commandes — c'est de croire
-        // qu'on en a enlevé. Cette phrase dit ce qui s'est passé : les mêmes,
-        // nommées et rangées.
-        const pied = document.createElement('p');
-        pied.className = 'ps-pied';
-        pied.textContent = 'Les mêmes commandes que dans le tiroir du bas, '
-            + 'nommées et rangées. Aucune n\u2019a été retirée.';
-        corps.appendChild(pied);
+        // PLUS DE « LIGNE QUI RASSURE ». Elle disait « les mêmes commandes
+        // que dans le tiroir du bas » à quelqu'un qui n'a jamais vu de tiroir
+        // dans cette disposition : une phrase écrite pour celui qui avait
+        // déménagé les meubles, pas pour celui qui ouvre le panneau. Ce qui
+        // garde de rien perdre, c'est l'audit du chapitre 142.
     }
 
     function ouvrir() {
@@ -63804,6 +63806,8 @@ function equilibrerLesCloisons(corps) {
         if (!boite) boite = construire();
         // L'AUTRE PORTE SE FERME. Voir « LES_PANNEAUX » plus haut.
         fermerLesPanneaux(ID);
+        if (typeof window.fermerLeCatalogue === 'function') window.fermerLeCatalogue();
+        suivreLaFenetreDUnePorte(boite);
         remplir(boite);
         boite.style.display = 'flex';
         if (typeof passerDevant === 'function') passerDevant(boite);
@@ -63913,7 +63917,15 @@ function equilibrerLesCloisons(corps) {
                 copie = document.createElement('button');
                 copie.type = 'button';
                 copie.dataset.instrument = cle;
-                copie.innerHTML = src.innerHTML;
+                // LE RÉGLAGE DE L'AIMANT EST UN CHEVRON DANS LA BANDE. Son
+                // dessin d'origine — une croix cerclée — se lisait « + »,
+                // collé à « 100 % » : on croyait zoomer, et le vrai zoom
+                // était deux boutons plus loin. Un « ▾ » accolé à l'aimant
+                // dit « ce qu'il accroche », comme partout ailleurs.
+                copie.innerHTML = cle === 'btn-aimant-reglages'
+                    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"'
+                        + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
+                    : src.innerHTML;
                 copie.setAttribute('data-tooltip',
                     (src.getAttribute('data-tooltip') || src.title || e.nom));
                 copie.setAttribute('aria-label', e.nom);
@@ -64424,7 +64436,12 @@ function equilibrerLesCloisons(corps) {
             titre: 'L’écran', icone: 'ecran', entrees: [
                 { id: 'rp-nuit', nom: 'Tableau sombre, craie claire' },
                 { id: 'rp-apparence', nom: 'Apparence des fenêtres…' },
-                { id: 'rp-libelles', nom: 'Le nom sous chaque outil' },
+                // « LE NOM SOUS CHAQUE OUTIL » N'EST PLUS ICI. Il nommait les
+                // boutons du tiroir des plugins, qui n'existe pas dans cette
+                // disposition : allumé d'usine, il ne changeait rien à l'écran
+                // — un réglage qui ment. Nommer les instruments, c'est « Les
+                // instruments portent leur nom », plus bas : un seul intitulé
+                // pour une seule chose.
                 { id: 'rp-date', nom: 'Afficher la date' },
                 { id: 'rp-barre-courte', nom: 'Barre d’outils courte' },
                 // LES TIROIRS RENTRENT TOUT SEULS — ET CE SONT LES BANDES.
@@ -64565,12 +64582,7 @@ function equilibrerLesCloisons(corps) {
             if (bloc.querySelectorAll('.ps-entree').length) corps.appendChild(bloc);
         });
         equilibrerLesCloisons(corps);
-
-        const pied = document.createElement('p');
-        pied.className = 'ps-pied';
-        pied.textContent = 'Les réglages qui vivaient dans le tiroir des plugins, '
-            + 'plus les interfaces. Aucun n’a été retiré.';
-        corps.appendChild(pied);
+        // Pas de pied ici non plus : voir le panneau « Séance ».
     }
 
     function ouvrir() {
@@ -64578,6 +64590,8 @@ function equilibrerLesCloisons(corps) {
         if (!boite) boite = construire();
         // L'AUTRE PORTE SE FERME. Voir « LES_PANNEAUX » plus haut.
         fermerLesPanneaux(ID);
+        if (typeof window.fermerLeCatalogue === 'function') window.fermerLeCatalogue();
+        suivreLaFenetreDUnePorte(boite);
         remplir(boite);
         boite.style.display = 'flex';
         if (typeof passerDevant === 'function') passerDevant(boite);

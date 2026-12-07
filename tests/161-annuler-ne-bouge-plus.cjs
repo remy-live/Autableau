@@ -72,7 +72,7 @@ module.exports = async function (browser) {
     const zero = await OU();
     r.egal('colonne ouverte, son bouton est là, en tête, teinté, et dit qu’il la réduit',
         { vue: zero.colonne !== null && zero.colonne < zero.annuler, presse: zero.presse, dit: zero.dit },
-        { vue: true, presse: 'true', dit: 'Réduire la barre d’outils' });
+        { vue: true, presse: 'true', dit: 'Réduire la colonne des outils' });
     r.egal('aucune barre réduite : pas de bouton « Barres »', zero.barres, false);
 
     await reduire('tb-maths');
@@ -91,7 +91,7 @@ module.exports = async function (browser) {
     r.egal('réduite, la colonne garde son bouton, qui ne se teinte plus et dit qu’il la rouvre',
         { presse: toutes.presse, dit: toutes.dit, rangee: await page.evaluate(() =>
             document.getElementById('system-toolbar-main').classList.contains('minimized')) },
-        { presse: 'false', dit: 'Rouvrir la barre d’outils', rangee: true });
+        { presse: 'false', dit: 'Rouvrir la colonne des outils', rangee: true });
     r.verifie('et la teinte se voit : le bouton n’a pas le même fond ouverte et réduite',
         zero.fond !== toutes.fond && !/rgba\(0, 0, 0, 0\)|transparent/.test(zero.fond),
         JSON.stringify({ ouverte: zero.fond, reduite: toutes.fond }));

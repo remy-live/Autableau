@@ -84,7 +84,10 @@
     --accent: #6c5ce7;
     --accent-soft: rgba(108, 92, 231, 0.1);
     --accent-hover: rgba(108, 92, 231, 0.15);
-    --red: #e74c3c;
+    /* UN SEUL ROUGE. Cinq cohabitaient — le titre d'une confirmation, son
+       bouton saumon, le « Tout effacer » du panneau — pour dire la même
+       chose : attention, cela détruit. */
+    --red: #d63031;
     --btn-size: 36px;
     /* LE CONTOUR DES SURFACES FLOTTANTES. Un gris très pâle suffisait tant
        qu'elles se posaient sur le fond du tableau ; sur un document blanc
@@ -109,6 +112,13 @@
        première case à remplir. Le second pixel est donc une ombre sans
        flou : elle se dessine hors de la boîte sans entrer dans son calcul. */
     --contour-ombre: 0 0 0 var(--contour-trait) var(--contour), 0 8px 22px rgba(45, 52, 54, 0.16);
+    /* DEUX HAUTEURS, PAS DOUZE. Chaque surface ajoutait à ce contour sa propre
+       ombre — onze variantes, de quatre à soixante pixels de flou —, si bien
+       que deux fenêtres superposées ne semblaient pas posées à la même
+       hauteur. Ce qui flotte prend le contour tel quel ; ce qui passe devant
+       tout le reste — une fenêtre, une boîte qui attend une réponse — prend
+       celle-ci, plus haute. */
+    --ombre-haute: 0 0 0 var(--contour-trait) var(--contour), 0 16px 40px rgba(45, 52, 54, 0.22);
     /* ET L'ÉPAISSEUR DE CE TRAIT, NOMMÉE. Ce qui se dessine À CÔTÉ d'une
        surface encadrée — la languette d'un tiroir — doit porter le même trait
        qu'elle : un pixel de bordure plus un pixel d'ombre, soit deux. Les
@@ -132,6 +142,19 @@
        main sans faire mou. Une seule valeur, et les quatre-vingt-sept outils
        la suivent. */
     --arrondi: 10px;
+    /* TROIS NOMS QUE D'AUTRES RÈGLES ATTENDAIENT. Une quarantaine de règles
+       demandaient « --texte », « --texte-doux » et « --surface-douce » — qui
+       n'étaient définis nulle part : elles tombaient sur leur couleur de
+       secours, écrite en dur, et restaient en clair sur le mode sombre. Ce
+       sont les mêmes couleurs que l'encre, le gris et le fond : nommées ici,
+       elles suivent le thème comme le reste. */
+    /* UNE PILE DE POLICES, NOMMÉE UNE FOIS. Six copies de la même liste
+       vivaient dans six règles, et la prochaine retouche n'en aurait changé
+       qu'une. */
+    --police-interface: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    --texte: var(--ink);
+    --texte-doux: var(--muted);
+    --surface-douce: var(--bg);
 }
 
 body.dark-mode {
@@ -151,6 +174,7 @@ body.dark-mode {
        fondrait exactement comme le gris pâle se fondait sur le blanc. */
     --contour: #8d99a6;
     --contour-ombre: 0 0 0 var(--contour-trait) var(--contour), 0 8px 22px rgba(0, 0, 0, 0.5);
+    --ombre-haute: 0 0 0 var(--contour-trait) var(--contour), 0 16px 40px rgba(0, 0, 0, 0.6);
 }
 
 /* CONTOURS FRANCS OU DISCRETS. Le trait d'encre est ce qu'il faut quand on
@@ -160,6 +184,7 @@ body.dark-mode {
 body.contours-doux {
     --contour: #dfe6e9;
     --contour-ombre: 0 8px 22px rgba(45, 52, 54, 0.10);
+    --ombre-haute: 0 16px 40px rgba(45, 52, 54, 0.18);
     /* Le trait discret n'a pas d'ombre sans flou : il ne fait qu'un pixel. */
     --contour-epaisseur: 1px;
 }
@@ -167,6 +192,7 @@ body.contours-doux {
 body.dark-mode.contours-doux {
     --contour: #44475a;
     --contour-ombre: 0 8px 22px rgba(0, 0, 0, 0.45);
+    --ombre-haute: 0 16px 40px rgba(0, 0, 0, 0.55);
 }
 
 body,
@@ -176,7 +202,7 @@ html {
     width: 100%;
     height: 100%;
     overflow: hidden;
-    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-family: var(--police-interface);
     background-color: var(--bg);
     user-select: none;
     touch-action: none;
@@ -547,7 +573,7 @@ html {
     border: 1px solid var(--contour);
     border-top: none;
     border-radius: 0 0 var(--arrondi) var(--arrondi);
-    box-shadow: var(--contour-ombre), 0 8px 24px rgba(0, 0, 0, .08);
+    box-shadow: var(--contour-ombre);
     padding: 6px 12px 4px;
     display: flex;
     flex-direction: column;
@@ -1121,27 +1147,6 @@ body.disposition-nouvelle #system-toolbar-main .cwrap > .outil-replie { display:
 body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-filet,
 body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-plus { display: none !important; }
 
-.cgrip {
-    color: #8f96a3;
-    cursor: grab;
-    display: flex;
-    width: 24px;
-    height: 24px;
-    align-items: center;
-    justify-content: center;
-    border-radius: 6px;
-    background: rgba(128, 128, 128, 0.1);
-}
-
-.cgrip:hover {
-    color: var(--accent);
-    background: var(--accent-soft);
-}
-
-.cgrip:active {
-    cursor: grabbing;
-}
-
 .custom-toolbar.system-bar {
     border-color: var(--accent);
     box-shadow: 0 8px 24px rgba(108, 92, 231, 0.15);
@@ -1149,16 +1154,6 @@ body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-plus { di
 
 #bar-tools {
     border: 1px solid rgba(108, 92, 231, 0.35);
-}
-
-.system-bar .cgrip {
-    color: #fff;
-    background: var(--accent);
-}
-
-.toolbar-actions {
-    display: flex;
-    gap: 4px;
 }
 
 .c-action {
@@ -1320,80 +1315,11 @@ body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-plus { di
     align-items: center;
 }
 
-.toolbar-menu .slider-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: 1;
-    min-width: 120px;
-}
-
-.toolbar-menu .slider-row input[type=range] {
-    width: 100%;
-    accent-color: var(--accent);
-    cursor: pointer;
-}
-
 .toolbar-menu .slider-value {
     min-width: 40px;
     font-size: 12px;
     color: var(--muted);
     text-align: right;
-}
-
-.toolbar-menu .toolbar-footer {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-}
-
-.toolbar-menu .toolbar-footer button {
-    flex: 1;
-    padding: 10px 12px;
-    border-radius: 12px;
-    font-size: 13px;
-    cursor: pointer;
-    border: none;
-    font-weight: bold;
-}
-
-.toolbar-menu .toolbar-footer .warning {
-    background: rgba(231, 76, 60, 0.08);
-    color: var(--red);
-}
-
-.toolbar-menu .toolbar-footer .warning:hover {
-    background: rgba(231, 76, 60, 0.14);
-}
-
-.toolbar-menu .toolbar-footer button:not(.warning) {
-    background: rgba(108, 92, 231, 0.08);
-    color: var(--ink);
-}
-
-.toolbar-footer {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-}
-
-.toolbar-footer button {
-    flex: 1;
-    padding: 10px 12px;
-    border-radius: 12px;
-    font-size: 13px;
-    cursor: pointer;
-    border: none;
-    font-weight: bold;
-}
-
-.toolbar-footer .warning {
-    background: rgba(231, 76, 60, 0.08);
-    color: var(--red);
-}
-
-.toolbar-footer .warning:hover {
-    background: rgba(231, 76, 60, 0.14);
 }
 
 .toolbar-menu .menu-drag-handle {
@@ -1489,10 +1415,6 @@ body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-plus { di
 .cwrap.drag-over {
     background: rgba(108, 92, 231, 0.08);
     border-radius: 8px;
-}
-
-.plugin-toolbar-btn.is-hidden {
-    display: none !important;
 }
 
 .dark-mode .custom-toolbar {
@@ -1608,15 +1530,6 @@ body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-plus { di
 #bar-plugins .drawer-toggle svg {
     width: 18px;
     height: 18px;
-}
-
-/* Correction du centrage vertical de la barre des plugins */
-.toolbar.vertical.right-bar {
-    flex-shrink: 0;
-    left: auto;
-    right: 15px;
-    top: 50%;
-    transform: translateY(-50%);
 }
 
 /* =====================================
@@ -1773,12 +1686,6 @@ body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-plus { di
     margin-bottom: 12px;
     width: 100%;
     justify-content: center;
-}
-
-.toolbar.compact-bar .drag-wrapper {
-    flex-direction: row;
-    gap: 8px;
-    margin-right: 10px;
 }
 
 /* Nettoyage du bouton de réduction */
@@ -1941,6 +1848,26 @@ body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-plus { di
     transform: translateX(0);
 }
 
+/* UN TIROIR FERMÉ NE LAISSE PAS DE TRACE. Rangé hors de l'écran, sa
+   bordure l'était aussi — mais l'ombre sans flou qui double le trait se
+   dessine un pixel À CÔTÉ de la boîte, donc dans l'écran, et le flou de
+   l'ombre portée débordait par-dessus : une ligne parasite sur toute la
+   hauteur du bord droit, sur une page blanche projetée.
+   DANS LA NOUVELLE DISPOSITION SEULEMENT : sa languette y est cachée tant
+   qu'il est fermé (voir plus bas), et le trait n'y accroche plus rien. Dans
+   l'ancienne, la languette reste au bord de l'écran, posée contre ce trait :
+   il y est voulu.
+   Le tiroir garde son trait entier, perd le flou, et se range d'une
+   épaisseur de trait plus loin : plus rien de lui n'entre dans l'écran. */
+body.disposition-nouvelle #right-drawer:not(.open) {
+    transform: translateX(calc(100% + var(--contour-epaisseur)));
+    box-shadow: 0 0 0 var(--contour-trait) var(--contour);
+}
+
+body.disposition-nouvelle.contours-doux #right-drawer:not(.open) {
+    box-shadow: none;
+}
+
 #right-drawer.drag-over {
     background: var(--accent-hover);
     border-color: var(--accent);
@@ -2066,99 +1993,6 @@ body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-plus { di
 
 .tree-item {
     margin: 2px 0;
-}
-
-.tree-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 8px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: background 0.15s, box-shadow 0.15s;
-    color: var(--ink);
-    border: 1px solid transparent;
-}
-
-.tree-row:hover {
-    background: var(--accent-soft);
-}
-
-.tree-row.drag-over {
-    background: rgba(243, 156, 18, 0.12);
-    border-color: #f39c12;
-}
-
-.tree-row.selected {
-    background: rgba(108, 92, 231, 0.14);
-    border-color: rgba(108, 92, 231, 0.4);
-}
-
-.tree-row.selected .item-name {
-    color: var(--accent);
-}
-
-.tree-row.is-dragging {
-    opacity: 0.5;
-}
-
-.tree-row svg.folder-ic {
-    width: 16px;
-    height: 16px;
-    color: #f39c12;
-    fill: rgba(243, 156, 18, 0.1);
-}
-
-.tree-row svg.file-ic {
-    width: 16px;
-    height: 16px;
-    color: var(--accent);
-}
-
-.tree-row svg.chevron {
-    width: 14px;
-    height: 14px;
-    color: var(--faint);
-    transition: transform 0.2s;
-}
-
-.tree-row .item-name {
-    flex: 1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.tree-row .item-action {
-    border: none;
-    background: transparent;
-    color: var(--muted);
-    cursor: pointer;
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    font-size: 12px;
-    line-height: 1;
-    transition: background 0.2s, color 0.2s;
-}
-
-.tree-row .item-action:hover {
-    background: rgba(108, 92, 231, 0.08);
-    color: var(--accent);
-}
-
-.tree-children {
-    padding-left: 20px;
-    display: none;
-    margin-top: 2px;
-}
-
-.tree-item.expanded>.tree-children {
-    display: block;
-}
-
-.tree-item.expanded>.tree-row svg.chevron {
-    transform: rotate(90deg);
 }
 
 .inline-input {
@@ -2319,43 +2153,6 @@ body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-plus { di
 }
 
 .trash-compte:empty { display: none; }
-
-.trash-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 10px;
-    border-radius: 10px;
-    background: rgba(108, 92, 231, 0.04);
-    border: 1px solid rgba(108, 92, 231, 0.08);
-    font-size: 13px;
-    color: var(--ink);
-}
-
-.trash-item .trash-meta {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-}
-
-.trash-item .trash-actions {
-    display: flex;
-    gap: 4px;
-}
-
-.trash-item button {
-    background: rgba(255, 255, 255, 0.8);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 4px 8px;
-    font-size: 12px;
-    cursor: pointer;
-    color: var(--ink);
-}
-
-.trash-item button:hover {
-    background: rgba(255, 255, 255, 1);
-}
 
 /* Focus mode
    Les tiroirs sont centrés par « transform: translateX(-50%) ». Poser un
@@ -2604,33 +2401,6 @@ body.sans-tiroirs #donate-float-btn {
     display: none !important;
 }
 
-.compact-bar {
-    left: 50%;
-    bottom: 20px;
-    transform: translateX(-50%);
-    border-radius: var(--arrondi);
-    padding: 4px 12px;
-    width: max-content;
-    max-width: 95vw;
-    overflow-x: auto;
-    gap: 8px;
-}
-
-.compact-bar .btn {
-    width: 34px;
-    height: 34px;
-}
-
-.compact-bar .btn svg {
-    width: 18px;
-    height: 18px;
-}
-
-.compact-bar .divider {
-    height: 20px;
-    margin: 0 2px;
-}
-
 .tool-group {
     display: flex;
     align-items: center;
@@ -2725,31 +2495,32 @@ body.sans-tiroirs #donate-float-btn {
     flex-shrink: 0;
 }
 
+/* UN SURVOL, UN « CHOISI », PARTOUT LE MÊME. La colonne survolait en gris
+   et choisissait en lavande écrite en dur, les instruments s'allumaient en
+   orange, la gomme en jaune, la bande en accent : quatre couleurs pour dire
+   « c'est celui-là », côte à côte sur le même écran. Une seule grammaire,
+   celle de la bande — et le mode sombre la suit sans règle à part, puisque
+   ce sont les variables du thème. */
 .btn:hover {
-    background: #f1f2f6;
-    color: #6c5ce7;
+    background: var(--accent-soft);
+    color: var(--accent);
 }
 
-.btn.active {
-    background: #eceaff;
-    color: #6c5ce7;
-}
-
-/* État actif pour les instruments de géométrie */
+.btn.active,
 .btn.widget-active {
-    background-color: #fff3e0;
-    color: #e67e22;
-    border: 1px solid #ffe0b2;
-    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.05);
+    background: var(--accent-soft);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .btn.widget-active svg {
-    stroke: #e67e22;
+    stroke: currentColor;
 }
 
+/* Le rouge ne se montre qu'au survol d'un geste qui détruit. */
 .btn.danger:hover {
-    background: #ffeaa7;
-    color: #d63031;
+    background: color-mix(in srgb, var(--red) 12%, transparent);
+    color: var(--red);
 }
 
 .btn svg {
@@ -2804,7 +2575,7 @@ body.cercle-libre .ico-cercle-libre {
     border: 1px solid var(--contour);
     border-radius: var(--arrondi);
     padding: 12px;
-    box-shadow: var(--contour-ombre), 0 10px 30px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--contour-ombre);
     display: none;
     flex-direction: column;
     gap: 12px;
@@ -3191,7 +2962,7 @@ body.cercle-libre .ico-cercle-libre {
     background: rgba(255, 255, 255, 0.98);
     backdrop-filter: blur(12px);
     border: 1px solid var(--contour, #dfe6e9);
-    border-radius: var(--arrondi, 12px);
+    border-radius: var(--arrondi);
     box-shadow: var(--contour-ombre, 0 1px 2px rgba(0, 0, 0, .06)), 0 10px 30px rgba(0, 0, 0, 0.18);
     width: max-content;
     z-index: 20;
@@ -3298,7 +3069,7 @@ input[type=range]::-moz-range-thumb {
     border: 1px solid var(--contour);
     border-radius: var(--arrondi);
     padding: 24px;
-    box-shadow: var(--contour-ombre), 0 15px 40px rgba(0, 0, 0, 0.25);
+    box-shadow: var(--contour-ombre);
     display: none;
     flex-direction: column;
     gap: 16px;
@@ -3339,48 +3110,55 @@ input[type=range]::-moz-range-thumb {
     gap: 8px;
 }
 
+/* LE BOUTON D'ACTION, DÉCRIT UNE FOIS. Deux définitions se suivaient à
+   trois mille lignes d'écart, et la seconde réécrivait en silence la forme,
+   l'arrondi et les couleurs de la première : corriger celle qu'on trouvait
+   d'abord ne changeait rien à l'écran. */
 .btn-action {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
     padding: 10px 8px;
     border: none;
-    border-radius: 10px;
+    border-radius: 8px;
+    font-family: inherit;
     font-size: 13px;
-    font-weight: bold;
+    font-weight: 600;
     cursor: pointer;
-    transition: 0.2s;
+    transition: all 0.2s;
 }
 
 .btn-action.primary {
-    background: #6c5ce7;
+    background: var(--accent);
     color: white;
 }
 
 .btn-action.primary:hover {
-    background: #5f27cd;
+    background: color-mix(in srgb, var(--accent) 88%, black);
+    transform: translateY(-1px);
 }
 
 .btn-action.secondary {
-    background: #f1f2f6;
-    color: #636e72;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid var(--accent);
 }
 
 .btn-action.secondary:hover {
-    background: #dfe6e9;
-    color: #2d3436;
+    background: var(--accent-hover);
 }
 
 .btn-action.danger {
-    /* 2,59:1 en blanc sur l'ancien rouge clair. Le rouge du survol, #d63031,
-       en donne 4,85 : celui du repos le rejoint. */
-    background: #ff7675;
+    /* 2,59:1 en blanc sur l'ancien rouge clair, #ff7675 : le texte se
+       devinait. Le rouge de l'application, #d63031, en donne 4,85 — c'est
+       lui, au repos ; le survol fonce encore. */
+    background: var(--red);
     color: white;
 }
 
 .btn-action.danger:hover {
-    background: #d63031;
+    background: color-mix(in srgb, var(--red) 82%, black);
 }
 
 .btn-action svg {
@@ -3454,26 +3232,6 @@ input[type=range]::-moz-range-thumb {
 #wysiwyg-text ol { margin: 0; padding-left: var(--tt-retrait); }
 #wysiwyg-text li { margin: 0; }
 
-
-.text-tool-input {
-    border: 1px solid #dfe6e9;
-    border-radius: 4px;
-    padding: 4px;
-    font-size: 13px;
-    background: #fff;
-    color: #2d3436;
-    outline: none;
-}
-
-.text-tool-input:focus {
-    border-color: #6c5ce7;
-}
-
-.dark-mode .text-tool-input {
-    background: #2d3436;
-    color: #dfe6e9;
-    border-color: #636e72;
-}
 
 #toast-container {
     position: fixed;
@@ -3581,13 +3339,13 @@ input[type=range]::-moz-range-thumb {
 }
 
 .modal-box {
-    background: #ffffff;
+    background: var(--surface-pleine);
     padding: 30px;
     border-radius: var(--arrondi);
-    box-shadow: var(--contour-ombre), 0 15px 35px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--ombre-haute);
     max-width: 500px;
     width: 90%;
-    color: #2d3436;
+    color: var(--ink);
     font-size: 15px;
     border: 1px solid var(--contour);
     text-align: center;
@@ -3641,145 +3399,6 @@ input[type=range]::-moz-range-thumb {
     transition: background 0.3s;
 }
 
-.btn-close-help {
-    display: block;
-    width: 100%;
-    padding: 12px;
-    background: #6c5ce7;
-    color: white;
-    border: none;
-    border-radius: 12px;
-    font-weight: bold;
-    font-size: 16px;
-    cursor: pointer;
-    margin-top: 25px;
-    transition: 0.2s;
-}
-
-.btn-close-help:hover {
-    background: #5f27cd;
-    transform: translateY(-2px);
-}
-
-.donation-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(4px);
-    z-index: 99999;
-    display: none;
-    align-items: center;
-    justify-content: center;
-}
-
-.donation-box {
-    background: white;
-    padding: 30px;
-    border-radius: var(--arrondi);
-    width: 420px;
-    max-width: 90%;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
-    text-align: center;
-    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
-    transition: background 0.3s;
-}
-
-.donation-title {
-    margin-top: 0;
-    color: #e74c3c;
-    font-size: 22px;
-    font-weight: 900;
-}
-
-.donation-text {
-    font-size: 14px;
-    color: #2d3436;
-    line-height: 1.6;
-    font-weight: 600;
-    margin: 15px 0;
-    text-align: left;
-    transition: color 0.3s;
-}
-
-.donation-btns {
-    display: flex;
-    gap: 12px;
-    margin-top: 25px;
-}
-
-.donation-btn-close {
-    flex: 1;
-    background: #f1f2f6;
-    border: none;
-    padding: 12px;
-    border-radius: 8px;
-    font-weight: 800;
-    font-family: inherit;
-    cursor: pointer;
-    color: #636e72;
-    transition: 0.2s;
-}
-
-.donation-btn-close:hover {
-    background: #dfe6e9;
-    color: #2d3436;
-}
-
-.donation-btn-link {
-    flex: 2;
-    background: #e74c3c;
-    color: white;
-    border: none;
-    padding: 12px;
-    border-radius: 8px;
-    font-weight: 800;
-    font-family: inherit;
-    text-decoration: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    transition: 0.2s;
-    box-shadow: 0 4px 12px rgba(231, 76, 60, 0.2);
-}
-
-.donation-btn-link:hover {
-    background: #c0392b;
-    transform: translateY(-1px);
-    box-shadow: 0 6px 15px rgba(231, 76, 60, 0.3);
-}
-
-.page-controls,
-.zoom-container {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    background: rgba(241, 242, 246, 0.5);
-    padding: 4px 8px;
-    border-radius: var(--arrondi);
-    transition: background 0.3s;
-}
-
-.page-controls .btn {
-    width: 30px;
-    height: 30px;
-}
-
-#page-indicator {
-    font-weight: 800;
-    font-size: 12px;
-    color: #2d3436;
-    min-width: 24px;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-    margin: 0 4px;
-    transition: color 0.3s;
-}
-
-.zoom-container input[type=range] {
-    width: 50px;
-}
-
 /* LA FENÊTRE DU CHRONO N'A PLUS QU'UN SEUL JEU DE RÈGLES.
    Elle en avait DEUX, deux mille lignes l'un de l'autre : celui-ci, d'une
    génération précédente, et celui qui la dessine vraiment, plus bas. Le
@@ -3821,12 +3440,6 @@ input[type=range]::-moz-range-thumb {
     }
 }
 
-.recording {
-    animation: pulse-red 2s infinite;
-    background: #ff7675 !important;
-    color: white !important;
-}
-
 body.dark-mode {
     background-color: #1e272e;
     color: #dfe6e9;
@@ -3840,26 +3453,6 @@ body.dark-mode {
 
 .dark-mode .btn {
     color: #b2bec3;
-}
-
-.dark-mode .btn:hover {
-    background: #636e72;
-    color: #a29bfe;
-}
-
-.dark-mode .btn.active {
-    background: #4b4b4b;
-    color: #a29bfe;
-}
-
-.dark-mode .btn.widget-active {
-    background-color: #3e2723;
-    color: #ff9800;
-    border-color: #5d4037;
-}
-
-.dark-mode .btn.widget-active svg {
-    stroke: #ff9800;
 }
 
 .dark-mode .divider,
@@ -3881,7 +3474,7 @@ body.dark-mode {
 
 .dark-mode .modal-box,
 .dark-mode .donation-box {
-    background: #2d3436;
+    background: var(--surface-pleine);
     color: #dfe6e9;
     border-color: var(--contour);
 }
@@ -3924,58 +3517,8 @@ body.dark-mode {
     color: #dfe6e9;
 }
 
-.dark-mode .btn-action.secondary {
-    background: #636e72;
-    color: #dfe6e9;
-}
-
-.dark-mode .btn-action.secondary:hover {
-    background: #b2bec3;
-    color: #2d3436;
-}
-
-.dark-mode .donation-btn-close {
-    background: #636e72;
-    color: #dfe6e9;
-}
-
-.dark-mode .donation-btn-close:hover {
-    background: #b2bec3;
-    color: #2d3436;
-}
-
-.dark-mode #page-indicator {
-    color: #dfe6e9;
-}
-
-.dark-mode .zoom-container,
-.dark-mode .page-controls {
-    background: rgba(99, 110, 114, 0.3);
-}
-
 .dark-mode #wysiwyg-text {
     color: #dfe6e9;
-}
-
-#simple-text-input {
-    background-color: #ffffff;
-    color: #2d3436;
-    transition: background-color 0.3s, color 0.3s;
-}
-
-#simple-text-input:focus {
-    border-color: #2980b9;
-}
-
-.dark-mode #simple-text-input {
-    background-color: #1e272e;
-    color: #dfe6e9;
-    border-color: #636e72;
-    box-shadow: 0 4px 25px rgba(0, 0, 0, 0.6);
-}
-
-.dark-mode #simple-text-input::placeholder {
-    color: #636e72;
 }
 
 #text-toolbar {
@@ -4004,7 +3547,7 @@ body.dark-mode {
     /* L'arrondi ne se pose pas ici : cette barre est déclarée une seconde
        fois, plus bas, et c'est celle-là qui l'emporte. Écrire la valeur aux
        deux endroits, c'est se préparer à en corriger une seule. */
-    box-shadow: var(--contour-ombre), 0 8px 32px rgba(0, 0, 0, 0.12) !important;
+    box-shadow: var(--contour-ombre) !important;
 }
 
 #text-toolbar button {
@@ -4019,7 +3562,7 @@ body.dark-mode {
     cursor: pointer;
     color: #2d3436;
     font-size: 16px;
-    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-family: var(--police-interface);
     font-weight: 600;
     transition: all 0.2s ease;
     padding: 0;
@@ -4072,14 +3615,6 @@ body.dark-mode {
 #text-toolbar input[type="color"]::-webkit-color-swatch {
     border: 2px solid #ffffff;
     border-radius: 50%;
-}
-
-#text-toolbar button#btn-text-delete {
-    color: #e74c3c;
-}
-
-#text-toolbar button#btn-text-delete:hover {
-    background: rgba(231, 76, 60, 0.15);
 }
 
 .dark-mode #text-toolbar {
@@ -4703,12 +4238,6 @@ body.dark-mode {
     border-color: #636e72;
 }
 
-.menu-divider {
-    height: 1px;
-    background: #dfe6e9;
-    margin: 5px 0;
-}
-
 .popup-slider {
     padding: 10px 15px;
     align-items: center;
@@ -4786,21 +4315,6 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
 .dark-mode #zoom-slider::-webkit-slider-thumb { background: #2f3941; }
 .dark-mode #zoom-slider::-moz-range-thumb { background: #2f3941; }
 
-.text-btn {
-    font-weight: bold;
-    font-size: 13px;
-    padding: 0 12px;
-    min-width: 55px;
-}
-
-#bar-view {
-    overflow: visible !important;
-}
-
-#bar-view[style*="display:none"] {
-    display: none !important;
-}
-
 .dark-mode .popup-content {
     background: #2d3436;
     border-color: #636e72;
@@ -4819,10 +4333,6 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
     background: #636e72;
 }
 
-.dark-mode .menu-divider {
-    background: #636e72;
-}
-
 .export-select {
     padding: 4px 8px;
     border-radius: 6px;
@@ -4838,11 +4348,6 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
     background: #2d3436;
     border-color: #636e72;
     color: #dfe6e9;
-}
-
-.toolbar.right-bar {
-    left: auto;
-    right: 15px;
 }
 
 .prompt-input {
@@ -5044,7 +4549,7 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
     backdrop-filter: blur(10px);
     border: 1px solid var(--contour);
     border-radius: var(--arrondi);
-    box-shadow: var(--contour-ombre), 0 4px 15px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--contour-ombre);
     padding: 4px;
     gap: 4px;
     align-items: center;
@@ -5142,7 +4647,7 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
     border-radius: 6px;
     font-size: 12px;
     font-weight: 600;
-    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-family: var(--police-interface);
     white-space: nowrap;
     line-height: 1.3;
     pointer-events: none;
@@ -5221,11 +4726,6 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
 .btn.dragging {
     opacity: 0.5;
     transform: scale(0.9);
-}
-
-.fav-item-wrapper {
-    position: relative;
-    display: inline-block;
 }
 
 /* --- SÉCURITÉ ABSOLUE : BARRE DE PLUGINS MINIMISÉE --- */
@@ -5348,33 +4848,6 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
     outline: none;
 }
 
-/* Joystick de Direction (3x3 Grid) */
-.direction-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 4px;
-    width: 120px;
-    margin: 0 auto;
-}
-
-.view-toggle-btn {
-    background: transparent;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-    border-radius: 6px;
-    padding: 4px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s;
-}
-
-.view-toggle-btn:hover {
-    background: rgba(0, 0, 0, 0.05);
-    color: var(--text);
-}
-
 #plugins-grid.compact-view {
     display: flex !important;
     flex-wrap: wrap;
@@ -5401,27 +4874,6 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
 
 #plugins-grid.compact-view .btn span:not(.icon):not(.fav-star-icon) {
     display: none;
-}
-
-.plugin-toolbar-separator {
-    grid-column: 1 / -1;
-    height: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: grab;
-}
-
-.plugin-toolbar-separator::after {
-    content: '';
-    width: calc(100% - 8px);
-    height: 2px;
-    background: rgba(128, 128, 128, 0.2);
-    border-radius: 2px;
-}
-
-.plugin-toolbar-separator:active {
-    cursor: grabbing;
 }
 
 .fav-star-icon {
@@ -5452,33 +4904,6 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
 
 .fav-star-icon:hover {
     transform: scale(1.2);
-}
-
-.dir-btn {
-    height: 35px;
-    background: #f1f2f6;
-    border: 2px solid transparent;
-    border-radius: 6px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: 0.2s;
-}
-
-.dir-btn:hover {
-    background: #dfe6e9;
-}
-
-.dir-btn.active {
-    border-color: #6c5ce7;
-    background: rgba(108, 92, 231, 0.1);
-    color: #6c5ce7;
-}
-
-.dir-btn.center {
-    opacity: 0.5;
-    pointer-events: none;
 }
 
 /* Bouton central désactivé */
@@ -5512,11 +4937,6 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
     background: #1e272e;
     color: #dfe6e9;
     border-color: #636e72;
-}
-
-.dark-mode .dir-btn {
-    background: #1e272e;
-    color: #b2bec3;
 }
 
 #time-widget {
@@ -6409,12 +5829,6 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
 #rd-forme-heure.visible { display: block; }
 .reglages-popup .rp-sous { padding-left: 22px; font-size: 12px; }
 
-body.drawer-open-top .project-name-wrapper {
-    /* Cache le titre quand le tiroir du haut est ouvert, ou on le décale ? On le cache c'est plus simple */
-    opacity: 0;
-    pointer-events: none;
-}
-
 
 /* Plus rien ne se montre au survol pour se cacher ensuite : il ne reste que
    la roue, et elle n'apparaît qu'au doigt. Le menu qui s'effaçait dès qu'on
@@ -6484,16 +5898,6 @@ body.drawer-open-top .project-name-wrapper {
     box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.4) !important;
 }
 
-dark-mode .title-btn:hover {
-    background: #636e72;
-}
-
-.ML__keyboard {
-    z-index: 100005 !important;
-    transform: scale(0.85);
-    transform-origin: bottom center;
-    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.4) !important;
-}
 /* ============================================================== */
 /* HTML POST-ITS */
 /* ============================================================== */
@@ -6773,11 +6177,6 @@ dark-mode .title-btn:hover {
     to { opacity: 1; }
 }
 
-#guided-tour-tooltip {
-    animation: slideUp 0.3s ease-out;
-    border: 2px solid var(--accent);
-}
-
 @keyframes slideUp {
     from {
         opacity: 0;
@@ -6796,61 +6195,6 @@ dark-mode .title-btn:hover {
     50% {
         transform: translateY(-15px) rotate(var(--arrow-angle, 0deg));
     }
-}
-
-#tour-arrow {
-    --arrow-angle: 0deg;
-    filter: drop-shadow(0 0 15px rgba(108, 92, 231, 0.8));
-}
-
-#guided-tour-tooltip h3 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-#guided-tour-tooltip p {
-    color: var(--muted);
-}
-
-#tour-step-counter {
-    padding: 4px 8px;
-    background: var(--accent-soft);
-    border-radius: 4px;
-    font-weight: bold;
-    color: var(--accent);
-}
-
-.btn-action {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    font-weight: 600;
-    transition: all 0.2s;
-    font-family: inherit;
-}
-
-.btn-action.primary {
-    background: var(--accent);
-    color: white;
-}
-
-.btn-action.primary:hover {
-    background: #5f4ce1;
-    transform: translateY(-1px);
-}
-
-.btn-action.secondary {
-    background: var(--accent-soft);
-    color: var(--accent);
-    border: 1px solid var(--accent);
-}
-
-.btn-action.secondary:hover {
-    background: var(--accent-hover);
 }
 
 /* --- Sonnerie du minuteur --- */
@@ -6960,7 +6304,7 @@ dark-mode .title-btn:hover {
     backdrop-filter: blur(12px);
     border: 1px solid var(--contour);
     border-radius: var(--arrondi);
-    box-shadow: var(--contour-ombre), 0 10px 30px rgba(0, 0, 0, 0.18);
+    box-shadow: var(--contour-ombre);
     padding: 8px;
     gap: 6px;
     flex-direction: column;
@@ -7324,7 +6668,7 @@ body.libelles-couleur #plugins-grid .btn[data-category="Détente"] { background:
     background: var(--surface, #fff);
     border: 1px solid var(--contour);
     border-radius: 12px;
-    box-shadow: var(--contour-ombre), 0 12px 32px rgba(45, 52, 54, 0.22);
+    box-shadow: var(--contour-ombre);
     padding: 8px;
     display: none;
     z-index: 16500;
@@ -8387,8 +7731,8 @@ body.libelles-couleur #plugins-grid .btn[data-category="Détente"] { background:
 
 #cdt-reprise { display: none; }
 #cdt-reprise .btn-action { padding: 5px 12px; font-size: 12px; }
-#cdt-copies { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
-#cdt-copies .btn-action { flex: 1; min-width: 200px; }
+.cdt-copies { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.cdt-copies .btn-action { flex: 1; min-width: 200px; }
 #cdt-mot { font-size: 11px; color: #b2bec3; margin-top: 8px; line-height: 1.5; }
 
 .dark-mode #cdt-seance { color: #dfe6e9; }
@@ -8592,15 +7936,15 @@ body.focus-mode #edt-bandeau { display: none; }
     min-width: 2.5ch;
     text-align: center;
     font: 600 13px inherit;
-    color: #334155;
-    background: #f1f5f9;
-    border: 1px solid rgba(0, 0, 0, 0.12);
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--border);
     border-radius: 6px;
     padding: 4px 2px;
 }
 
-#doc-page-num:focus { outline: 2px solid #7dd3fc; outline-offset: -1px; background: #fff; }
-#doc-total { font-weight: 600; color: #64748b; margin-right: 2px; }
+#doc-page-num:focus { outline: 2px solid var(--accent); outline-offset: -1px; background: var(--surface-pleine); }
+#doc-total { font-weight: 600; color: var(--muted); margin-right: 2px; }
 
 /* --- LE VOLET DU DOCUMENT : LES PAGES, ET CE QU'ELLES DISENT --- */
 #doc-volet {
@@ -8611,16 +7955,22 @@ body.focus-mode #edt-bandeau { display: none; }
     bottom: 0;
     width: 196px;
     z-index: 14002;
-    background: rgba(255, 255, 255, 0.98);
-    backdrop-filter: blur(8px);
+    background: var(--surface-pleine);
     border-right: 1px solid var(--contour);
-    box-shadow: var(--contour-ombre), 4px 0 18px rgba(0, 0, 0, 0.14);
+    box-shadow: var(--contour-ombre);
     flex-direction: column;
-    font-family: sans-serif;
+    font-family: inherit;
     font-size: 13px;
 }
 
 #doc-volet.visible { display: flex; }
+
+/* LE VOLET COMMENCE SOUS LA BANDE DU HAUT. Posé à partir du bord, il cachait
+   le nom de la séance et la moitié de la pastille de classe. Bandes
+   rentrées, il reprend le bord. */
+body.disposition-nouvelle:not(.bandes-rentrees):not(.colonne-en-projection) #doc-volet {
+    top: 38px;
+}
 
 .dv-tete {
     display: flex;
@@ -8632,7 +7982,7 @@ body.focus-mode #edt-bandeau { display: none; }
 #dv-nom {
     flex: 1;
     font-size: 13px;
-    color: #334155;
+    color: var(--ink);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -8641,25 +7991,26 @@ body.focus-mode #edt-bandeau { display: none; }
 #dv-fermer {
     border: none;
     background: transparent;
-    color: #64748b;
+    color: var(--muted);
     cursor: pointer;
     font-size: 14px;
     padding: 2px 5px;
     border-radius: 6px;
 }
 
-#dv-fermer:hover { background: #fee2e2; color: #e11d48; }
+#dv-fermer:hover { background: rgba(214, 48, 49, 0.12); color: var(--red); }
 
 #dv-chercher {
     margin: 0 10px 6px;
     padding: 7px 9px;
-    border: 1px solid rgba(0, 0, 0, 0.14);
+    border: 1px solid var(--border);
     border-radius: 8px;
     font: inherit;
-    background: #f8fafc;
+    color: var(--ink);
+    background: var(--bg);
 }
 
-#dv-etat { padding: 0 10px 6px; color: #64748b; font-size: 11px; min-height: 14px; }
+#dv-etat { padding: 0 10px 6px; color: var(--muted); font-size: 11px; min-height: 14px; }
 
 /* Un scan, ou un PDF rouvert d'un tableau enregistré, n'a pas de pages à
    feuilleter : la recherche et les vignettes n'ont rien à montrer. Les
@@ -8695,22 +8046,27 @@ body.focus-mode #edt-bandeau { display: none; }
     padding: 0;
     border: 1px solid rgba(0, 0, 0, 0.12);
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.92);
-    color: #334155;
+    background: var(--surface);
+    color: var(--ink);
     font-size: 14px;
     line-height: 1;
     cursor: pointer;
 }
 
 #dv-liste.avec-acote .dv-item:not(.courante) .dv-acote { display: flex; }
-.dv-acote:hover { background: #e0f2fe; border-color: #7dd3fc; }
+/* L'ACCENT DU DOCUMENT EST CELUI DE L'APPLICATION. Un second accent, bleu
+   ciel, habillait tout ce qui touche au PDF — la page courante, le bouton
+   choisi, le survol — à côté du violet partout ailleurs : deux couleurs pour
+   dire « choisi », et la seconde sans variante sombre, des carrés pâles à
+   l'icône blanche une fois le thème inversé. */
+.dv-acote:hover { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--accent); }
 
 .dark-mode .dv-acote {
     background: rgba(47, 57, 65, 0.94);
     border-color: #3d4852;
     color: #dfe6e9;
 }
-.dark-mode .dv-acote:hover { background: #3d4852; }
+.dark-mode .dv-acote:hover { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--accent); }
 
 .dv-page {
     display: block;
@@ -8724,38 +8080,32 @@ body.focus-mode #edt-bandeau { display: none; }
     font: inherit;
 }
 
-.dv-page:hover { background: #eef2ff; }
-.dv-page.courante { background: #e0f2fe; border-color: #7dd3fc; }
+.dv-page:hover { background: var(--accent-soft); }
+.dv-page.courante { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--accent); }
 
 /* Le cadre garde sa place avant que la vignette soit dessinée : la liste ne
    sursaute pas sous le doigt pendant que les pages arrivent. */
 .dv-cadre {
     display: block;
-    background: #f1f5f9;
-    border: 1px solid rgba(0, 0, 0, 0.10);
+    background: var(--bg);
+    border: 1px solid var(--border);
     border-radius: 4px;
     min-height: 92px;
     overflow: hidden;
 }
 
 .dv-cadre img { display: block; width: 100%; height: auto; }
-.dv-num { display: block; margin-top: 3px; color: #475569; font-size: 11px; font-weight: 600; }
+.dv-num { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; font-weight: 600; }
 
 .dv-extrait {
     display: block;
     margin-top: 2px;
-    color: #64748b;
+    color: var(--muted);
     font-size: 11px;
     line-height: 1.35;
     text-align: left;
 }
 
-.dark-mode #doc-volet { background: rgba(30, 39, 46, 0.98); border-right-color: var(--contour); }
-.dark-mode #dv-nom, .dark-mode .dv-num { color: #dfe6e9; }
-.dark-mode #dv-chercher { background: #2f3941; color: #dfe6e9; border-color: #3d4852; }
-.dark-mode .dv-page:hover { background: #2f3941; }
-.dark-mode .dv-cadre { background: #2f3941; }
-.dark-mode #doc-page-num { background: #2f3941; color: #dfe6e9; border-color: #3d4852; }
 
 .doc-btn {
     display: flex;
@@ -8767,7 +8117,7 @@ body.focus-mode #edt-bandeau { display: none; }
     padding: 5px 8px;
     font-size: 13px;
     font-family: inherit;
-    color: #334155;
+    color: var(--ink);
     cursor: pointer;
     line-height: 1;
 }
@@ -8783,12 +8133,8 @@ body.focus-mode #edt-bandeau { display: none; }
 .doc-btn > span { display: none; }
 .doc-btn { padding: 5px 6px; }
 
-.doc-btn:hover { background: #eef2ff; }
-.doc-btn.actif { background: #e0f2fe; border-color: #7dd3fc; color: #0284c7; }
-/* La retouche des zones se voit : c'est un mode où le tableau ne répond plus
-   comme d'habitude, et rien n'est pire que d'y être sans le savoir. */
-.doc-btn.en-retouche { background: #ffedd5; border-color: #fdba74; color: #ea580c; }
-
+.doc-btn:hover { background: var(--accent-soft); }
+.doc-btn.actif { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--accent); }
 /* ------------------------------------------------------------------
    PENDANT LA RETOUCHE DES ZONES, LA BARRE NE PARLE QUE DE ÇA.
    Les trois boutons vivaient au milieu de quinze autres, muets : on ne
@@ -8845,13 +8191,7 @@ body.focus-mode #edt-bandeau { display: none; }
    côte à côte une fois les deux barres réunies. Ce sont les versions générales
    qui restent — elles savent aussi traiter un texte ou une forme, et l'opacité
    d'un tampon à fond translucide. */
-.doc-fermer { color: #e11d48; }
-.doc-fermer:hover { background: #fee2e2; }
 .doc-sep { width: 1px; height: 20px; background: rgba(0, 0, 0, 0.12); display: inline-block; }
-
-.dark-mode .doc-btn { color: #dfe6e9; }
-.dark-mode .doc-btn:hover { background: #2f3941; }
-.dark-mode #doc-info { color: #dfe6e9; }
 
 /* ============================================================
    LA BARRE DU BAS : DES ICÔNES, ET LA VALEUR EN PASTILLE
@@ -9176,7 +8516,7 @@ body.focus-mode #edt-bandeau { display: none; }
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-family: var(--police-interface);
     font-size: 13px;
     max-height: 92vh;
 }
@@ -9601,7 +8941,7 @@ body.focus-mode #edt-bandeau { display: none; }
 .fen-plein:focus-visible {
     opacity: 1;
     background: rgba(9, 132, 227, 0.16);
-    color: var(--accent, #0984e3);
+    color: var(--accent);
 }
 
 /* ==================================================================
@@ -9621,7 +8961,7 @@ body.focus-mode #edt-bandeau { display: none; }
    ================================================================== */
 .contour-fenetre {
     border-radius: var(--arrondi) !important;
-    box-shadow: var(--contour-ombre), 0 15px 35px rgba(0, 0, 0, 0.2) !important;
+    box-shadow: var(--ombre-haute) !important;
 }
 
 /* ==================================================================
@@ -10089,7 +9429,7 @@ body[data-theme-fenetre="contraste"] {
     color: var(--muted, #636e72);
 }
 
-.fen-poignee:hover { opacity: 1; color: var(--accent, #0984e3); }
+.fen-poignee:hover { opacity: 1; color: var(--accent); }
 
 /* En plein écran la poignée n'a plus rien à ajuster */
 .fen-pleine .fen-poignee { display: none; }
@@ -10137,7 +9477,7 @@ body[data-theme-fenetre="contraste"] {
 }
 
 .exp-raccourci:hover {
-    border-color: var(--accent, #0984e3);
+    border-color: var(--accent);
     background: var(--accent-soft, rgba(9, 132, 227, 0.08));
 }
 
@@ -11080,8 +10420,8 @@ body[data-theme-fenetre="contraste"] {
     cursor: pointer;
 }
 
-.carte-legende:hover { background: #eef2ff; }
-.carte-legende.active { background: #e0f2fe; border-color: #7dd3fc; }
+.carte-legende:hover { background: var(--accent-soft); }
+.carte-legende.active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 28%, transparent); }
 .carte-legende input[type="color"] { width: 30px; height: 26px; border: none; background: none; padding: 0; cursor: pointer; }
 .carte-legende input[type="text"] { flex: 1; min-width: 0; padding: 4px 6px; font-size: 13px; }
 .carte-nb { font-size: 11px; color: #64748b; min-width: 18px; text-align: right; }
@@ -11132,7 +10472,7 @@ body[data-theme-fenetre="contraste"] {
     cursor: pointer;
 }
 
-.atelier-btn:hover { background: #eef2ff; }
+.atelier-btn:hover { background: var(--accent-soft); }
 .atelier-large { width: 100%; }
 .atelier-vert { background: #00b894; border-color: #00b894; color: #fff; font-weight: 600; }
 .atelier-vert:hover { background: #00a383; }
@@ -11485,7 +10825,7 @@ body[data-theme-fenetre="contraste"] {
     font-family: inherit;
 }
 
-.lec-btn:hover { background: #eef2ff; }
+.lec-btn:hover { background: var(--accent-soft); }
 
 /* Le bouton qui commande la lecture est le plus gros et le seul plein : c'est
    celui qu'on vise, et il dit à lui seul si ça tourne ou non. */
@@ -11704,19 +11044,17 @@ body.en-lecture #board { outline: 3px solid rgba(108, 92, 231, 0.55); outline-of
     border: 1px solid transparent;
     border-radius: 8px;
     background: transparent;
-    color: #2d3436;
+    color: var(--ink);
     font-family: inherit;
     font-size: 13px;
     text-align: left;
     cursor: pointer;
 }
 
-.dv-reglage:hover { background: #eef2ff; }
-.dv-reglage.actif { background: #e0f2fe; border-color: #7dd3fc; color: #0284c7; }
+.dv-reglage:hover { background: var(--accent-soft); }
+.dv-reglage.actif { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--accent); }
 .dv-reglage svg { flex: 0 0 auto; }
 
-.dark-mode .dv-reglage { color: #dfe6e9; }
-.dark-mode .dv-reglage:hover { background: #2f3941; }
 
 /* LES RÉGLAGES DE LA PAGE TIENNENT SUR UNE LIGNE.
    Écrits en toutes lettres, l'un sous l'autre, ils prenaient près de quatre
@@ -12021,7 +11359,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     margin-bottom: -1px;   /* l'onglet actif mord sur le trait du dessous */
 }
 
-.cm-class-item:hover { background: var(--accent-soft, #eef2ff); color: var(--ink, #2d3436); }
+.cm-class-item:hover { background: var(--accent-soft); color: var(--ink, #2d3436); }
 
 /* L'onglet ouvert se rattache à ce qu'il montre : il perd son trait du bas. */
 .cm-class-item.actif {
@@ -12045,13 +11383,13 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 
 .cm-onglet-compte {
     font-size: 11px;
-    color: var(--muted, #b2bec3);
+    color: var(--muted);
     background: rgba(0, 0, 0, 0.06);
     border-radius: 999px;
     padding: 1px 6px;
 }
 
-.cm-class-item.actif .cm-onglet-compte { background: var(--accent-soft, #eef2ff); }
+.cm-class-item.actif .cm-onglet-compte { background: var(--accent-soft); }
 
 .cm-onglet-plus {
     border: 1px dashed var(--border, #dfe6e9);
@@ -12066,7 +11404,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     flex: 0 0 auto;
 }
 
-.cm-onglet-plus:hover { border-style: solid; color: var(--accent, #6c5ce7); background: var(--accent-soft, #eef2ff); }
+.cm-onglet-plus:hover { border-style: solid; color: var(--accent, #6c5ce7); background: var(--accent-soft); }
 
 .dark-mode .cm-onglet-compte { background: rgba(255, 255, 255, 0.1); }
 
@@ -12075,7 +11413,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 .tree-classe {
     font-size: 10.5px;
     color: var(--muted, #636e72);
-    background: var(--accent-soft, #eef2ff);
+    background: var(--accent-soft);
     border-radius: 999px;
     padding: 1px 7px;
     margin-left: 6px;
@@ -12127,7 +11465,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     white-space: nowrap;
 }
 
-.cm-vue:hover { background: var(--accent-soft, #eef2ff); color: var(--ink, #2d3436); }
+.cm-vue:hover { background: var(--accent-soft); color: var(--ink, #2d3436); }
 
 .cm-vue.actif {
     background: var(--surface, #fff);
@@ -12194,13 +11532,6 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 
 .pts-bilan-vide { color: #dfe6e9; font-weight: 400; }
 
-.pts-bilan-oublis {
-    padding: 5px 10px;
-    white-space: nowrap;
-    width: 1px;
-    line-height: 1.7;
-}
-
 /* UNE CASE D'OUBLI. Elle se lit — le compte, la récidive — et elle s'écrit :
    un clic ajoute un oubli de cette nature. Vide, elle ne montre son « + »
    qu'au survol : trente lignes de croix grises seraient illisibles. */
@@ -12233,36 +11564,10 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 .pts-bilan-case:hover { background: color-mix(in srgb, var(--teinte) 18%, transparent); }
 .pts-bilan-case:hover .pts-bilan-plus { color: var(--teinte, #636e72); }
 
-/* La nature de l'oubli EN TOUTES LETTRES, son compte en gras, et la
-   répétition à part. Une pastille cerclée : la suite court encore. */
-.pts-oubli-pastille {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 5px;
-    padding: 2px 9px;
-    margin-right: 4px;
-    border-radius: 999px;
-    font-size: 11.5px;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-.pts-oubli-pastille b { font-weight: 800; font-size: 12.5px; }
-.pts-oubli-pastille i {
-    font-style: normal;
-    font-weight: 800;
-    font-size: 11px;
-    padding-left: 4px;
-    border-left: 1px solid currentColor;
-    opacity: 0.85;
-}
-
-.pts-oubli-pastille.dure { box-shadow: 0 0 0 1.5px var(--teinte); }
-
 /* Toute la ligne mène à la fiche : elle doit se comporter comme un lien. */
 .pts-bilan-ligne { border-top: 1px solid #f1f3f4; cursor: pointer; }
 .pts-bilan-ligne:nth-child(even) { background: #fbfcfd; }
-.pts-bilan-ligne:hover { background: #eef2ff; }
+.pts-bilan-ligne:hover { background: var(--accent-soft); }
 
 /* Celui dont une suite d'oublis court encore : un liseré, pas un cri. */
 .pts-bilan-ligne.pts-bilan-alerte .pts-bilan-nom { box-shadow: inset 3px 0 0 #d63031; }
@@ -12279,7 +11584,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
    de voir à quoi ressemble un bilan avant d'avoir saisi trente noms. */
 .cm-onglet-demo {
     border: 1px dashed var(--accent, #6c5ce7);
-    background: var(--accent-soft, #eef2ff);
+    background: var(--accent-soft);
     color: var(--accent, #6c5ce7);
     border-radius: 999px;
     padding: 6px 14px;
@@ -12345,7 +11650,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     border: 1px solid var(--border, #dfe6e9);
     border-radius: 999px;
     background: var(--surface, #fff);
-    color: var(--muted, #95a5a6);
+    color: var(--muted);
     cursor: pointer;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
 }
@@ -12392,7 +11697,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 /* Un nom de classe peut être long (« 4A — groupe 2 ») : il se coupe plutôt
    que de pousser la pastille sous le tiroir des plugins. */
 #classe-pastille .cp-nom { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#classe-pastille .cp-chevron { font-size: 10px; color: var(--muted, #b2bec3); }
+#classe-pastille .cp-chevron { font-size: 10px; color: var(--muted); }
 #classe-pastille.vide { color: var(--muted, #636e72); font-weight: 500; }
 
 #classe-menu {
@@ -12405,7 +11710,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     background: var(--surface, #fff);
     border: 1px solid var(--contour);
     border-radius: 12px;
-    box-shadow: var(--contour-ombre), 0 12px 34px rgba(0, 0, 0, 0.22);
+    box-shadow: var(--contour-ombre);
     padding: 6px;
     z-index: 100040;
 }
@@ -12423,7 +11728,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 }
 
 .cl-ligne:hover { background: var(--bg, #f1f2f6); }
-.cl-ligne.actif { background: var(--accent-soft, #eef2ff); }
+.cl-ligne.actif { background: var(--accent-soft); }
 
 .cl-nom {
     flex: 1;
@@ -12444,7 +11749,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 }
 
 .cl-ligne.actif .cl-nom { color: var(--accent, #6c5ce7); }
-.cl-compte { font-size: 11px; font-weight: 500; color: var(--muted, #b2bec3); }
+.cl-compte { font-size: 11px; font-weight: 500; color: var(--muted); }
 
 .cl-geste {
     border: 1px solid transparent;
@@ -12463,7 +11768,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.4px;
-    color: var(--muted, #b2bec3);
+    color: var(--muted);
     padding: 6px 9px 4px;
 }
 
@@ -12544,7 +11849,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 
 .cl-eleve:hover { background: var(--bg, #f1f2f6); }
 .cl-coche { color: #00b894; font-weight: 800; font-size: 12px; }
-.cl-eleve.absent { color: var(--muted, #b2bec3); text-decoration: line-through; }
+.cl-eleve.absent { color: var(--muted); text-decoration: line-through; }
 .cl-eleve.absent .cl-coche { color: #d63031; text-decoration: none; }
 
 .cl-aucune {
@@ -12573,12 +11878,12 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     margin-left: 2px;
     padding: 0 4px;
     border-radius: 6px;
-    color: var(--muted, #b2bec3);
+    color: var(--muted);
     font-weight: 700;
     line-height: 1;
 }
 
-.cm-onglet-menu:hover { background: var(--accent-soft, #eef2ff); color: var(--accent, #6c5ce7); }
+.cm-onglet-menu:hover { background: var(--accent-soft); color: var(--accent, #6c5ce7); }
 
 .cm-onglet-popup {
     position: fixed;
@@ -12699,7 +12004,7 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
     border-radius: var(--arrondi);
     background: rgba(255, 255, 255, 0.97);
     border: 1px solid var(--contour);
-    box-shadow: var(--contour-ombre), 0 8px 28px rgba(45, 52, 54, 0.2);
+    box-shadow: var(--contour-ombre);
 }
 
 #bande-morceaux[hidden] { display: none; }
@@ -13020,7 +12325,7 @@ body.focus-mode #bar-document.vertical.visible { transform: translateY(-50%); }
     color: #f4f3f8;
     border: 1px solid #2b2936;
     box-shadow: 0 0 0 1px #2b2936, 0 18px 44px -18px rgba(0, 0, 0, 0.85);
-    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-family: var(--police-interface);
     display: none;
     align-items: center;
     gap: 14px;
@@ -13872,7 +13177,7 @@ body.focus-mode #bar-document.vertical.visible { transform: translateY(-50%); }
     color: var(--ink, #2d3436);
     border: 1px solid var(--contour);
     border-radius: var(--arrondi);
-    box-shadow: var(--contour-ombre), 0 24px 60px rgba(0, 0, 0, 0.28);
+    box-shadow: var(--ombre-haute);
     overflow: hidden;
 }
 
@@ -14181,7 +13486,7 @@ body.focus-mode #barre-ecran #btn-ecran-suite {
 }
 
 .ouje-bon::before { background: #00b894; }
-.ouje-attente::before { border: 2px solid var(--muted, #b2bec3); }
+.ouje-attente::before { border: 2px solid var(--muted); }
 .ouje-encours::before { background: #0984e3; animation: oujePulse 1.1s ease-in-out infinite; }
 .ouje-attente { color: var(--muted, #636e72); }
 
@@ -14252,7 +13557,7 @@ body.focus-mode #barre-ecran #btn-ecran-suite {
     flex-shrink: 0;
 }
 #etat-enregistrement[data-etat="bon"] .etat-point { background: #00b894; }
-#etat-enregistrement[data-etat="attente"] .etat-point { border: 2px solid var(--muted, #b2bec3); }
+#etat-enregistrement[data-etat="attente"] .etat-point { border: 2px solid var(--muted); }
 #etat-enregistrement[data-etat="encours"] .etat-point {
     background: #0984e3;
     animation: oujePulse 1.1s ease-in-out infinite;
@@ -14657,8 +13962,8 @@ body.sans-tiroirs #etat-enregistrement { display: none; }
     max-width: calc(100vw - 16px);
     background: var(--surface-pleine, #ffffff);
     border: 1px solid var(--contour);
-    border-radius: var(--arrondi, 12px);
-    box-shadow: var(--contour-ombre), 0 12px 34px rgba(0, 0, 0, 0.18);
+    border-radius: var(--arrondi);
+    box-shadow: var(--contour-ombre);
     padding: 12px;
     display: none;
     flex-direction: column;
@@ -14938,7 +14243,7 @@ body.dark-mode .cdx-apercu { background: #fff; }
     background: var(--surface, #fff);
     border: 1px solid var(--contour);
     border-radius: 14px;
-    box-shadow: var(--contour-ombre), 0 14px 38px rgba(45, 52, 54, 0.26);
+    box-shadow: var(--contour-ombre);
     display: none;
     z-index: 100040;
     box-sizing: border-box;
@@ -16419,7 +15724,8 @@ body.disposition-nouvelle .bb-instrument svg {
     fill: currentColor;
 }
 
-body.disposition-nouvelle .bb-instrument svg.stroke-icon {
+body.disposition-nouvelle .bb-instrument svg.stroke-icon,
+body.disposition-nouvelle .bb-btn svg.stroke-icon {
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
@@ -16436,6 +15742,24 @@ body.disposition-nouvelle .bb-btn.actif {
 body.disposition-nouvelle .bb-page {
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+}
+
+/* LE RANG DU TABLEAU PORTE UNE FEUILLE. Un PDF tenu amarre sa propre
+   pagination juste à côté — mêmes flèches, même « 1/4 ». La feuille dit
+   « les pages du TABLEAU » sans un mot de plus ; elle est dessinée, pas
+   écrite, pour que le texte du bouton reste le rang qu'on lit. Le rang
+   seul : posée sur les quatre boutons, elle doublait les flèches. */
+body.disposition-nouvelle .bb-page[data-source="ecran-page-rang"]::before {
+    content: "";
+    display: inline-block;
+    width: 10px;
+    height: 12px;
+    margin-right: 3px;
+    vertical-align: -1px;
+    background: currentColor;
+    opacity: 0.7;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12'%3E%3Cpath d='M1 1h5l3 3v7H1z' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12'%3E%3Cpath d='M1 1h5l3 3v7H1z' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 body.disposition-nouvelle .bb-btn:hover:not(:disabled) {
@@ -16504,9 +15828,11 @@ body.disposition-nouvelle #bande-bas.portes-en-icones .bb-barres-nombre {
     position: fixed;
     width: min(280px, calc(100vw - 16px));
     background: var(--surface-pleine);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    box-shadow: var(--shadow-hover);
+    /* La famille des surfaces qui flottent : le trait d'encre et l'arrondi
+       commun, comme le menu et les fenêtres posés juste à côté. */
+    border: var(--contour-trait) solid var(--contour);
+    border-radius: var(--arrondi);
+    box-shadow: var(--contour-ombre);
     z-index: 100040;
     padding: 6px;
     font-size: 14px;
@@ -16574,9 +15900,17 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande > span:first-child {
     display: none;
 }
 
-body.disposition-nouvelle .bb-btn:disabled {
+body.disposition-nouvelle .bb-btn:disabled,
+body.disposition-nouvelle .bb-btn[aria-disabled="true"] {
     opacity: .3;
     cursor: default;
+}
+
+/* Annuler et Refaire, grisés quand il n'y a rien de leur côté — dans la
+   colonne de l'ancienne disposition aussi (« majAnnulerRefaire »). */
+#btn-undo[aria-disabled="true"],
+#btn-redo[aria-disabled="true"] {
+    opacity: .35;
 }
 
 /* LES PORTES SONT ÉCRITES EN MOTS, ET ELLES ONT UN DESSIN. Trois
@@ -16680,8 +16014,13 @@ body.disposition-nouvelle .bb-instrument.bb-valeur {
 }
 
 body.disposition-nouvelle .bb-instrument.bb-mini {
-    min-width: 18px;
+    min-width: 20px;
     margin-left: -4px;
+    /* Un filet le sépare de « 100 % » : il appartient à l'aimant, pas au
+       zoom qui le suit. */
+    margin-right: 4px;
+    box-shadow: 1px 0 0 var(--border);
+    border-radius: 0 6px 6px 0;
 }
 
 body.disposition-nouvelle .bb-instrument.bb-mini svg {
@@ -16750,6 +16089,23 @@ body.disposition-nouvelle #bar-document.amarree {
 body.disposition-nouvelle #bar-document.amarree .drag-wrapper,
 body.disposition-nouvelle #bar-document.amarree .drag-handle {
     display: none !important;
+}
+
+/* AU DOIGT, LE PAGINEUR EST LE PLUS TOUCHÉ D'UNE SÉANCE SUR POLYCOPIÉ — et
+   ses cibles étaient les plus petites de l'écran : vingt-six sur vingt-cinq.
+   La zone d'appui gagne toute la hauteur de la barre amarrée, sans rien
+   élargir : à 1024 pixels, chaque pixel de large est compté (chapitre 154).
+   Le dessin, lui, ne bouge pas. */
+body.disposition-nouvelle #bar-document.amarree .doc-btn {
+    position: relative;
+}
+body.disposition-nouvelle #bar-document.amarree .doc-btn::after {
+    content: "";
+    position: absolute;
+    left: -1px;
+    right: -1px;
+    top: -8px;
+    bottom: -8px;
 }
 
 body.disposition-nouvelle #bar-document.amarree .barre-nom {
@@ -17255,7 +16611,7 @@ body.disposition-nouvelle #ecran-pages {
     border: 1px solid var(--border, #dfe6e9);
     border-radius: 999px;
     background: var(--surface, #fff);
-    color: var(--muted, #95a5a6);
+    color: var(--muted);
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
 }
 
@@ -17543,9 +16899,11 @@ body.disposition-nouvelle:not(.bandes-rentrees) #dock {
     display: flex;
     flex-direction: column;
     background: var(--surface-pleine);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    box-shadow: var(--shadow-hover);
+    /* La famille des surfaces qui flottent : le trait d'encre et l'arrondi
+       commun, comme le menu et les fenêtres posés juste à côté. */
+    border: var(--contour-trait) solid var(--contour);
+    border-radius: var(--arrondi);
+    box-shadow: var(--contour-ombre);
     z-index: 100040;
     overflow: hidden;
 }
@@ -17663,9 +17021,9 @@ body.disposition-nouvelle:not(.bandes-rentrees) #dock {
     flex-direction: column;
     overflow: hidden;
     background: var(--surface-pleine);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    box-shadow: var(--shadow-hover);
+    border: var(--contour-trait) solid var(--contour);
+    border-radius: var(--arrondi);
+    box-shadow: var(--ombre-haute);
     z-index: 100040;
 }
 
@@ -17734,18 +17092,6 @@ body.disposition-nouvelle:not(.bandes-rentrees) #dock {
     height: 1px;
     background: var(--border);
     margin: 10px 10px 8px;
-}
-
-/* LA LIGNE QUI RASSURE, sous les quatre colonnes. Ce qui inquiète en
-   changeant de meuble, c'est de croire qu'on a perdu quelque chose. */
-#panneau-seance .ps-pied,
-#panneau-reglages .ps-pied {
-    grid-column: 1 / -1;
-    margin: 12px 14px 0;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
-    font-size: 12px;
-    color: var(--muted);
 }
 
 #panneau-seance .ps-bloc h3,
@@ -17974,6 +17320,14 @@ body.disposition-nouvelle.colonne-depliee .custom-toolbar .cwrap > button::after
    la bande : sans cette ligne, c'est la bulle qui se posait sur elle. */
 body.disposition-nouvelle.focus-mode:not(.bandes-rentrees) #toast-container {
     bottom: calc(80px + var(--bb-haut, 52px));
+}
+
+/* ET LE MESSAGE PASSE DEVANT LE MENU DE L'OBJET. Un PDF posé se sélectionne,
+   son menu (« #quick-edit-menu », 15000) s'ouvre en bas au centre — et
+   recouvrait de quinze pixels le seul message qui dit comment feuilleter.
+   Le message ne prend aucun clic : devant le menu, il ne gêne rien. */
+body.disposition-nouvelle #toast-container {
+    z-index: 15010;
 }
 
 /* =========================================================================

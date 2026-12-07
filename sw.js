@@ -26,7 +26,7 @@
 
 // Le nom change à chaque version de l'application : l'ancien cache est jeté au
 // lieu de traîner. Ce numéro suit ceux de « index.html ».
-const CACHE = 'au-tableau-v523';
+const CACHE = 'au-tableau-v524';
 
 // CE QU'ON MET DE CÔTÉ DÈS L'INSTALLATION — AUX ADRESSES EXACTES.
 //
@@ -52,8 +52,7 @@ const À_LA_DEMANDE = [
     './lib/mathlive/mathlive.min.js',
     './lib/mathlive/polices.css',
     './lib/skulpt/skulpt.min.js?v=1',
-    './lib/skulpt/skulpt-stdlib.js?v=1',
-    './lib/pdfjs/pdf.worker.min.js'
+    './lib/skulpt/skulpt-stdlib.js?v=1'
 ];
 
 // Les adresses locales que « index.html » charge : scripts, feuilles de
