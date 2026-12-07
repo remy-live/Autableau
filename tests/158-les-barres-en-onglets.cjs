@@ -382,7 +382,8 @@ module.exports = async function (browser) {
         await page.evaluate((a) => document.querySelectorAll(`#${a} .cbar-onglet`).length, A), 0);
 
     // =====================================================================
-    // 4. RÉDUITE, UNE BARRE DEVIENT UN BOUTON DE LA BANDE
+    // 4. RÉDUITE, UNE BARRE PASSE DANS « BARRES », AU BOUT DES ÉPINGLES
+    // (le bouton lui-même est éprouvé au chapitre 161)
     // =====================================================================
     await page.evaluate(([a, b]) => reunirLesBarres(b, a), [A, B]);
     await page.waitForTimeout(200);
@@ -391,32 +392,38 @@ module.exports = async function (browser) {
     await page.click(`#${A} .c-action.min`);
     await page.waitForTimeout(250);
     const BANDE = (a) => {
-        const z = [...document.querySelector('#bande-bas .bb-defaire').children];
-        const btn = document.querySelector(`#bande-bas .bb-barre-rangee[data-barre="${a}"]`);
-        return {
-            ordre: btn ? [z.indexOf(document.getElementById('bb-colonne')), z.indexOf(btn),
-                z.findIndex(c => c.classList.contains('bb-defaire-btn'))] : null,
-            dit: btn ? btn.getAttribute('aria-label') : null,
-            nombre: btn?.querySelector('.bb-barre-nombre')?.textContent || null,
+        const z = document.querySelector('#bande-bas .bb-rangees');
+        const btn = document.getElementById('bb-barres');
+        if (typeof ouvrirLaListeDesBarres === 'function') ouvrirLaListeDesBarres();
+        const ligne = document.querySelector(`#bb-liste-barres .bb-lb-barre[data-barre="${a}"]`);
+        const res = {
+            montre: !!z && !z.hidden && !!btn && btn.getClientRects().length > 0,
+            nombre: btn ? btn.querySelector('.bb-barres-nombre').textContent : null,
+            dit: ligne ? ligne.getAttribute('aria-label') : null,
+            onglets: ligne?.querySelector('.bb-lb-onglets')?.textContent || null,
             quai: !!document.querySelector(`#dock .dock-item[data-target-id="${a}"]`),
             visible: !!document.getElementById(a) && getComputedStyle(document.getElementById(a)).display !== 'none'
         };
+        if (typeof fermerLaListeDesBarres === 'function') fermerLaListeDesBarres();
+        return res;
     };
     const bande = await page.evaluate(BANDE, A);
-    r.verifie('la barre réduite est un bouton juste après celui de la colonne, avant « Annuler »',
-        bande.ordre && bande.ordre[0] === 0 && bande.ordre[1] === 1 && bande.ordre[2] === 2, JSON.stringify(bande));
-    r.egal('il dit les noms de tous ses onglets, et leur nombre',
-        { dit: bande.dit, nombre: bande.nombre }, { dit: 'Rouvrir : Vie de classe · Maths', nombre: '2' });
+    r.egal('la barre réduite passe dans « Barres », qui compte une barre',
+        { montre: bande.montre, nombre: bande.nombre }, { montre: true, nombre: '1' });
+    r.egal('sa ligne dit les noms de tous ses onglets, et leur nombre',
+        { dit: bande.dit, onglets: bande.onglets }, { dit: 'Rouvrir : Vie de classe · Maths', onglets: '2 onglets' });
     r.egal('le quai n’en reçoit rien, et la barre a quitté le tableau', { quai: bande.quai, visible: bande.visible },
         { quai: false, visible: false });
     r.verifie('le stockage relu est bien le même', await recharger(page));
     const apres = await page.evaluate(BANDE, A);
-    r.verifie('le bouton survit au rechargement', apres.dit === 'Rouvrir : Vie de classe · Maths', JSON.stringify(apres));
-    await page.click(`#bande-bas .bb-barre-rangee[data-barre="${A}"]`);
+    r.verifie('elle y est encore après le rechargement', apres.dit === 'Rouvrir : Vie de classe · Maths', JSON.stringify(apres));
+    await page.click('#bb-barres');
+    await page.waitForTimeout(200);
+    await page.click(`#bb-liste-barres .bb-lb-barre[data-barre="${A}"]`);
     await page.waitForTimeout(250);
     const rouverte = await page.evaluate(BANDE, A);
-    r.egal('un appui sur le bouton rouvre la barre, et le bouton s’en va',
-        { dit: rouverte.dit, visible: rouverte.visible }, { dit: null, visible: true });
+    r.egal('un appui sur sa ligne rouvre la barre, et « Barres » s’en va',
+        { montre: rouverte.montre, visible: rouverte.visible }, { montre: false, visible: true });
 
     // =====================================================================
     // 5. « MES BARRES » : SANS RIEN GLISSER
@@ -448,7 +455,7 @@ module.exports = async function (browser) {
     await page.click(`#catalogue .cat-groupe[data-groupe="${A}"] .cat-ranger`);
     await page.waitForTimeout(250);
     r.verifie('« Ranger » l’envoie dans la bande',
-        (await une(page, A)).minimized && await page.evaluate((a) => !!document.querySelector(`.bb-barre-rangee[data-barre="${a}"]`), A));
+        (await une(page, A)).minimized && (await page.evaluate(BANDE, A)).montre);
     await page.click(`#catalogue .cat-groupe[data-groupe="${A}"] .cat-afficher`);
     await page.waitForTimeout(250);
     r.verifie('« Afficher » la remet sur le tableau', !(await une(page, A)).minimized);

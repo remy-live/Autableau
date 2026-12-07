@@ -102,7 +102,8 @@ const VU = () => {
         style: boite(document.getElementById('bar-style')),
         doc: boite(document.getElementById('bar-document')),
         pastille: boite(document.querySelector('#dock .dock-item')),
-        rouvrir: boite(document.getElementById('bb-colonne')),
+        rouvrir: Object.assign(boite(document.getElementById('bb-colonne')),
+            { presse: (document.getElementById('bb-colonne') || { getAttribute: () => null }).getAttribute('aria-pressed') }),
         rouvrirDansLaBande: !!(document.getElementById('bb-colonne') || { closest: () => null }).closest('#bande-bas'),
         messages: boite(document.getElementById('toast-container')),
         classe: boite(document.getElementById('classe-boite')),
@@ -455,7 +456,12 @@ module.exports = async function (browser) {
     const rappelee = await page.evaluate(VU);
     r.egal('un appui sur ce bouton la rappelle', [rappelee.colonneRangee, rappelee.colonne.vue],
         [false, true]);
-    r.egal('et le bouton s\'efface avec elle', rappelee.rouvrir.vue, false);
+    // LE BOUTON RESTE, ET DIT QU'ELLE EST OUVERTE. Il s'effaçait avec elle :
+    // présent seulement tant qu'elle était réduite, il paraissait devant
+    // « annuler » et le poussait. Il est maintenant toujours là.
+    r.egal('et le bouton reste à sa place, teinté : elle est ouverte',
+        { vue: rappelee.rouvrir.vue, presse: rappelee.rouvrir.presse, g: rappelee.rouvrir.g },
+        { vue: true, presse: 'true', g: rangee.rouvrir.g });
     r.egal('et la page se recadre à côté d\'elle, exactement comme avant',
         [rappelee.reserve, rappelee.zoom], [projo.reserve, projo.zoom]);
 

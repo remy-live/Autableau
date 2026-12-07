@@ -372,6 +372,12 @@ module.exports = async function (browser) {
     // milieu, comme la maquette) : on mesure l'écart entre le DERNIER BOUTON
     // d'une zone et le PREMIER de la suivante — le trait vit dans la zone,
     // le rectangle des zones ne dit plus rien.
+    //
+    // Puis encore : treize pixels (cinq de chaque côté du trait, et l'écart
+    // d'un bouton). Le bouton de la colonne, toujours en tête, a pris trente-
+    // huit pixels à la rangée, et c'étaient les noms des portes qui partaient
+    // à 1280. Treize, c'est l'écart qu'on avait déjà sous 1100 pixels : le
+    // trait sépare encore, et c'est ce qu'on garde — au moins douze.
     const intervalles = await page.evaluate(() => {
         const z = [...document.querySelectorAll('#bande-bas .bb-zone')]
             .map(x => [...x.children].map(c => c.getBoundingClientRect()).filter(r => r.width > 0))
@@ -383,7 +389,7 @@ module.exports = async function (browser) {
         return ecarts;
     });
     r.verifie('les zones restent séparées par un vrai intervalle',
-        intervalles.length > 0 && intervalles.every(e => e >= 16),
+        intervalles.length > 0 && intervalles.every(e => e >= 12),
         intervalles.join(' · '));
 
     // =====================================================================

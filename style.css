@@ -16359,12 +16359,18 @@ body.disposition-nouvelle .bb-zone {
     flex: none;
 }
 
+/* CINQ PIXELS DE CHAQUE CÔTÉ DU FILET, ET NON HUIT. Le bouton de la colonne
+   est maintenant toujours là, en tête (« annuler ne bouge plus ») : trente-
+   huit pixels de plus dans la rangée. À 1280, avec six épingles, il en
+   manquait vingt-huit, et c'étaient encore les noms des portes qui partaient.
+   Sept filets resserrés de six pixels chacun les rendent, avec de quoi
+   respirer ; c'est l'écart qu'ils avaient déjà sous 1100 pixels. */
 body.disposition-nouvelle .bb-zone + .bb-zone::before {
     content: '';
     flex: none;
     width: 1px;
     height: 24px;
-    margin: 0 8px;
+    margin: 0 5px;
     background: var(--border);
 }
 
@@ -16437,50 +16443,116 @@ body.disposition-nouvelle .bb-btn:hover:not(:disabled) {
     color: var(--accent);
 }
 
-/* Le bouton de la colonne réduite n'existe que tant qu'elle l'est. */
-body.disposition-nouvelle #bb-colonne {
-    display: none;
-}
-body.disposition-nouvelle.colonne-rangee #bb-colonne {
-    display: inline-flex;
+/* LE BOUTON DE LA COLONNE EST TOUJOURS LÀ (« majLeBoutonDeLaColonne ») :
+   absent tant qu'elle était ouverte, il paraissait devant « annuler » en la
+   réduisant, et le poussait. Il se teinte quand elle est ouverte, comme les
+   interrupteurs de la bande. */
+body.disposition-nouvelle #bb-colonne[aria-pressed="true"] {
+    background: var(--accent-soft);
     color: var(--accent);
 }
 
-/* LES BARRES RÉDUITES SE RANGENT À CÔTÉ D'ELLE (« majLesBarresRangeesDansLaBande »).
-   Un trait de la couleur de la barre, et le nombre d'onglets quand c'est un
-   groupe : sans eux, deux barres réduites se ressemblent. */
-body.disposition-nouvelle .bb-barre-rangee {
-    position: relative;
+/* LES BARRES RÉDUITES : UN SEUL BOUTON, AU BOUT DES ÉPINGLES
+   (« majLesBarresRangeesDansLaBande »). Sa zone se colle aux épingles, sans
+   filet : elle prend sur leur place, et rien d'autre ne bouge. */
+body.disposition-nouvelle .bb-rangees[hidden] { display: none; }
+body.disposition-nouvelle .bb-rangees::before { display: none; }
+body.disposition-nouvelle .bb-barres {
+    width: auto;
+    gap: 6px;
+    padding: 0 10px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
 }
-
-body.disposition-nouvelle .bb-barre-rangee .bb-barre-trait {
-    position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: 5px;
-    height: 3px;
-    border-radius: 2px;
-    background: var(--onglet-couleur, var(--accent));
-    pointer-events: none;
+body.disposition-nouvelle .bb-barres.actif {
+    background: var(--accent-soft);
+    color: var(--accent);
 }
-
-/* Une pastille pleine dans le coin : pâle, elle se perdait sur l'icône. */
-body.disposition-nouvelle .bb-barre-rangee .bb-barre-nombre {
-    position: absolute;
-    top: 1px;
-    right: -3px;
-    min-width: 14px;
-    height: 14px;
-    padding: 0 3px;
+body.disposition-nouvelle .bb-barres-nombre {
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
     box-sizing: border-box;
-    border-radius: 7px;
+    border-radius: 8px;
     background: var(--accent);
     color: #fff;
-    font-size: 9.5px;
+    font-size: 10.5px;
     font-weight: 800;
-    line-height: 14px;
+    line-height: 16px;
     text-align: center;
-    pointer-events: none;
+}
+/* Les portes en icônes (la place manque) : le mot part avec elles. */
+body.disposition-nouvelle #bande-bas.portes-en-icones .bb-barres-mot { display: none; }
+
+/* LA LISTE, AU-DESSUS DE SON BOUTON — même habit que celle de la loupe. */
+#bb-liste-barres {
+    position: fixed;
+    width: min(280px, calc(100vw - 16px));
+    background: var(--surface-pleine);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-hover);
+    z-index: 100040;
+    padding: 6px;
+    font-size: 14px;
+}
+#bb-liste-barres .bb-lb-titre {
+    padding: 4px 8px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted, #636e72);
+}
+#bb-liste-barres .bb-lb-liste {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: min(360px, calc(100vh - 160px));
+    overflow-y: auto;
+}
+#bb-liste-barres .bb-lb-barre {
+    width: 100%;
+    min-height: 44px;            /* un doigt, pas une souris */
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+#bb-liste-barres .bb-lb-barre:hover,
+#bb-liste-barres .bb-lb-barre:focus-visible { background: var(--accent-soft); color: var(--accent); }
+#bb-liste-barres .bb-lb-barre svg { flex: none; width: 20px; height: 20px; }
+#bb-liste-barres .bb-lb-trait {
+    flex: none;
+    width: 4px;
+    height: 22px;
+    border-radius: 2px;
+    background: var(--onglet-couleur, var(--accent));
+}
+#bb-liste-barres .bb-lb-nom {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#bb-liste-barres .bb-lb-onglets,
+#bb-liste-barres .bb-lb-rouvrir {
+    flex: none;
+    color: var(--muted, #636e72);
+    font-size: 12px;
 }
 
 /* La bulle du zoom garde sa course et son chiffre ; la loupe dessinée en
@@ -16515,8 +16587,8 @@ body.disposition-nouvelle .bb-porte {
 
 /* SOUS 1100 PIXELS — une tablette, un vidéoprojecteur de 1024 — les noms
    s'effacent et le dessin reste ; le nom attend dans l'infobulle. Les
-   boutons perdent quatre pixels et les filets se resserrent : c'est ce qui
-   laisse au document de quoi s'amarrer. */
+   boutons perdent quatre pixels (les filets, eux, sont resserrés partout) :
+   c'est ce qui laisse au document de quoi s'amarrer. */
 @media (max-width: 1099px) {
     body.disposition-nouvelle .bb-porte {
         padding: 0;
@@ -16531,10 +16603,6 @@ body.disposition-nouvelle .bb-porte {
         height: 32px;
     }
 
-    body.disposition-nouvelle .bb-zone + .bb-zone::before {
-        margin: 0 5px;
-    }
-
     body.disposition-nouvelle #bande-bas {
         padding: 0 8px;
     }
@@ -16543,6 +16611,13 @@ body.disposition-nouvelle .bb-porte {
 /* LA PLACE MANQUE, LES PORTES PASSENT EN ICÔNES AVANT QUE LES ÉPINGLES NE
    PARTENT. C'est le script qui en décide, sur la vraie mise en page : la
    largeur de l'écran ne dit pas si un document est en main. */
+/* LE DERNIER RECOURS AVANT DE RETIRER UNE ÉPINGLE, un document en main
+   (« ajusterLesEpingles ») : les boutons d'une zone se touchent, sans
+   rapetisser. */
+body.disposition-nouvelle #bande-bas.boutons-serres .bb-zone {
+    gap: 0;
+}
+
 body.disposition-nouvelle #bande-bas.portes-en-icones .bb-porte {
     padding: 0;
 }

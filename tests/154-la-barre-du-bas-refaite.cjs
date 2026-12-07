@@ -69,6 +69,7 @@ const VU = () => {
         hautCache: (() => { const b = un('#bande-haut'); return !b || b.getBoundingClientRect().bottom <= 1; })(),
         rentrees: document.body.classList.contains('bandes-rentrees'),
         croix: !!boite(un('#exit-focus-cross')),
+        serres: !!document.querySelector('#bande-bas.boutons-serres'),
         portesNommees: [...document.querySelectorAll('#bande-bas .bb-portes .bb-porte-nom')].filter(e => boite(e)).length,
         zonePortes: boite(un('#bande-bas .bb-portes')),
         portesDites: [...document.querySelectorAll('#bande-bas .bb-portes .bb-porte')].map(b => b.getAttribute('aria-label')),
@@ -221,11 +222,14 @@ module.exports = async function (browser) {
     // est à leur gauche glisse d'autant — et de rien d'autre : un écart de
     // plus serait la barre qui pousse. Le cœur rend sa largeur ET l'écart
     // qui le séparait des portes : c'est la distance entre leurs bords droits.
+    // Et la vue rend ce que ses boutons, serrés, ont rendu.
     const renduParLeCoeur = (!tenu.coeur && repos.zoneCoeur && repos.zonePortes)
         ? repos.zoneCoeur.d - repos.zonePortes.d : 0;
     const renduParLesPortes = (repos.zonePortes && tenu.zonePortes)
         ? (repos.zonePortes.d - repos.zonePortes.g) - (tenu.zonePortes.d - tenu.zonePortes.g)
-            + renduParLeCoeur : null;
+            + renduParLeCoeur
+            + ((repos.zoneVue && tenu.zoneVue)
+                ? (repos.zoneVue.d - repos.zoneVue.g) - (tenu.zoneVue.d - tenu.zoneVue.g) : 0) : null;
     r.verifie('et ce bord droit ne bouge que de la place rendue par les portes et le cœur',
         !!tenu.zoneDoc && bordDroit !== null && renduParLesPortes !== null
             && Math.abs((tenu.zoneDoc.d - bordDroit) - renduParLesPortes) <= 2,
@@ -260,13 +264,13 @@ module.exports = async function (browser) {
     // épingles tiennent à côté du document. Elles ne cèdent qu'ensuite, et
     // ce cas-là — qui dit « +N » — se mesure à 1024, plus bas.
     r.egal('un PDF en main à 1280 : le cœur lui a cédé sa place', tenu.coeur, false);
-    // CINQ, ET LA SIXIÈME SUR LA LOUPE. « Mettre une loupe au niveau des
-    // futurs favoris » : elle a pris la place d'une épingle. La sixième n'est
-    // pas perdue — « +1 » est posé sur la loupe, qui la liste quand on
-    // l'ouvre sans rien taper (chapitre 157).
-    r.egal('et cinq épingles tiennent, la sixième comptée sur la loupe',
-        { pendant: tenu.epingles, reste: tenu.reste },
-        { pendant: sixEpingles.epingles - 1, reste: '+1' });
+    // LES SIX, BOUTONS SERRÉS. « Mettre une loupe au niveau des futurs
+    // favoris » : elle avait pris la place d'une épingle, et la sixième
+    // attendait sur la loupe (« +1 »). Les boutons d'une zone qui se touchent,
+    // dernier recours d'un document en main, la rendent : rien n'attend.
+    r.egal('et les six épingles tiennent, boutons serrés : rien n’attend sur la loupe',
+        { pendant: tenu.epingles, reste: tenu.reste, serres: tenu.serres },
+        { pendant: sixEpingles.epingles, reste: '', serres: true });
 
     // Ses flèches tournent les pages du PDF : c'est la vraie barre.
     const page2 = await page.evaluate(async () => {
@@ -448,6 +452,10 @@ module.exports = async function (browser) {
             await e.page.waitForTimeout(600);
             const libre = await coeur();
             r.egal('le document lâché, le cœur revient', libre.vu, true);
+            // Et les boutons reprennent leur écart : se serrer était le
+            // dernier recours d'un document en main, pas une manière d'être.
+            r.egal('et les boutons reprennent leur écart', await e.page.evaluate(() =>
+                getComputedStyle(document.querySelector('#bande-bas .bb-pages')).columnGap), '2px');
             await e.page.evaluate(() => {
                 const doc = typeof images !== 'undefined' && images.find(o => o.pluginData && o.pluginData.id === 'pdfDoc');
                 if (doc && typeof selectObject === 'function') selectObject(doc);

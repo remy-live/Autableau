@@ -32604,58 +32604,229 @@ function laColonneSeRangeDansLaBande(bar) {
 // ET LES BARRES QU'ON SE COMPOSE LA SUIVENT. Le quai restait leur seul
 // refuge dans la nouvelle disposition : un bloc au coin bas-gauche, posé sur
 // le tableau à l'endroit même que la bande occupe, avec des vignettes de dix
-// pixels qu'on ne lisait pas. Une barre réduite — ou un groupe d'onglets —
-// laisse désormais UN bouton dans la bande, juste après celui de la colonne :
-// tout ce qui est rangé l'est au même endroit. Il porte l'icône de l'onglet
-// ouvert, le trait de sa couleur, le nombre d'onglets, et leurs noms au
-// survol. L'ancienne disposition garde son quai.
+// pixels qu'on ne lisait pas. L'ancienne disposition garde son quai.
+//
+// UN SEUL BOUTON « BARRES », ET « ANNULER » NE BOUGE PLUS.
+//
+//   « Tu penses que c'est le mieux, ces barres qui se mettent et qui
+//     décalent la bande du bas ? » — « Oui, c'était mon idée aussi. »
+//
+// Chaque barre réduite laissait SON bouton, inséré tout à gauche, devant
+// « annuler » : trois barres rangées, et « annuler », la pagination et la
+// loupe avaient glissé de cent quatorze pixels. Or « annuler » est le geste le
+// plus fréquent, celui qu'on fait sans regarder — la main va là où il était.
+// Et deux barres réduites ne se distinguaient que par une icône de vingt
+// pixels.
+//
+// Les barres réduites tiennent donc dans UN bouton, « Barres », avec leur
+// nombre, posé au bout des épingles — la seule zone de la bande qui respire :
+// il prend la place de la dernière épingle, il ne pousse rien. Un appui
+// ouvre la liste au-dessus, avec le nom de chacune ; un appui sur une ligne
+// la rouvre. TOUJOURS la liste, même pour une seule barre : un bouton qui
+// tantôt rouvre et tantôt montre une liste, selon un compte qu'on ne voit
+// pas, surprend à chaque fois.
+//
+// La colonne, elle, garde sa place fixe tout à gauche (voir
+// « majLeBoutonDeLaColonne ») : présente qu'elle soit ouverte ou réduite,
+// elle ne décale plus rien non plus.
 function lesBarresSeRangentDansLaBande() {
     return typeof window.dispositionNouvelle === 'function' && window.dispositionNouvelle();
 }
 
+function lesBarresRangees() {
+    if (!lesBarresSeRangentDansLaBande()) return [];
+    return getStoredFloatingToolbars()
+        .filter(t => t && t.id !== 'system-toolbar-main' && !t.dans && t.minimized);
+}
+
+// La place du bouton : sa propre zone, juste après les épingles. Les épingles
+// se reconstruisent à chaque changement de favoris (« remplirLesEpingles »
+// vide la leur) ; une zone à part survit à ces reconstructions, et la zone
+// des épingles, qui prend « ce qui reste », se rétrécit d'elle-même.
+function laZoneDesBarresRangees() {
+    const groupe = document.querySelector('#bande-bas .bb-groupe');
+    const epingles = groupe && groupe.querySelector('.bb-epingles');
+    if (!epingles) return null;
+    let z = groupe.querySelector('.bb-rangees');
+    if (!z) {
+        z = document.createElement('div');
+        z.className = 'bb-zone bb-rangees';
+        z.hidden = true;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.id = 'bb-barres';
+        b.className = 'bb-btn bb-barres';
+        b.setAttribute('aria-haspopup', 'dialog');
+        b.setAttribute('aria-expanded', 'false');
+        b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"'
+            + ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+            + '<rect x="3" y="4" width="18" height="5" rx="1.5"/><rect x="3" y="11" width="18" height="5" rx="1.5"/>'
+            + '<path d="M3 20h18"/></svg><span class="bb-barres-mot">Barres</span>'
+            + '<span class="bb-barres-nombre"></span>';
+        b.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (laListeDesBarresEstOuverte()) fermerLaListeDesBarres();
+            else ouvrirLaListeDesBarres();
+        });
+        z.appendChild(b);
+    }
+    if (z.previousElementSibling !== epingles) epingles.after(z);
+    return z;
+}
+
 function majLesBarresRangeesDansLaBande() {
-    const zone = document.querySelector('#bande-bas .bb-defaire');
-    if (!zone) return 0;
+    majLeBoutonDeLaColonne();
+    const z = laZoneDesBarresRangees();
+    if (!z) return 0;
+    const voulues = lesBarresRangees();
     const toutes = getStoredFloatingToolbars();
-    const voulues = lesBarresSeRangentDansLaBande()
-        ? toutes.filter(t => t && t.id !== 'system-toolbar-main' && !t.dans && t.minimized)
-        : [];
-    const ids = new Set(voulues.map(t => t.id));
-    let change = false;
-    zone.querySelectorAll('.bb-barre-rangee').forEach(b => {
-        if (!ids.has(b.dataset.barre)) { b.remove(); change = true; }
-    });
-    let apres = zone.querySelector('#bb-colonne');
-    voulues.forEach(t => {
-        let b = Array.from(zone.querySelectorAll('.bb-barre-rangee')).find(x => x.dataset.barre === t.id);
-        if (!b) {
-            b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'bb-btn bb-barre-rangee';
-            b.dataset.barre = t.id;
-            b.addEventListener('click', () => restoreFloatingToolbar(t.id));
-            change = true;
-        }
-        const membres = lesOngletsDe(t, toutes);
-        const ouvert = membres.find(m => m.id === t.ongletActif) || t;
-        const nom = 'Rouvrir : ' + membres.map(nomDeLaBarre).join(' · ');
-        b.setAttribute('aria-label', nom);
-        b.setAttribute('data-tooltip', nom);
-        b.style.setProperty('--onglet-couleur', COULEURS_D_ONGLET[ouvert.borderPalette] || 'var(--accent)');
-        // On ne réécrit le dessin que s'il a changé : ce bouton peut être
-        // sous le doigt au moment où la bande se rafraîchit.
-        const dessin = iconeDeLaBarre(ouvert, ICONES_DE_BARRE) + '<span class="bb-barre-trait"></span>'
-            + (membres.length > 1 ? '<span class="bb-barre-nombre">' + membres.length + '</span>' : '');
-        if (b.dataset.dessin !== dessin) { b.innerHTML = dessin; b.dataset.dessin = dessin; }
-        const suivant = apres ? apres.nextSibling : zone.firstChild;
-        if (b !== suivant) { zone.insertBefore(b, suivant); }
-        apres = b;
-    });
-    // LA BANDE A CHANGÉ DE LARGEUR : les épingles se recomptent. Un bouton
-    // de plus peut en pousser une au vestiaire, un de moins la faire revenir.
-    if (change && typeof window.ajusterLesEpingles === 'function') window.ajusterLesEpingles(true);
+    const b = z.querySelector('#bb-barres');
+    const etait = !z.hidden;
+    z.hidden = voulues.length === 0;
+    const noms = voulues.map(t => lesOngletsDe(t, toutes).map(nomDeLaBarre).join(' · '));
+    const dit = voulues.length === 1 ? '1 barre rangée : ' + noms[0]
+        : voulues.length + ' barres rangées : ' + noms.join(', ');
+    b.querySelector('.bb-barres-nombre').textContent = String(voulues.length);
+    b.setAttribute('aria-label', dit);
+    b.setAttribute('data-tooltip', dit);
+    if (laListeDesBarresEstOuverte()) {
+        if (voulues.length) dessinerLaListeDesBarres(); else fermerLaListeDesBarres();
+    }
+    // LA BANDE A CHANGÉ DE LARGEUR : les épingles se recomptent. Le bouton
+    // qui paraît peut en pousser une au vestiaire, celui qui s'en va la
+    // faire revenir.
+    if (etait !== !z.hidden && typeof window.ajusterLesEpingles === 'function') window.ajusterLesEpingles(true);
     return voulues.length;
 }
+
+// LE BOUTON DE LA COLONNE EST TOUJOURS LÀ. Il n'existait que tant qu'elle
+// était réduite : il paraissait devant « annuler » et le poussait. Présent
+// en permanence, il la réduit ou la rouvre, et se teinte quand elle est
+// ouverte, comme tout interrupteur de la bande.
+function majLeBoutonDeLaColonne() {
+    const b = document.getElementById('bb-colonne');
+    if (!b) return;
+    const rangee = document.body.classList.contains('colonne-rangee');
+    const dit = rangee ? 'Rouvrir la barre d’outils' : 'Réduire la barre d’outils';
+    if (b.getAttribute('aria-label') !== dit) {
+        b.setAttribute('aria-label', dit);
+        b.setAttribute('data-tooltip', dit);
+    }
+    b.setAttribute('aria-pressed', rangee ? 'false' : 'true');
+}
+window.majLeBoutonDeLaColonne = majLeBoutonDeLaColonne;
+
+// --- LA LISTE DES BARRES RANGÉES, au-dessus de son bouton ---
+function laListeDesBarresEstOuverte() {
+    const l = document.getElementById('bb-liste-barres');
+    return !!l && !l.hidden;
+}
+
+function laListeDesBarres() {
+    let l = document.getElementById('bb-liste-barres');
+    if (l) return l;
+    l = document.createElement('div');
+    l.id = 'bb-liste-barres';
+    l.hidden = true;
+    l.setAttribute('role', 'dialog');
+    l.setAttribute('aria-label', 'Barres rangées');
+    l.innerHTML = '<div class="bb-lb-titre" aria-hidden="true">Barres rangées</div><ul class="bb-lb-liste"></ul>';
+    // Un clic ailleurs la referme, comme toutes les bulles de la bande.
+    document.addEventListener('pointerdown', (e) => {
+        if (!laListeDesBarresEstOuverte()) return;
+        if (l.contains(e.target) || e.target.closest('#bb-barres')) return;
+        fermerLaListeDesBarres();
+    }, true);
+    // ÉCHAP LA REFERME, OÙ QUE SOIT LE FOCUS. Écouté sur la liste seule, il
+    // se perdait dès qu'elle se redessinait — une barre réduite ou rouverte
+    // pendant qu'elle est ouverte — : la ligne qui tenait le focus n'existait
+    // plus. Écouté en tête, il passe avant les bandes, qui l'entendraient
+    // sinon comme « rentrer ».
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !laListeDesBarresEstOuverte()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        fermerLaListeDesBarres(true);
+    }, true);
+    window.addEventListener('resize', () => { if (laListeDesBarresEstOuverte()) poserLaListeDesBarres(); });
+    document.body.appendChild(l);
+    return l;
+}
+
+function dessinerLaListeDesBarres() {
+    const l = laListeDesBarres();
+    const ul = l.querySelector('.bb-lb-liste');
+    const toutes = getStoredFloatingToolbars();
+    // Le focus était sur une ligne : il reste dans la liste redessinée.
+    const avaitLaMain = l.contains(document.activeElement);
+    ul.innerHTML = '';
+    lesBarresRangees().forEach(t => {
+        const membres = lesOngletsDe(t, toutes);
+        const ouvert = membres.find(m => m.id === t.ongletActif) || t;
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'bb-lb-barre';
+        b.dataset.barre = t.id;
+        b.style.setProperty('--onglet-couleur', COULEURS_D_ONGLET[ouvert.borderPalette] || 'var(--accent)');
+        b.innerHTML = '<span class="bb-lb-trait"></span>' + iconeDeLaBarre(ouvert, ICONES_DE_BARRE)
+            + '<span class="bb-lb-nom"></span>'
+            + (membres.length > 1 ? '<span class="bb-lb-onglets"></span>' : '')
+            + '<span class="bb-lb-rouvrir">Rouvrir</span>';
+        // Un groupe d'onglets dit tous ses noms : c'est ainsi qu'on le
+        // reconnaît, et non à l'icône de l'onglet qui était ouvert.
+        b.querySelector('.bb-lb-nom').textContent = membres.map(nomDeLaBarre).join(' · ');
+        const onglets = b.querySelector('.bb-lb-onglets');
+        if (onglets) onglets.textContent = membres.length + ' onglets';
+        b.setAttribute('aria-label', 'Rouvrir : ' + membres.map(nomDeLaBarre).join(' · '));
+        b.addEventListener('click', () => {
+            fermerLaListeDesBarres();
+            restoreFloatingToolbar(t.id);
+        });
+        li.appendChild(b);
+        ul.appendChild(li);
+    });
+    const premiere = ul.querySelector('.bb-lb-barre');
+    if (avaitLaMain && premiere) premiere.focus({ preventScroll: true });
+}
+
+function poserLaListeDesBarres() {
+    const l = document.getElementById('bb-liste-barres');
+    const b = document.getElementById('bb-barres');
+    const bande = document.getElementById('bande-bas');
+    if (!l || !b || !bande) return;
+    const r = b.getBoundingClientRect();
+    const large = l.offsetWidth;
+    const gauche = Math.max(8, Math.min(window.innerWidth - large - 8, Math.round(r.left + r.width / 2 - large / 2)));
+    l.style.left = gauche + 'px';
+    l.style.bottom = Math.round(window.innerHeight - bande.getBoundingClientRect().top + 8) + 'px';
+}
+
+function ouvrirLaListeDesBarres() {
+    if (!lesBarresRangees().length) return;
+    const l = laListeDesBarres();
+    dessinerLaListeDesBarres();
+    l.hidden = false;
+    poserLaListeDesBarres();
+    const b = document.getElementById('bb-barres');
+    if (b) { b.setAttribute('aria-expanded', 'true'); b.classList.add('actif'); }
+    const premiere = l.querySelector('.bb-lb-barre');
+    if (premiere) premiere.focus({ preventScroll: true });
+}
+window.ouvrirLaListeDesBarres = ouvrirLaListeDesBarres;
+
+function fermerLaListeDesBarres(rendreLaMain) {
+    const l = document.getElementById('bb-liste-barres');
+    if (!l || l.hidden) return;
+    l.hidden = true;
+    const b = document.getElementById('bb-barres');
+    if (b) {
+        b.setAttribute('aria-expanded', 'false');
+        b.classList.remove('actif');
+        if (rendreLaMain) b.focus();
+    }
+}
+window.fermerLaListeDesBarres = fermerLaListeDesBarres;
 window.majLesBarresRangeesDansLaBande = majLesBarresRangeesDansLaBande;
 
 function dockFloatingToolbar(bar) {
@@ -56549,7 +56720,8 @@ function laFormeDUneFenetre(el) {
     // LA LOUPE DES ÉPINGLES NON PLUS. Elle reçut, une demi-seconde après
     // s'être ouverte, un plein écran, une croix et une poignée d'angle : une
     // liste qu'on ferme en cliquant à côté, coiffée comme un logiciel.
-    if (el.id === 'edt-mot-du-cours' || el.id === 'bb-recherche') return false;
+    // ET LA LISTE DES BARRES RANGÉES, pour la même raison.
+    if (el.id === 'edt-mot-du-cours' || el.id === 'bb-recherche' || el.id === 'bb-liste-barres') return false;
     const s = getComputedStyle(el);
     if (s.display === 'none' || s.visibility === 'hidden') return false;
     // CE QUI PORTE UNE BARRE DE TITRE EST UNE FENÊTRE, MÊME POSÉE EN
@@ -60514,18 +60686,25 @@ window.addEventListener('load', () => {
     function zoneDeDefaire() {
         const z = document.createElement('div');
         z.className = 'bb-zone bb-defaire';
-        // LA COLONNE RÉDUITE SE ROUVRE D'ICI (voir « laColonneSeRangeDansLaBande »).
-        // Le bouton n'existe à l'écran que tant qu'elle est réduite.
+        // LA COLONNE SE RÉDUIT ET SE ROUVRE D'ICI (voir « laColonneSeRangeDansLaBande »).
+        // Le bouton est toujours là : « annuler » ne bouge jamais.
         const colonne = document.createElement('button');
         colonne.type = 'button';
         colonne.id = 'bb-colonne';
         colonne.className = 'bb-btn';
         colonne.innerHTML = ICONE('<rect x="3" y="3" width="7" height="18" rx="2"/>'
             + '<path d="M14 8h7M14 12h7M14 16h4"/>');
-        colonne.setAttribute('aria-label', 'Rouvrir la barre d\u2019outils');
-        colonne.setAttribute('data-tooltip', 'Rouvrir la barre d\u2019outils');
+        colonne.setAttribute('aria-label', 'Réduire la barre d\u2019outils');
+        colonne.setAttribute('data-tooltip', 'Réduire la barre d\u2019outils');
+        // UN INTERRUPTEUR, ET NON PLUS UN BOUTON DE RETOUR : il est toujours
+        // là (voir « majLeBoutonDeLaColonne »), il réduit la colonne ouverte
+        // et rouvre la colonne réduite.
         colonne.addEventListener('click', () => {
-            if (typeof restoreFloatingToolbar === 'function') restoreFloatingToolbar('system-toolbar-main');
+            if (document.body.classList.contains('colonne-rangee')) {
+                if (typeof restoreFloatingToolbar === 'function') restoreFloatingToolbar('system-toolbar-main');
+            } else if (typeof minimizeFloatingToolbar === 'function') {
+                minimizeFloatingToolbar(document.getElementById('system-toolbar-main'));
+            }
         });
         z.appendChild(colonne);
         DEFAIRE.forEach(({ source, nom }) => {
@@ -61206,7 +61385,7 @@ window.addEventListener('load', () => {
         // ET LES PORTES REPRENNENT LEUR NOM : c'est le premier sacrifice
         // qu'on a fait pour la place, c'est le premier qu'on rend.
         if (aNeuf) {
-            bande.classList.remove('portes-en-icones', 'coeur-cede');
+            bande.classList.remove('portes-en-icones', 'coeur-cede', 'boutons-serres');
             remplirLesEpingles(z);
         }
         const total = (typeof getFavoriteToolIds === 'function')
@@ -61272,6 +61451,17 @@ window.addEventListener('load', () => {
         if (deTrop() && z.querySelectorAll('.bb-outil').length > 0
             && doc && doc.classList.contains('tenu')) {
             bande.classList.add('coeur-cede');
+        }
+        // ET ENFIN LES BOUTONS SE SERRENT, DANS CE MÊME CAS.
+        //
+        // Le bouton de la colonne est maintenant toujours en tête : à 1024,
+        // un PDF en main, il prenait la seule épingle qui restait — celle
+        // qu'on avait gardée en sacrifiant le cœur. Les deux pixels entre deux
+        // boutons d'une même zone la rendent ; les boutons gardent leur
+        // taille, c'est le doigt qui la demande devant un tableau.
+        if (deTrop() && z.querySelectorAll('.bb-outil').length > 0
+            && doc && doc.classList.contains('tenu')) {
+            bande.classList.add('boutons-serres');
         }
         let garde = 8;   // une boucle de mise en page ne tourne jamais sans borne
         while (deTrop() && z.querySelectorAll('.bb-outil').length > 0 && garde-- > 0) {

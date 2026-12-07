@@ -192,9 +192,13 @@ module.exports = async function (browser) {
     const rouverte = await page.evaluate(() => ({
         colonne: document.getElementById('system-toolbar-main').classList.contains('minimized'),
         vue: document.getElementById('system-toolbar-main').getClientRects().length > 0,
-        bouton: document.getElementById('bb-colonne').getClientRects().length > 0
+        bouton: document.getElementById('bb-colonne').getClientRects().length > 0,
+        presse: document.getElementById('bb-colonne').getAttribute('aria-pressed')
     }));
-    r.egal('un appui la rouvre, et le bouton s’efface', rouverte, { colonne: false, vue: true, bouton: false });
+    // Le bouton ne s'efface plus : il est toujours là, et « annuler » ne
+    // bouge jamais (chapitre 161).
+    r.egal('un appui la rouvre ; le bouton reste, teinté', rouverte,
+        { colonne: false, vue: true, bouton: true, presse: 'true' });
 
     r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
     await context.close();
