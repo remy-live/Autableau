@@ -262,17 +262,62 @@ module.exports = async function (browser) {
 
     // ET LE FILET : serveur coupé, l'application s'ouvre quand même. Un wifi
     // d'école qui tombe ne doit pas laisser la classe devant un écran blanc.
+    //
+    // ET ELLE S'OUVRE VIVANTE, pas seulement affichée. L'audit l'a montré :
+    // le cache gardait « script.js » alors que la page demande
+    // « script.js?v=513 » — hors ligne, le décor venait, sans un seul script.
+    // L'ancien contrôle ne regardait que la présence de deux balises, et
+    // passait. On demande donc le moteur de dessin et les outils chargés.
+    //
+    // On ne compte que sur ce que l'INSTALLATION a mis de côté : la page n'a
+    // été visitée qu'une fois, et c'est le premier jour qu'un wifi tombe.
+    // Une seule visite, dans un navigateur neuf : on attend que le service
+    // worker ait pris la main, puis on coupe.
+    const premierJour = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+    const neuve = await premierJour.newPage();
+    neuve.on('pageerror', e => erreurs.push(String(e && e.message || e)));
+    await neuve.goto(base + 'index.html');
+    await neuve.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, { timeout: 20000 }).catch(() => { });
+    await neuve.waitForFunction(async () => {
+        const noms = await caches.keys();
+        return noms.length > 0;
+    }, { timeout: 20000 }).catch(() => { });
+    const misDeCote = await neuve.evaluate(async () => {
+        const noms = await caches.keys();
+        const tout = [];
+        for (const n of noms) tout.push(...(await (await caches.open(n)).keys()).map(q => q.url.replace(location.origin, '')));
+        return tout;
+    });
+    const demande = fs.readFileSync(path.join(RACINE, 'index.html'), 'utf8').match(/script\.js\?v=\d+/)[0];
+    r.verifie('L\'INSTALLATION MET DE CÔTÉ LES ADRESSES QUE LA PAGE DEMANDE, numéro de version compris (« ' + demande + ' »)',
+        misDeCote.some(u => u.endsWith('/' + demande)), JSON.stringify(misDeCote.slice(0, 12)));
     await new Promise(ok => serveur.close(ok));
-    const horsLigne = await page.goto(base + 'index.html', { waitUntil: 'domcontentloaded' })
-        .then(() => page.evaluate(() => ({
+    erreurs.length = 0;
+    const horsLigne = await neuve.goto(base + 'index.html', { waitUntil: 'domcontentloaded' })
+        .then(() => neuve.waitForFunction(() => typeof draw === 'function'
+            && window.PluginManager && Object.keys(PluginManager.plugins).length > 50, { timeout: 30000 })
+            .then(() => true).catch(() => false))
+        .then((vivante) => neuve.evaluate((vivante) => ({
             tableau: !!document.getElementById('board'),
-            outils: !!document.getElementById('bar-tools')
-        })))
+            outils: !!document.getElementById('bar-tools'),
+            vivante,
+            plugins: window.PluginManager ? Object.keys(PluginManager.plugins).length : 0
+        }), vivante))
         .catch(e => ({ erreur: String(e && e.message || e) }));
-    r.verifie('SERVEUR COUPÉ, ELLE S\'OUVRE QUAND MÊME : la copie de côté n\'est pas une optimisation de vitesse, c\'est un filet pour le wifi d\'école qui tombe',
-        !!(horsLigne && horsLigne.tableau && horsLigne.outils), JSON.stringify(horsLigne));
+    r.verifie('SERVEUR COUPÉ, ELLE S\'OUVRE QUAND MÊME, ET VIVANTE — dessin et outils chargés : la copie de côté n\'est pas une optimisation de vitesse, c\'est un filet pour le wifi d\'école qui tombe',
+        !!(horsLigne && horsLigne.tableau && horsLigne.outils && horsLigne.vivante), JSON.stringify(horsLigne));
+
+    // UN FICHIER QUI MANQUE N'EST PAS LA PAGE D'ACCUEIL. Servir « index.html »
+    // à la place d'un script le faisait échouer en « Unexpected token '<' »,
+    // une erreur qui accuse le mauvais coupable.
+    const manquant = await neuve.evaluate(() => fetch('./nulle-part.js?v=1')
+        .then(rep => rep.text().then(t => (/<html|<!doctype/i.test(t) ? 'la page d\'accueil' : 'autre chose')))
+        .catch(() => 'refusé'));
+    r.egal('hors ligne, un fichier jamais vu est refusé — on ne sert pas la page d\'accueil à la place d\'un script',
+        manquant, 'refusé');
 
     r.verifie('aucune erreur de page', erreurs.length === 0, erreurs.join(' | '));
+    await premierJour.close();
     await context.close();
     return r.bilan();
 };

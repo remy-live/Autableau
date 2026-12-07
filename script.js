@@ -1492,7 +1492,7 @@ function loadPage(index) {
     currentPageIndex = index;
     const p = pages[index];
 
-    points = p.points || []; segments = p.segments || []; circles = p.circles || []; rectangles = p.rectangles || []; texts = p.texts || [];
+    points = p.points || []; segments = p.segments || []; circles = p.circles || []; rectangles = p.rectangles || []; texts = assainirLesTextes(p.texts || []);
     freehands = p.freehands || []; curves = p.curves || []; polygons = p.polygons || []; images = p.images || []; arcs = p.arcs || []; htmlPostits = p.htmlPostits || [];
     history = p.history || []; historyIndex = p.historyIndex !== undefined ? p.historyIndex : -1;
     filmPas = Array.isArray(p.film) ? p.film : [];
@@ -1658,6 +1658,20 @@ window.demanderUneLigne = demanderUneLigne;
 //
 // « initPages » fait exactement ce qu'il faut, et il existe, lui : une page
 // vierge, chargée.
+// UN DOCUMENT VIDE EST UN DOCUMENT NEUF. « Tout effacer » vidait le tableau,
+// mais la séance ouverte restait celle d'avant : on écrivait le cours du
+// lendemain, on enregistrait, et la séance d'hier était remplacée. On oublie
+// donc QUELLE séance était ouverte — l'enregistrement suivant en crée une.
+// (« clearBoardAndPages » seul ne le fait pas : la création d'une séance vide
+// dans l'explorateur l'appelle APRÈS avoir désigné la nouvelle.)
+function commencerUnDocumentVide() {
+    clearBoardAndPages();
+    selectedBoardId = null;
+    ligneChoisieId = null;
+    if (typeof updateUnsavedIndicator === 'function') updateUnsavedIndicator();
+}
+window.commencerUnDocumentVide = commencerUnDocumentVide;
+
 function clearBoardAndPages() {
     images = []; polygons = []; curves = []; circles = []; arcs = [];
     rectangles = []; segments = []; freehands = []; points = []; texts = [];
@@ -2488,9 +2502,22 @@ async function ouvrirLeLienDuDemarrage() {
 window.ouvrirLeLienDuDemarrage = ouvrirLeLienDuDemarrage;
 
 window.addEventListener('load', () => {
-    if (lienDansLAdresse()) { ouvrirLeLienDuDemarrage(); return; }
-    // On essaie de charger la sauvegarde locale de manière asynchrone
-    localforage.getItem(AUTO_SAVE_KEY).then((saved) => {
+    // UN LIEN REÇU NE PASSE PAS PAR-DESSUS LA SÉANCE D'HIER.
+    //
+    // Au démarrage, la séance non rangée n'existe que sous la clé de
+    // l'enregistrement automatique — et ouvrir le lien l'écrasait aussitôt.
+    // On fait d'abord ce que fait « Nouveau tableau » à la question de reprise :
+    // on la range dans « Mes tableaux ». Puis le lien s'ouvre.
+    if (lienDansLAdresse()) {
+        lireLEnregistrementAutomatique()
+            .then(saved => (saved && sauvegardeAvecDuContenu(saved)) ? rangerLaSessionPrecedente(saved) : null)
+            .catch(() => null)
+            .then(() => ouvrirLeLienDuDemarrage());
+        return;
+    }
+    // On essaie de charger la sauvegarde locale de manière asynchrone — avec
+    // la copie d'urgence d'une fermeture précipitée, si elle est plus récente.
+    lireLEnregistrementAutomatique().then((saved) => {
         if (saved) {
             try {
                 const hasContent = sauvegardeAvecDuContenu(saved);
@@ -2549,34 +2576,40 @@ function cancelRestore() {
         if (typeof traiterLeDepotEnAttente === 'function') traiterLeDepotEnAttente();
     };
 
-    localforage.getItem(AUTO_SAVE_KEY).then((saved) => {
-        if (!saved) return null;
-        const maintenant = new Date();
-        const id = 'tb_' + Date.now();
-        const fiche = {
-            id,
-            name: 'Session du ' + maintenant.toLocaleDateString()
-                + ' à ' + maintenant.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            date: maintenant.toLocaleDateString(),
-            time: maintenant.toLocaleTimeString(),
-            timestamp: Date.now()
-        };
-        // La liste est relue dans la foulée : elle n'est pas forcément chargée
-        // en mémoire au moment où la modale s'affiche.
-        return localforage.getItem('auTableau_tableaux_list').then((liste) => {
+    localforage.getItem(AUTO_SAVE_KEY).then((saved) => saved ? rangerLaSessionPrecedente(saved) : null)
+        .catch(() => null).then(() => localforage.removeItem(AUTO_SAVE_KEY)).then(fermer, fermer);
+}
+
+// La session précédente rejoint « Mes tableaux », sous son heure. Rend une
+// promesse qui se tient quand le contenu ET la fiche sont écrits.
+function rangerLaSessionPrecedente(saved) {
+    const maintenant = new Date();
+    const id = 'tb_' + Date.now();
+    const fiche = {
+        id,
+        name: 'Session du ' + maintenant.toLocaleDateString()
+            + ' à ' + maintenant.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        date: maintenant.toLocaleDateString(),
+        time: maintenant.toLocaleTimeString(),
+        timestamp: Date.now()
+    };
+    // Le contenu d'abord, la fiche ensuite (voir « _doSaveBoard ») ; et la
+    // liste est relue dans la foulée : elle n'est pas forcément chargée en
+    // mémoire au moment où la modale s'affiche.
+    return localforage.setItem('data_' + id, saved)
+        .then(() => localforage.getItem('auTableau_tableaux_list'))
+        .then((liste) => {
             const l = Array.isArray(liste) ? liste : [];
             l.push(fiche);
             l.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
             savedTableaux = l;
-            return Promise.all([
-                localforage.setItem('auTableau_tableaux_list', l),
-                localforage.setItem('data_' + id, saved)
-            ]);
+            if (typeof listeLueLe !== 'undefined') listeLueLe = Date.now();
+            return localforage.setItem('auTableau_tableaux_list', l);
         }).then(() => {
             if (typeof showToast === 'function') showToast('Session précédente rangée dans « Mes tableaux »');
         });
-    }).catch(() => null).then(() => localforage.removeItem(AUTO_SAVE_KEY)).then(fermer, fermer);
 }
+window.rangerLaSessionPrecedente = rangerLaSessionPrecedente;
 
 // --- SAUVEGARDE ET HISTORIQUE ---
 // Pages débarrassées de la pile d'états complets : elle pesait à elle seule
@@ -2712,9 +2745,23 @@ function writeAppLocal() {
     // Et hors de la question, le filet passe avant l'écriture : ce qu'on voit
     // devient la page, et c'est elle qu'on enregistre.
     if (typeof unEcranDeDepartEstLa === 'function' && unEcranDeDepartEstLa()) return Promise.resolve(false);
-    donnerUnePageAuTableau();
-    syncPage();
-    const appState = stateForStorage();
+    // LA PARTIE SYNCHRONE PEUT LEVER, ET ELLE DOIT LE DIRE. Une exception ici
+    // partait avant la promesse : ni « Enregistrement impossible », ni
+    // pastille d'erreur — et l'on croyait le travail conservé.
+    let appState;
+    try {
+        donnerUnePageAuTableau();
+        syncPage();
+        appState = stateForStorage();
+    } catch (e) {
+        derniereErreurDEnregistrement = (e && e.message) || 'tableau illisible';
+        console.error('Enregistrement local impossible :', e);
+        if (typeof showToast === 'function') {
+            showToast('⚠ Enregistrement impossible — exportez votre espace dans un fichier');
+        }
+        if (typeof updateUnsavedIndicator === 'function') updateUnsavedIndicator();
+        return Promise.resolve(false);
+    }
     const cleanedPages = appState.pages;
 
     autoSaveWriting = true;
@@ -2735,6 +2782,7 @@ function writeAppLocal() {
         // LA RÉUSSITE SEULE DONNE L'HEURE. Elle était donnée dans le
         // « finally », donc même après deux refus d'écriture.
         derniereErreurDEnregistrement = null;
+        leDisqueAQuelqueChose = sauvegardeAvecDuContenu(appState);
         if (typeof dernierEnregistrementLocal !== 'undefined') dernierEnregistrementLocal = Date.now();
         // Le disque local est écrit ; la copie de sécurité suit, au plus toutes
         // les deux minutes.
@@ -2775,7 +2823,91 @@ document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && typeof ClassesStore !== 'undefined'
         && ClassesStore.ecrireMaintenant) ClassesStore.ecrireMaintenant();
 });
-window.addEventListener('pagehide', () => { if (autoSaveTimer) saveAppLocal(true); });
+// LA COPIE D'URGENCE, QUAND LA PAGE SE FERME AVEC UNE ÉCRITURE EN ATTENTE.
+//
+// Un trait tracé moins d'une seconde et demie avant F5 disparaissait, quatre
+// fois sur quatre ; un mot tapé mais pas encore validé, toujours. L'écriture
+// lancée au « pagehide » part dans IndexedDB, qui est ASYNCHRONE : la page
+// meurt avant qu'elle aboutisse. Et le mot en cours de frappe n'était même pas
+// dans le tableau — il vivait dans la boîte d'édition.
+//
+// Au moment de partir, on pose donc le mot dans le tableau, puis l'on écrit
+// une copie SYNCHRONE dans le stockage local, le seul qui écrive avant de
+// rendre la main. Au démarrage, « lireLEnregistrementAutomatique » la reprend
+// si elle est plus récente que celle d'IndexedDB. Trop lourde pour ce stockage
+// (des images, un PDF), elle part sans les fichiers : ils sont déjà dans
+// l'enregistrement précédent, qui les lui prête à la reprise. Ce qui compte
+// dans la dernière seconde, ce sont les traits et les mots.
+const CLE_D_URGENCE = 'AuTableau_Urgence';
+// UNE COPIE PETITE, OU PAS DE COPIE. Le stockage local n'écrit pas clé par
+// clé : ce que la page y a posé part d'un bloc quand elle se ferme. Un bloc
+// qui dépasse la place permise est refusé TOUT ENTIER — la copie, et avec
+// elle les réglages écrits juste avant. Une copie de trois millions et demi
+// de caractères, au départ d'une page chargée, faisait perdre ainsi tout ce
+// qui venait d'être réglé. Un million de caractères, c'est des milliers de
+// traits : bien plus qu'une seconde et demie de cours.
+const TAILLE_DE_LA_COPIE_D_URGENCE = 1000000;
+let copieDUrgenceEcriteA = 0;
+// ET PAS DE COPIE D'UN TABLEAU VIDE SUR UN DISQUE VIDE : elle ne sauverait
+// rien, et toute écriture faite pendant que la page s'en va met en danger
+// celles qui l'ont précédée de peu. Le drapeau « index2.html », posé juste
+// avant une ouverture, s'y perdait. Tant qu'on ignore ce que tient le disque,
+// on le croit plein : un « Tout effacer » suivi de F5 doit laisser un tableau
+// vide, pas faire revenir l'ancien.
+let leDisqueAQuelqueChose = true;
+function ecrireLaCopieDUrgence() {
+    const enFrappe = typeof wysiwygText !== 'undefined' && wysiwygText && wysiwygText.style.display === 'block';
+    if (!autoSaveTimer && !autoSaveWriting && !enFrappe) return true;
+    if (typeof unEcranDeDepartEstLa === 'function' && unEcranDeDepartEstLa()) return true;
+    try {
+        if (enFrappe && typeof finalizeText === 'function') finalizeText();
+        donnerUnePageAuTableau();
+        syncPage();
+        const etat = stateForStorage();
+        if (!leDisqueAQuelqueChose && !sauvegardeAvecDuContenu(etat)) return true;
+        let json = JSON.stringify(etat);
+        if (json.length > TAILLE_DE_LA_COPIE_D_URGENCE) json = JSON.stringify({ ...etat, assets: undefined, sansFichiers: true });
+        if (json.length > TAILLE_DE_LA_COPIE_D_URGENCE) return false;
+        // « beforeunload » puis « pagehide » : un départ, une seule copie.
+        if (Date.now() - copieDUrgenceEcriteA < 2000) return true;
+        localStorage.setItem(CLE_D_URGENCE, json);
+        copieDUrgenceEcriteA = Date.now();
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+window.ecrireLaCopieDUrgence = ecrireLaCopieDUrgence;
+window.addEventListener('beforeunload', () => {
+    ecrireLaCopieDUrgence();
+    if (autoSaveTimer) saveAppLocal(true);
+});
+window.addEventListener('pagehide', () => {
+    ecrireLaCopieDUrgence();
+    if (autoSaveTimer) saveAppLocal(true);
+});
+
+// L'enregistrement automatique, avec la copie d'urgence si elle est plus
+// récente : elle passe alors dans IndexedDB, et le stockage local est vidé.
+function lireLEnregistrementAutomatique() {
+    return localforage.getItem(AUTO_SAVE_KEY).then((saved) => {
+        leDisqueAQuelqueChose = sauvegardeAvecDuContenu(saved);
+        let brut = null;
+        try { brut = localStorage.getItem(CLE_D_URGENCE); } catch (e) { brut = null; }
+        if (!brut) return saved;
+        let urgence = null;
+        try { urgence = JSON.parse(brut); } catch (e) { urgence = null; }
+        const oublier = () => { try { localStorage.removeItem(CLE_D_URGENCE); } catch (e) { /* refusé */ } };
+        if (!urgence || (saved && (saved.enregistreLe || 0) >= (urgence.enregistreLe || 0))) {
+            oublier();
+            return saved;
+        }
+        if (urgence.sansFichiers && saved && saved.assets) urgence.assets = saved.assets;
+        delete urgence.sansFichiers;
+        return localforage.setItem(AUTO_SAVE_KEY, urgence).then(() => { oublier(); return urgence; }, () => urgence);
+    });
+}
+window.lireLEnregistrementAutomatique = lireLEnregistrementAutomatique;
 // On ferme l'onglet : la copie de sécurité prend ce qu'il y a, sans attendre
 // la temporisation de deux minutes.
 document.addEventListener('visibilitychange', () => {
@@ -4056,7 +4188,7 @@ async function ouvrirDepuisLeLien(href) {
     segments = charge.segments || [];
     circles = charge.circles || [];
     rectangles = charge.rectangles || [];
-    texts = charge.texts || [];
+    texts = assainirLesTextes(charge.texts || []);
     freehands = compacterLesTraits(charge.freehands, 'deployer');
     curves = charge.curves || [];
     polygons = charge.polygons || [];
@@ -4064,6 +4196,9 @@ async function ouvrirDepuisLeLien(href) {
     images = charge.images || [];
     if (typeof htmlPostits !== 'undefined') htmlPostits = charge.htmlPostits || [];
     if (Array.isArray(charge.vue)) { panX = charge.vue[0]; panY = charge.vue[1]; zoom = charge.vue[2] || 1; }
+    // Le tableau reçu est un document neuf : la disquette n'écrira pas
+    // par-dessus la séance qui était ouverte.
+    if (typeof selectedBoardId !== 'undefined') { selectedBoardId = null; ligneChoisieId = null; }
 
     // LE FILM REVIENT, ET SON RYTHME AVEC. Sans lui, le lien ne porte que
     // l'état final — ce qui est déjà utile, mais ce n'est pas ce qu'on promet
@@ -4252,11 +4387,49 @@ function saveState() {
     saveAppLocal();
 }
 
-function restoreState(stateData) {
-    currentPageIndex = -1;
+// UN ÉTAT VENU DU DEHORS EST REMIS EN FORME AVANT D'ÊTRE POSÉ.
+//
+// Un .prof abîmé — téléchargement tronqué, autre version — portait
+// « pages: [null] » ou « images: "abc" ». « restoreState » remplaçait les
+// pages, puis tombait en cours de route : l'écran gardait l'ancien tableau,
+// l'état était à moitié remplacé, et chaque enregistrement suivant levait une
+// exception. Le cours écrit après l'import n'allait nulle part, sous un
+// message qui disait « Votre travail est conservé ».
+//
+// Ce qui n'est pas un objet n'est pas une page ; une famille qui n'est pas une
+// liste devient une liste vide ; un objet nul dans une liste s'en va. Et ce qui
+// n'a ni pages ni rien d'un tableau est refusé tout entier, AVANT qu'on touche
+// à quoi que ce soit.
+const FAMILLES_REMISES_EN_FORME = ['points', 'segments', 'circles', 'rectangles', 'texts',
+    'freehands', 'curves', 'polygons', 'images', 'arcs', 'htmlPostits'];
+function remettreEnFormeUnePage(p) {
+    FAMILLES_REMISES_EN_FORME.forEach(f => {
+        if (p[f] === undefined) return;
+        p[f] = Array.isArray(p[f]) ? p[f].filter(o => o && typeof o === 'object') : [];
+    });
+    return p;
+}
+function remettreEnFormeUnEtat(brut) {
+    const state = typeof brut === 'string' ? JSON.parse(brut) : brut;
+    if (!state || typeof state !== 'object' || Array.isArray(state)) {
+        throw new Error('ce fichier ne contient pas de tableau');
+    }
+    if (state.pages !== undefined) {
+        if (!Array.isArray(state.pages)) throw new Error('les pages de ce fichier sont illisibles');
+        state.pages = state.pages.filter(p => p && typeof p === 'object' && !Array.isArray(p))
+            .map(remettreEnFormeUnePage);
+    } else {
+        remettreEnFormeUnePage(state);
+    }
+    return state;
+}
+window.remettreEnFormeUnEtat = remettreEnFormeUnEtat;
 
-    // NOUVEAU : Compatibilité hybride (Fichier texte VS Objet localForage)
-    const state = typeof stateData === 'string' ? JSON.parse(stateData) : stateData;
+function restoreState(stateData) {
+    // La remise en forme passe AVANT tout changement : si elle refuse, rien
+    // n'a bougé.
+    const state = remettreEnFormeUnEtat(stateData);
+    currentPageIndex = -1;
 
     adoptAssets(state.assets);   // fichiers récents : les sources sont dans une table commune
 
@@ -4315,7 +4488,7 @@ function restoreState(stateData) {
 function appliquerEtatDuTableau(brut, sauver) {
     const state = (typeof brut === 'string') ? JSON.parse(brut) : brut;
     points = state.points || []; segments = state.segments || []; circles = state.circles || []; rectangles = state.rectangles || [];
-    texts = state.texts || []; freehands = state.freehands || []; curves = state.curves || [];
+    texts = assainirLesTextes(state.texts || []); freehands = state.freehands || []; curves = state.curves || [];
     polygons = state.polygons || []; images = unpackImages(state.images || []); arcs = state.arcs || []; htmlPostits = state.htmlPostits || [];
     creationStartPointId = null; currentCurvePoints = []; currentPolygonPoints = []; mouseLogicalPos = null; currentTracingArc = null;
     // ON NE TIENT PAS CE QUI N'EXISTE PLUS. Revenir en arrière peut effacer
@@ -4370,7 +4543,7 @@ document.getElementById('btn-redo').addEventListener('click', redo);
 const btnClearMenu = document.getElementById('btn-clear');
 if (btnClearMenu) {
     btnClearMenu.addEventListener('click', () => {
-        openConfirmModal("Tout effacer", "Voulez-vous vraiment créer un nouveau document vide ?", true, clearBoardAndPages);
+        openConfirmModal("Tout effacer", "Voulez-vous vraiment créer un nouveau document vide ?", true, commencerUnDocumentVide);
     });
 }
 
@@ -4397,7 +4570,7 @@ if (btnTrashNow) {
         btnDelete.className = 'btn-action danger';
         btnDelete.textContent = 'Effacer';
         btnDelete.style.flex = '1';
-        btnDelete.onclick = () => { clearBoardAndPages(); modal.style.display = 'none'; };
+        btnDelete.onclick = () => { commencerUnDocumentVide(); modal.style.display = 'none'; };
         btnContainer.appendChild(btnDelete);
 
         // Bouton Réinitialiser interface
@@ -4419,6 +4592,30 @@ if (btnTrashNow) {
 // btn-save listener is now overridden by the new Explorer save logic
 
 document.getElementById('btn-load').addEventListener('click', () => { document.getElementById('file-loader').click(); });
+// POSER UN TABLEAU IMPORTÉ, OU NE RIEN TOUCHER.
+//
+// On photographie le tableau à l'écran avant ; si le fichier se révèle
+// illisible en cours de route, on remet la photographie. Et un tableau
+// importé est un document neuf : la disquette ne doit pas l'écrire par-dessus
+// la séance qui était ouverte avant lui (voir « ligneChoisieId »).
+function poserUnEtatImporte(etat) {
+    let avant = null;
+    try { syncPage(); avant = stateForStorage(); } catch (e) { avant = null; }
+    try {
+        restoreState(etat);
+    } catch (err) {
+        console.error('Import refusé :', err);
+        if (avant) { try { restoreState(avant); } catch (e) { /* on garde ce qui reste */ } }
+        if (typeof draw === 'function') draw();
+        showToast("❌ Ce fichier est abîmé : rien n'a été changé au tableau");
+        return false;
+    }
+    selectedBoardId = null;
+    ligneChoisieId = null;
+    return true;
+}
+window.poserUnEtatImporte = poserUnEtatImporte;
+
 document.getElementById('file-loader').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -4433,13 +4630,14 @@ document.getElementById('file-loader').addEventListener('change', (e) => {
             if (data.id && data.name && data.data) {
                 // Nouveau format d'export de tableau
                 const boardName = data.name || "Tableau importé";
+                // Charger les données — le nom ne change qu'une fois le
+                // tableau posé : un fichier refusé ne renomme pas celui
+                // qu'on garde (« poserUnEtatImporte »).
+                if (!poserUnEtatImporte(data.data)) return;
                 currentBoardName = boardName;
                 const input = document.getElementById('project-name-input');
                 if (input) input.value = boardName;
                 if (typeof ajusterLargeurDuTitre === 'function') ajusterLargeurDuTitre();
-
-                // Charger les données
-                restoreState(data.data);
                 showToast(`📥 Tableau importé ! (${formatSize(fileSize)})`);
 
                 // Vérifier s'il y a des PDFs manquants
@@ -4452,7 +4650,7 @@ document.getElementById('file-loader').addEventListener('change', (e) => {
                 }
             } else if (data.pages) {
                 // Ancien format - juste les pages
-                restoreState(data);
+                if (!poserUnEtatImporte(data)) return;
                 showToast("Projet chargé !");
 
                 // Vérifier aussi les PDFs manquants pour l'ancien format
@@ -9711,8 +9909,7 @@ window.choisirLaCouleur = choisirLaCouleur;
 // Les couleurs posées à l'intérieur du contenu, retirées — le fond d'un
 // surlignage, lui, reste : ce n'est pas la couleur du texte.
 function sansCouleursInternes(html) {
-    const boite = document.createElement('div');
-    boite.innerHTML = html;
+    const boite = boiteInerte(html);
     boite.querySelectorAll('[style*="color"]').forEach(e => {
         e.style.color = '';
         if (!e.getAttribute('style')) e.removeAttribute('style');
@@ -12543,6 +12740,68 @@ function normaliserLeLien(brut) {
 // UN LIEN N'OUVRE QUE LE WEB. Un tableau se partage entre collègues par un
 // fichier : une adresse « javascript: » ou « data: » qui s'y serait glissée
 // s'exécuterait chez celui qui clique, avec tout ce que son navigateur garde.
+// ==============================================================================
+// LE HTML D'UN TEXTE SE LIT DANS UNE BOÎTE INERTE, ET S'ASSAINIT EN ENTRANT
+//
+// Un bloc de texte garde son contenu en HTML (gras, couleurs, listes). Ce HTML
+// arrive de partout : de la frappe, mais aussi d'un lien partagé, d'un .prof ou
+// d'un .autableau reçu d'un collègue, d'un collage depuis une page web. Et on
+// le lisait avec « document.createElement('div').innerHTML = … » : une boîte
+// détachée, mais qui appartient À CE DOCUMENT. Une image y charge sa source, et
+// son « onerror » s'exécute. Un lien envoyé par mail suffisait à faire tourner
+// du code dans l'application — qui garde le mot de passe Nextcloud, les jetons
+// Drive et Dropbox, les séances et les noms des élèves.
+//
+// DEUX PROTECTIONS, CAR UNE SEULE NE SUFFIT PAS.
+//   — Toute lecture passe par une boîte d'un document à part, créé pour
+//     l'occasion : là, rien ne charge et rien ne s'exécute.
+//   — Tout contenu qui entre (page chargée, état restauré, lien, collage,
+//     ouverture dans la boîte d'édition, qui elle est bien vivante) est
+//     assaini : les balises actives partent avec leur contenu, les attributs
+//     « on… » et les adresses aussi. Ce que le tableau sait rendre — b, i, u,
+//     span, font, div, listes, titres, styles de couleur et de taille — reste.
+// ==============================================================================
+function boiteInerte(html) {
+    if (!boiteInerte.doc) boiteInerte.doc = document.implementation.createHTMLDocument('');
+    const boite = boiteInerte.doc.createElement('div');
+    boite.innerHTML = html == null ? '' : String(html);
+    return boite;
+}
+window.boiteInerte = boiteInerte;
+
+const BALISES_ACTIVES = 'script,style,iframe,frame,frameset,object,embed,applet,link,meta,base,'
+    + 'form,input,button,textarea,select,option,img,picture,source,track,video,audio,'
+    + 'canvas,svg,math,template,noscript,portal,dialog';
+const ATTRIBUTS_D_ADRESSE = ['src', 'srcset', 'href', 'xlink:href', 'action', 'formaction',
+    'background', 'poster', 'data', 'ping', 'lowsrc', 'dynsrc'];
+function assainirHtml(html) {
+    if (html == null) return html;
+    const brut = String(html);
+    // Rien qui ressemble à une balise : rien à craindre, et rien à recopier.
+    if (!/[<&]/.test(brut)) return brut;
+    const boite = boiteInerte(brut);
+    boite.querySelectorAll(BALISES_ACTIVES).forEach(n => n.remove());
+    boite.querySelectorAll('*').forEach(el => {
+        [...el.attributes].forEach(a => {
+            const nom = a.name.toLowerCase();
+            if (nom.startsWith('on') || ATTRIBUTS_D_ADRESSE.includes(nom)) el.removeAttribute(a.name);
+            else if (nom === 'style' && /url\s*\(|expression\s*\(|javascript:|@import|behavior\s*:/i.test(a.value)) el.removeAttribute(a.name);
+        });
+    });
+    return boite.innerHTML;
+}
+window.assainirHtml = assainirHtml;
+
+// Les textes d'une page, assainis sur place. Rend la liste.
+function assainirLesTextes(liste) {
+    if (!Array.isArray(liste)) return liste;
+    liste.forEach(t => {
+        if (t && typeof t.content === 'string') t.content = assainirHtml(t.content);
+    });
+    return liste;
+}
+window.assainirLesTextes = assainirLesTextes;
+
 function lienOuvrable(brut) {
     const url = normaliserLeLien(brut);
     try {
@@ -12797,8 +13056,7 @@ function layoutTextObject(obj, measureCtx) {
         if (cur && cur.segs.length === 0 && paras[paras.length - 1] === cur) { paras.pop(); cur = null; }
     };
 
-    const container = document.createElement('div');
-    container.innerHTML = (obj.content === undefined || obj.content === null) ? ' ' : obj.content;
+    const container = boiteInerte((obj.content === undefined || obj.content === null) ? ' ' : obj.content);
 
     // Alignement propre à un paragraphe (posé par les boutons d'alignement
     // pendant la saisie) : il l'emporte sur celui du bloc entier.
@@ -14552,8 +14810,9 @@ function nettoyerHtmlColle(html) {
     // Sans cette liste, « p.p1 {margin: 0.0px…} » se collait tel quel sur le
     // tableau : ces balises et TOUT leur contenu partent à la poubelle.
     const POUBELLE = { STYLE: 1, SCRIPT: 1, HEAD: 1, META: 1, LINK: 1, TITLE: 1, NOSCRIPT: 1, BASE: 1, XML: 1, COLGROUP: 1, COL: 1 };
-    const src = document.createElement('div');
-    src.innerHTML = html;
+    // Le collage se lit dans une boîte inerte : une page web choisit le HTML
+    // qu'elle met dans le presse-papiers (voir « boiteInerte »).
+    const src = boiteInerte(html);
     src.querySelectorAll('style, script, head, meta, link, title, noscript, base').forEach(n => n.remove());
 
     const clean = (node) => {
@@ -15511,7 +15770,8 @@ function rouvrirLeTexte(t) {
     editingTextId = t.id;
 
     // On utilise innerHTML pour récupérer le gras/couleur sauvegardé
-    wysiwygText.innerHTML = t.content;
+    // Assaini : la boîte d'édition, elle, est bien vivante (« assainirHtml »).
+    wysiwygText.innerHTML = assainirHtml(t.content) || '';
     // ET LA LEÇON D'HIER SE RECALE EN S'OUVRANT. Un bloc écrit avant que le
     // retrait de Tab soit mesuré dans l'unité du texte porte encore sa marge
     // en pixels fixes, écrite EN LIGNE : aucune règle de feuille de style ne
@@ -25757,8 +26017,7 @@ function habillerLesBlocsTenus(transformer) {
     const blocs = blocsDeTexteTenus();
     if (!blocs.length) return false;
     blocs.forEach(t => {
-        const boite = document.createElement('div');
-        boite.innerHTML = t.content || '';
+        const boite = boiteInerte(t.content || '');
         transformer(boite, t);
         t.content = boite.innerHTML;
         // Une formule change de dessin avec son habillage.
@@ -37714,6 +37973,23 @@ function echapperTexte(t) {
 }
 window.echapperTexte = echapperTexte;
 
+// UNE VALEUR DANS UN « onclick="f('…')" » EN LIGNE. Deux langues s'y
+// emboîtent : du JavaScript dans un attribut HTML. « encodeURIComponent »
+// laissait passer l'apostrophe — « D'Artagnan », « N'Diaye » donnaient
+// « f('D'Artagnan') », une erreur de syntaxe, et le bouton ne faisait rien ;
+// un nom piégé, lui, s'exécutait. On échappe pour la chaîne JavaScript, PUIS
+// pour l'attribut HTML (le navigateur défait le second avant de lire le
+// premier). La fonction appelée reçoit la valeur telle quelle.
+function pourOnclick(v) {
+    const js = String(v === undefined || v === null ? '' : v)
+        .replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"')
+        .replace(/\n/g, '\\n').replace(/\r/g, '\\r')
+        .replace(/</g, '\\x3c').replace(/>/g, '\\x3e')
+        .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+    return echapperTexte(js);
+}
+window.pourOnclick = pourOnclick;
+
 // UN NOM POSÉ DANS UN APPEL ÉCRIT DANS L'ATTRIBUT, comme « onclick="f('Léa')" ».
 // Il traverse deux lectures : le navigateur décode d'abord l'attribut HTML,
 // puis lit le résultat comme du JavaScript. Il faut donc échapper pour les
@@ -37741,8 +38017,7 @@ window.echapperPourAppel = echapperPourAppel;
 function texteEnLatex(contenu) {
     // Le contenu est du HTML : on en retire les balises pour ne garder que ce
     // qui a été écrit.
-    const boite = document.createElement('div');
-    boite.innerHTML = String(contenu || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li)>/gi, '\n');
+    const boite = boiteInerte(String(contenu || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li)>/gi, '\n'));
     const brut = boite.textContent || '';
     if (!brut.includes('$')) return null;
     // Un dollar isolé n'est pas une formule : « 12 $ environ » doit rester du
@@ -38573,11 +38848,11 @@ function showClassConflictModal(conflict, callback) {
         <div style="display:flex; gap:12px; margin: 15px 0; font-size:12px;">
             <div style="flex:1; background:var(--bg); border-radius:6px; padding:8px; max-height:150px; overflow-y:auto;">
                 <strong>Ma version (${localNames.length})</strong>
-                <div style="color:var(--muted); margin-top:4px;">${localNames.join(', ') || '(vide)'}</div>
+                <div style="color:var(--muted); margin-top:4px;">${localNames.map(echapperTexte).join(', ') || '(vide)'}</div>
             </div>
             <div style="flex:1; background:var(--bg); border-radius:6px; padding:8px; max-height:150px; overflow-y:auto;">
                 <strong>Version importée (${importedNames.length})</strong>
-                <div style="color:var(--muted); margin-top:4px;">${importedNames.join(', ') || '(vide)'}</div>
+                <div style="color:var(--muted); margin-top:4px;">${importedNames.map(echapperTexte).join(', ') || '(vide)'}</div>
             </div>
         </div>
         <div style="display:flex; flex-direction:column; gap:8px;">
@@ -43718,7 +43993,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // --- ONGLETS EXPLORATEUR ---
 let currentExplorerTab = 'tableaux'; // tableaux ou interfaces
-let selectedBoardId = null; // ID du tableau actuellement ouvert ou cliqué
+let selectedBoardId = null; // ID de la séance OUVERTE : c'est là que la disquette écrit
+// LA LIGNE QU'ON A CLIQUÉE N'EST PAS LA SÉANCE OUVERTE.
+//
+// Un simple clic sur une ligne de « Mes tableaux » posait « selectedBoardId »
+// sans rien ouvrir — et la disquette écrivait là. On regardait « Séance B »
+// d'un clic, on enregistrait « Séance A » qui était à l'écran : B était
+// remplacée par le contenu de A, sous le nom de A. Deux notions, deux
+// variables : la ligne choisie se montre dans la liste, la séance ouverte
+// reçoit l'enregistrement.
+let ligneChoisieId = null;
 let selectedInterfaceId = null;
 let selectedFolderId = null;
 let inlineCreationState = null;
@@ -43996,9 +44280,62 @@ function loadExplorerData() {
     // Tableaux in localforage
     localforage.getItem('auTableau_tableaux_list').then(data => {
         if (data) savedTableaux = data;
+        listeLueLe = Date.now();
         renderExplorerLists();
     });
 }
+
+// DEUX ONGLETS, UNE SEULE LISTE SUR LE DISQUE.
+//
+// Chaque onglet gardait SA liste en mémoire et la réécrivait entière : la
+// séance rangée dans le premier disparaissait de « Mes tableaux » dès que le
+// second rangeait la sienne — son contenu restait sur le disque, orphelin et
+// invisible. Avant d'écrire, on relit donc le disque, et l'on reprend ce
+// qu'un autre onglet y a mis DEPUIS notre dernière lecture : ses séances
+// neuves, et ses fiches plus récentes que les nôtres. Ce qui est plus ancien
+// que notre lecture, on le connaissait — s'il n'est plus chez nous, c'est
+// qu'on l'a retiré.
+let listeLueLe = 0;
+function fusionnerLaListeDuDisque(sauf) {
+    return localforage.getItem('auTableau_tableaux_list').then((disque) => {
+        if (!Array.isArray(disque)) return savedTableaux;
+        const ici = new Map(savedTableaux.map(t => [t.id, t]));
+        disque.forEach(d => {
+            if (!d || !d.id || d.id === sauf) return;
+            const t = d.timestamp || 0;
+            if (t <= listeLueLe) return;
+            const m = ici.get(d.id);
+            if (!m) savedTableaux.push(d);
+            else if (t > (m.timestamp || 0)) savedTableaux[savedTableaux.indexOf(m)] = d;
+        });
+        savedTableaux.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        return savedTableaux;
+    }).catch(() => savedTableaux);
+}
+window.fusionnerLaListeDuDisque = fusionnerLaListeDuDisque;
+
+// ET L'ON PRÉVIENT. La fusion protège la liste ; l'enregistrement automatique,
+// lui, n'a qu'une clé, et le dernier onglet qui écrit l'emporte. Un second
+// onglet ouvert par mégarde se signale donc, des deux côtés.
+(function prevenirDUnSecondOnglet() {
+    if (typeof BroadcastChannel === 'undefined') return;
+    let canal;
+    try { canal = new BroadcastChannel('au-tableau-onglets'); } catch (e) { return; }
+    let dit = false;
+    const dire = () => {
+        if (dit || typeof showToast !== 'function') return;
+        dit = true;
+        showToast('⚠ Au Tableau ! est ouvert dans un autre onglet : travaillez dans un seul,'
+            + ' sinon l\'un écrase ce que l\'autre enregistre');
+    };
+    canal.onmessage = (e) => {
+        const m = e && e.data;
+        if (!m) return;
+        if (m.type === 'ici') { canal.postMessage({ type: 'deja-la' }); dire(); }
+        else if (m.type === 'deja-la') dire();
+    };
+    window.addEventListener('load', () => { try { canal.postMessage({ type: 'ici' }); } catch (e) { /* fermé */ } });
+})();
 let currentBoardName = "";
 
 // La pastille rouge du titre est retirée : elle s'allumait au premier geste
@@ -44503,7 +44840,7 @@ function buildTree(items, parentId) {
         if (item.type === 'folder' && selectedFolderId === item.id) {
             treeItem.classList.add('selected');
         }
-        if (item.type !== 'folder' && ((currentExplorerTab === 'tableaux' && selectedBoardId === item.id) || (currentExplorerTab === 'interfaces' && selectedInterfaceId === item.id))) {
+        if (item.type !== 'folder' && ((currentExplorerTab === 'tableaux' && (ligneChoisieId || selectedBoardId) === item.id) || (currentExplorerTab === 'interfaces' && selectedInterfaceId === item.id))) {
             treeItem.classList.add('selected');
         }
         if (item.type !== 'folder') {
@@ -44553,9 +44890,9 @@ function buildTree(items, parentId) {
                 <span class="icon">${TREE_ICON_FOLDER}</span> <span class="label" style="font-weight:600;">${echapperTexte(item.name)}</span>
                 <div class="tree-item-actions">
                     <button class="tree-action-btn" title="Nouveau dossier ici"
-                        onclick="creerDansLeDossier('${item.id}', 'folder'); event.stopPropagation();">${ICONE_DOSSIER_PLUS}</button>
+                        onclick="creerDansLeDossier('${pourOnclick(item.id)}', 'folder'); event.stopPropagation();">${ICONE_DOSSIER_PLUS}</button>
                     <button class="tree-action-btn" title="${currentExplorerTab === 'tableaux' ? 'Nouveau tableau ici' : 'Nouvelle interface ici'}"
-                        onclick="creerDansLeDossier('${item.id}', 'file'); event.stopPropagation();">${ICONE_FICHIER_PLUS}</button>
+                        onclick="creerDansLeDossier('${pourOnclick(item.id)}', 'file'); event.stopPropagation();">${ICONE_FICHIER_PLUS}</button>
                 </div>
             `;
             treeItem.onclick = (e) => {
@@ -44589,10 +44926,10 @@ function buildTree(items, parentId) {
                 <span class="icon" style="margin-left: 20px;">${icon}</span>
                 ${labelHTML}${marqueClasse}${marquePrep}
                 <div class="tree-item-actions">
-                    <button class="tree-action-btn" title="Ouvrir" onclick="${currentExplorerTab === 'tableaux' ? `promptLoadBoard('${item.id}')` : `promptLoadInterface('${item.id}')`}; event.stopPropagation();" style="padding:4px 6px; font-size:12px;">⏎</button>
-                    ${currentExplorerTab === 'tableaux' ? `<button class="tree-action-btn${prete ? ' prete' : ''}" title="${prete ? 'Refaire cette séance avec une autre classe, à partir de la préparation gardée' : 'Refaire avec une autre classe — demande une préparation gardée (menu Exporter)'}" onclick="promptReinvestir('${item.id}'); event.stopPropagation();" style="padding:4px 6px; font-size:12px;">👥</button>` : ''}
-                    <button class="tree-action-btn" title="Renommer" onclick="renameItem('${item.id}', '${currentExplorerTab}'); event.stopPropagation();" style="padding:4px 6px; font-size:12px;">✎</button>
-                    <button class="tree-action-btn danger" title="Supprimer" onclick="promptDeleteItem('${item.id}', '${currentExplorerTab}'); event.stopPropagation();" style="padding:4px 6px; font-size:12px;">🗑</button>
+                    <button class="tree-action-btn" title="Ouvrir" onclick="${currentExplorerTab === 'tableaux' ? `promptLoadBoard('${pourOnclick(item.id)}')` : `promptLoadInterface('${pourOnclick(item.id)}')`}; event.stopPropagation();" style="padding:4px 6px; font-size:12px;">⏎</button>
+                    ${currentExplorerTab === 'tableaux' ? `<button class="tree-action-btn${prete ? ' prete' : ''}" title="${prete ? 'Refaire cette séance avec une autre classe, à partir de la préparation gardée' : 'Refaire avec une autre classe — demande une préparation gardée (menu Exporter)'}" onclick="promptReinvestir('${pourOnclick(item.id)}'); event.stopPropagation();" style="padding:4px 6px; font-size:12px;">👥</button>` : ''}
+                    <button class="tree-action-btn" title="Renommer" onclick="renameItem('${pourOnclick(item.id)}', '${currentExplorerTab}'); event.stopPropagation();" style="padding:4px 6px; font-size:12px;">✎</button>
+                    <button class="tree-action-btn danger" title="Supprimer" onclick="promptDeleteItem('${pourOnclick(item.id)}', '${currentExplorerTab}'); event.stopPropagation();" style="padding:4px 6px; font-size:12px;">🗑</button>
                 </div>
             `;
 
@@ -44630,10 +44967,11 @@ function buildTree(items, parentId) {
                 clickCount++;
                 if (clickCount === 1) {
                     clickTimer = setTimeout(() => {
-                        // Simple clic : sélectionner seulement
+                        // Simple clic : sélectionner seulement — la LIGNE, pas la
+                        // séance ouverte (voir « ligneChoisieId »).
                         selectedFolderId = null;
                         if (currentExplorerTab === 'tableaux') {
-                            selectedBoardId = item.id;
+                            ligneChoisieId = item.id;
                         } else {
                             selectedInterfaceId = item.id;
                         }
@@ -45020,6 +45358,7 @@ function saveExplorerList(tab) {
     const quel = tab || currentExplorerTab;
     if (quel === 'tableaux') {
         localforage.setItem('auTableau_tableaux_list', savedTableaux);
+        listeLueLe = Date.now();
         return true;
     }
     return ecrireLesInterfaces();
@@ -45387,9 +45726,13 @@ function _doSaveBoard(name, id, discret) {
     // la trace du cours soit écrite avant de relire le tableau pour en tirer la
     // préparation.
     return localforage.setItem('data_' + id, appState).then(() => {
+        return fusionnerLaListeDuDisque(id);
+    }).then(() => {
         return localforage.setItem('auTableau_tableaux_list', savedTableaux);
     }).then(() => {
+        listeLueLe = Date.now();
         selectedBoardId = id;
+        ligneChoisieId = null;
         hasUnsavedChanges = false;
         if (typeof dernierEnregistrementDansLaListe !== 'undefined') {
             dernierEnregistrementDansLaListe = Date.now();
@@ -45437,6 +45780,7 @@ function loadBoard(id) {
         if (data) {
             restoreState(data);
             selectedBoardId = id;
+            ligneChoisieId = null;
             const t = savedTableaux.find(tb => tb.id === id);
             if (t) {
                 currentBoardName = t.name;
@@ -51456,10 +51800,12 @@ async function exportWorkspace(includeInterface, includeMedias = true) {
 function processWorkspaceData(data) {
     if (Array.isArray(data)) {
         console.log("Ancien format de sauvegarde détecté (tableau). Conversion en cours...");
+        // SANS « autoSave: true ». Ce booléen était écrit tel quel à la place
+        // de l'enregistrement automatique : la séance en cours, non rangée,
+        // disparaissait au rechargement.
         data = {
             version: "1.0",
-            tableaux: data,
-            autoSave: true
+            tableaux: data
         };
     } else if (!data.version && !data.tableaux && !data.interfaces) {
         console.error("Données reçues :", data);
@@ -51469,13 +51815,27 @@ function processWorkspaceData(data) {
     async function doImport(data, includeInterface) {
         if (typeof showToast === 'function') showToast("⏳ Restauration...");
 
-        if (data.tableaux) await localforage.setItem('auTableau_tableaux_list', data.tableaux);
-        if (data.autoSave) await localforage.setItem('AuTableau_AutoSave', data.autoSave);
-
-        if (data.boardsData) {
-            for (const id in data.boardsData) {
-                await localforage.setItem('data_' + id, data.boardsData[id]);
+        // LES CONTENUS D'ABORD, LA LISTE ENSUITE, L'ENREGISTREMENT AUTOMATIQUE
+        // EN DERNIER — et l'échec se dit. Un refus d'écriture à mi-parcours
+        // (quota, navigation privée) laissait une liste neuve pointant vers des
+        // contenus absents, et l'écran sur « Restauration… » pour toujours.
+        try {
+            if (data.boardsData) {
+                for (const id in data.boardsData) {
+                    await localforage.setItem('data_' + id, data.boardsData[id]);
+                }
             }
+            if (data.tableaux) await localforage.setItem('auTableau_tableaux_list', data.tableaux);
+            // Seul un vrai tableau remplace l'enregistrement automatique.
+            if (data.autoSave && typeof data.autoSave === 'object') {
+                await localforage.setItem('AuTableau_AutoSave', data.autoSave);
+            }
+        } catch (err) {
+            console.error('Restauration de l\'espace impossible :', err);
+            if (typeof showToast === 'function') {
+                showToast("⚠ Restauration interrompue : cet ordinateur refuse d'enregistrer. Rien n'a été rechargé.");
+            }
+            return;
         }
 
         if (includeInterface) {
@@ -61401,7 +61761,19 @@ window.addEventListener('load', () => {
         // La zone des épingles est celle qui respire : elle prend ce qui
         // reste entre les pages et le document. Elle déborde quand son
         // contenu dépasse sa boîte, et c'est cela qu'on mesure.
-        const deTrop = () => z.scrollWidth > z.clientWidth + 1;
+        //
+        // ET LA RANGÉE ENTIÈRE, QUAND LES ÉPINGLES N'ONT PLUS RIEN À RENDRE.
+        // La zone des épingles a un minimum (la loupe) : en dessous, ce sont
+        // les autres zones qui sortent de l'écran, et la zone des épingles,
+        // elle, ne déborde pas — elle était vide. À 1024, un PDF en main et
+        // rien d'épinglé, le cœur finissait ainsi à moitié hors de l'écran,
+        // depuis que le bouton de la colonne est toujours en tête. On mesure
+        // donc aussi la rangée : ce qui en sort compte comme de trop.
+        const deborde = () => groupe.scrollWidth > groupe.clientWidth + 1;
+        const deTrop = () => z.scrollWidth > z.clientWidth + 1 || deborde();
+        // Il y a de quoi céder : des épingles qui allaient partir, ou une
+        // rangée qui sort de l'écran.
+        const aCeder = () => deTrop() && (z.querySelectorAll('.bb-outil').length > 0 || deborde());
         // LA PHRASE DU VIDE SE TAIT QUAND ELLE NE TIENT PAS. Elle enseigne le
         // catalogue à qui n'a rien épinglé ; coupée à « Épingl… » par la
         // barre du document, elle n'enseigne plus rien.
@@ -61434,7 +61806,7 @@ window.addEventListener('load', () => {
         // donc d'abord en icônes — le nom attend dans la bulle et reste dit à
         // qui ne voit pas l'écran — et l'on ne retire des épingles qu'ensuite.
         // La porte, elle, ne disparaît jamais.
-        if (deTrop() && z.querySelectorAll('.bb-outil').length > 0) {
+        if (aCeder()) {
             bande.classList.add('portes-en-icones');
         }
         // PUIS LE CŒUR, QUAND UN DOCUMENT TIENT LA PLACE.
@@ -61447,9 +61819,11 @@ window.addEventListener('load', () => {
         // épingle, si. Il ne cède que dans ce cas-là — un document ouvert ET
         // des épingles qui allaient partir — et revient dès que le document
         // rend sa place : c'est la remise à neuf, plus haut, qui le rend.
+        // (Et toujours quand la rangée sort de l'écran : un cœur à moitié
+        // coupé ne sert pas davantage.)
         const doc = bande.querySelector('.bb-document');
-        if (deTrop() && z.querySelectorAll('.bb-outil').length > 0
-            && doc && doc.classList.contains('tenu')) {
+        const tenu = !!doc && doc.classList.contains('tenu');
+        if (aCeder() && (tenu || deborde())) {
             bande.classList.add('coeur-cede');
         }
         // ET ENFIN LES BOUTONS SE SERRENT, DANS CE MÊME CAS.
@@ -61459,8 +61833,7 @@ window.addEventListener('load', () => {
         // qu'on avait gardée en sacrifiant le cœur. Les deux pixels entre deux
         // boutons d'une même zone la rendent ; les boutons gardent leur
         // taille, c'est le doigt qui la demande devant un tableau.
-        if (deTrop() && z.querySelectorAll('.bb-outil').length > 0
-            && doc && doc.classList.contains('tenu')) {
+        if (aCeder() && (tenu || deborde())) {
             bande.classList.add('boutons-serres');
         }
         let garde = 8;   // une boucle de mise en page ne tourne jamais sans borne

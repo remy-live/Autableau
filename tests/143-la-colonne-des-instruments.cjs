@@ -36,7 +36,7 @@
 // trouvé ; sinon on n'ose plus l'essayer, et un réglage qu'on n'ose pas
 // essayer n'existe pas. C'est le seul vrai défaut que la mesure a trouvé
 // ici, et il n'aurait tenu dans aucun contrôle écrit d'avance.
-const { creerRapport, ouvrirApp, APP_URL } = require('./harness.cjs');
+const { creerRapport, ouvrirApp, rechargerApp, APP_URL } = require('./harness.cjs');
 
 // Ce qu'on lit à chaque état. On mesure la GÉOMÉTRIE — la place et la
 // largeur rendues — et non les classes seules : une classe posée sur un
@@ -241,11 +241,11 @@ module.exports = async function (browser) {
     // =====================================================================
     //
     // Un gaucher ne doit pas remettre sa colonne à droite chaque matin.
-    await page.reload();
-    await page.waitForFunction(
-        () => document.querySelectorAll('#plugins-grid .btn').length > 20,
-        { timeout: 20000 });
-    await page.waitForTimeout(1400);
+    // Par le harnais : une clé écrite juste avant de recharger se perd de
+    // loin en loin sur « file:// » — la suite complète l'a vu ici, les deux
+    // états revenant d'usine. Il rend ce que l'application avait écrit.
+    await rechargerApp(page);
+    await page.waitForTimeout(1000);
     const apresRecharge = await page.evaluate(VU);
     r.egal('après rechargement, les deux états sont toujours là',
         [apresRecharge.depliee, apresRecharge.aDroite], [true, true]);

@@ -19,7 +19,7 @@
 //   6. qu'Échap et un clic ailleurs la referment, et qu'elle n'est pas
 //      habillée en fenêtre ;
 //   7. que tout cela survit au rechargement.
-const { creerRapport, ouvrirApp, APP_URL } = require('./harness.cjs');
+const { creerRapport, ouvrirApp, APP_URL, pdfA4 } = require('./harness.cjs');
 
 module.exports = async function (browser) {
     const r = creerRapport('« Annuler » ne bouge plus');
@@ -252,6 +252,37 @@ module.exports = async function (browser) {
     await page.waitForTimeout(400);
     const rendues = await PLACE();
     r.egal('les barres rouvertes, les épingles reprennent leur place', rendues.epingles, sans.epingles);
+
+    // =====================================================================
+    // 6. À 1024, UN PDF EN MAIN : RIEN NE SORT DE L'ÉCRAN, MÊME SANS ÉPINGLE
+    // =====================================================================
+    // Le bouton de la colonne toujours en tête a pris trente-huit pixels. Sans
+    // épingle, la zone des épingles n'avait plus rien à rendre et le cœur
+    // finissait à moitié hors de l'écran ; avec deux barres rangées, c'était
+    // « Réglages ». La rangée entière se mesure maintenant, et « Barres » se
+    // fait carré, son nombre en exposant.
+    const DEHORS = () => page.evaluate(() => [...document.querySelectorAll('#bande-bas button')]
+        .filter(b => b.getClientRects().length && b.getBoundingClientRect().right > window.innerWidth + 0.5)
+        .map(b => b.id || b.getAttribute('aria-label')));
+    await page.evaluate(() => { saveFavoriteToolIds([]); window.rafraichirLeBandeauDuBas(); });
+    await page.evaluate(async ({ octets }) => {
+        await poserPdfFeuilletable(new File([new Uint8Array(octets)], 'poly.pdf', { type: 'application/pdf' }));
+        await new Promise(k => setTimeout(k, 1400));
+    }, { octets: Array.from(pdfA4(3)) });
+    await page.waitForTimeout(500);
+    r.egal('1024, un PDF en main, rien d’épinglé : aucun bouton hors de l’écran', await DEHORS(), []);
+    await reduire('tb-maths');
+    await reduire('tb-francais');
+    await page.waitForTimeout(400);
+    r.egal('et avec deux barres rangées non plus', await DEHORS(), []);
+    const carre = await page.evaluate(() => {
+        const b = document.getElementById('bb-barres');
+        const n = b.querySelector('.bb-barres-nombre');
+        return { large: Math.round(b.getBoundingClientRect().width) <= 36,
+            nombre: n.textContent, exposant: getComputedStyle(n).position };
+    });
+    r.egal('« Barres » s’est fait carré, son nombre en exposant',
+        carre, { large: true, nombre: '2', exposant: 'absolute' });
 
     r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
     await context.close();

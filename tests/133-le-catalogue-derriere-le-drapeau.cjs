@@ -104,17 +104,25 @@ module.exports = async function (browser) {
     // l'application avait ELLE-MÊME écrit — « parLaPorte.retenu » le prouve —
     // et on le DIT. Si elle n'avait rien écrit, rien n'est rendu et les
     // contrôles tombent, comme ils le doivent.
-    const perdueEnRoute = parLaPorte.retenu === 'nouvelle'
-        && await page.evaluate(() => localStorage.getItem('au_tableau_disposition') === null);
-    if (perdueEnRoute) {
-        console.log('   (le navigateur a perdu « au_tableau_disposition » en changeant de page : rendue, et rouvert)');
-        await page.evaluate(() => localStorage.setItem('au_tableau_disposition', 'nouvelle'));
-        await page.waitForTimeout(250);
-        await page.goto(APP_URL);
-        await page.waitForFunction(
-            () => document.querySelectorAll('#plugins-grid .btn').length > 20,
-            { timeout: 20000 });
-        await page.waitForTimeout(600);
+    //
+    // ET COMME DANS LE HARNAIS, UN SEUL TOUR NE SUFFIT PAS : le premier filet
+    // rendait la clé, attendait un quart de seconde et rouvrait — et la suite
+    // complète l'a vu reperdre au second passage, quatre contrôles tombant
+    // d'un coup. Trois tours, chacun laissant plus de temps au stockage de se
+    // poser avant de partir ; et l'échec final se dit.
+    const perdueEnRoute = () => page.evaluate(() => localStorage.getItem('au_tableau_disposition') === null);
+    if (parLaPorte.retenu === 'nouvelle') {
+        for (let tour = 1; tour <= 3 && await perdueEnRoute(); tour++) {
+            console.log('   (le navigateur a perdu « au_tableau_disposition » en changeant de page : rendue, et rouvert — tour ' + tour + ')');
+            await page.evaluate(() => localStorage.setItem('au_tableau_disposition', 'nouvelle'));
+            await page.waitForTimeout(500 * tour * 2);
+            await page.goto(APP_URL);
+            await page.waitForFunction(
+                () => document.querySelectorAll('#plugins-grid .btn').length > 20,
+                { timeout: 20000 });
+            await page.waitForTimeout(600);
+        }
+        if (await perdueEnRoute()) console.log('   (!!! le navigateur reperd « au_tableau_disposition » après trois tours)');
     }
     // DEUX MESURES, PAS UNE. Le premier jet les joignait par un « et » : quand
     // le contrôle tombait en suite complète — et seulement là, jamais seul ni

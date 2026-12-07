@@ -21602,8 +21602,8 @@ registerPlugin('randomDrawTool', 'Outils Profs', {
             <div style="color:white; font-weight:800; font-size:16px; margin-bottom:15px; border-bottom:1px solid rgba(255,255,255,0.2); padding-bottom:10px; text-align:center;">📋 ÉLÈVES EN LICE</div>
             <div style="flex:1; overflow-y:auto; padding-right:4px;">
                 ${this.sessionList.map(s => `
-                    <div class="dw-fs-student ${s.active ? 'live' : 'dead'}" onclick="DrawPlugin.toggleStudentStatus('${encodeURIComponent(s.name)}')">
-                        <span>${s.name}</span>
+                    <div class="dw-fs-student ${s.active ? 'live' : 'dead'}" onclick="DrawPlugin.toggleStudentStatus('${pourOnclick(s.name)}')">
+                        <span>${echapperTexte(s.name)}</span>
                         <span style="background:rgba(255,255,255,0.2); padding:2px 8px; border-radius:10px; font-size:12px;">${s.score} pt</span>
                     </div>
                 `).join('')}
@@ -21612,8 +21612,8 @@ registerPlugin('randomDrawTool', 'Outils Profs', {
         `;
     },
 
-    toggleStudentStatus: function (encName) {
-        const name = decodeURIComponent(encName);
+    // Le nom arrive tel quel (« pourOnclick ») : plus de décodage.
+    toggleStudentStatus: function (name) {
         const student = this.sessionList.find(s => s.name === name);
         if (student) student.active = !student.active;
         this.renderFsSidebar();
@@ -21655,7 +21655,7 @@ registerPlugin('randomDrawTool', 'Outils Profs', {
             animContainer.innerHTML = `
                 <div class="dw-cards-container">
                     ${[1, 2, 3].map(i => `
-                        <div class="dw-card" onclick="DrawPlugin.flipCard(this, '${encodeURIComponent(winner)}')">
+                        <div class="dw-card" onclick="DrawPlugin.flipCard(this, '${pourOnclick(winner)}')">
                             <div class="dw-card-inner"> <div class="dw-card-front">❓</div> <div class="dw-card-back"></div> </div>
                         </div>
                     `).join('')}
@@ -21684,10 +21684,10 @@ registerPlugin('randomDrawTool', 'Outils Profs', {
         }
     },
 
-    flipCard: function (el, encWinner) {
+    flipCard: function (el, winner) {
         if (this.cardFlipped) return; this.cardFlipped = true;
-        const winner = decodeURIComponent(encWinner);
-        el.querySelector('.dw-card-back').innerHTML = winner; el.classList.add('flipped');
+        // En texte, jamais en HTML : c'est un nom d'élève importé.
+        el.querySelector('.dw-card-back').textContent = winner; el.classList.add('flipped');
         document.querySelectorAll('.dw-card:not(.flipped)').forEach(c => c.style.opacity = '0.3');
         setTimeout(() => this.showDrawActions(winner), 1000);
     },
@@ -21702,7 +21702,7 @@ registerPlugin('randomDrawTool', 'Outils Profs', {
             this.renderSessionPills();
         }
 
-        const encName = encodeURIComponent(winner);
+        const encName = pourOnclick(winner);
         if (this.isQuizMode()) {
             actions.innerHTML = `
                 <button class="dw-overlay-btn dw-btn-success" onclick="DrawPlugin.gradeQuiz('${encName}', true)">✅ Correct (+1)</button>
@@ -21718,8 +21718,7 @@ registerPlugin('randomDrawTool', 'Outils Profs', {
         actions.classList.add('show');
     },
 
-    gradeQuiz: function (encName, isCorrect) {
-        const studentName = decodeURIComponent(encName);
+    gradeQuiz: function (studentName, isCorrect) {
         const student = this.sessionList.find(s => s.name === studentName);
         if (student) {
             if (isCorrect) student.score++;
@@ -21829,12 +21828,12 @@ registerPlugin('randomDrawTool', 'Outils Profs', {
                         <div class="dw-group-card">
                             <div class="dw-group-header">
                                 <input type="text" class="dw-group-title" value="${echapperTexte(g.name)}" onchange="DrawPlugin.updateGroupName('${echapperPourAppel(g.id)}', this.value)" style="border:none; background:transparent;">
-                                <span class="dw-group-del" onclick="DrawPlugin.deleteGroup('${g.id}')">✕</span>
+                                <span class="dw-group-del" onclick="DrawPlugin.deleteGroup('${pourOnclick(g.id)}')">✕</span>
                             </div>
                             <div class="dw-dropzone" id="dz-${g.id}" ondragover="DrawPlugin.onDragOver(event)" ondragleave="DrawPlugin.onDragLeave(event)" ondrop="DrawPlugin.onDrop(event, '${g.id}')">
                                 ${g.students.map(s => `<div class="dw-student-tag" draggable="true" ondragstart="DrawPlugin.onDragStart(event, '${echapperPourAppel(s)}', '${echapperPourAppel(g.id)}')">👤 ${echapperTexte(s)}</div>`).join('')}
                             </div>
-                            <div class="dw-stamp-btn" onclick="DrawPlugin.makeStamp('${g.id}')">📌 Transformer en Tampon</div>
+                            <div class="dw-stamp-btn" onclick="DrawPlugin.makeStamp('${pourOnclick(g.id)}')">📌 Transformer en Tampon</div>
                         </div>
                     `).join('')}
                     <div style="flex: 1 1 280px; min-height:260px; display:flex; align-items:center; justify-content:center; border:2px dashed #b2bec3; border-radius:12px; cursor:pointer;" onclick="DrawPlugin.addGroup()">

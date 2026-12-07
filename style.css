@@ -16483,8 +16483,21 @@ body.disposition-nouvelle .bb-barres-nombre {
     line-height: 16px;
     text-align: center;
 }
-/* Les portes en icônes (la place manque) : le mot part avec elles. */
+/* Les portes en icônes (la place manque) : le mot part avec elles, et le
+   nombre se pose en exposant, comme le « +N » sur la loupe. Le bouton
+   redevient un carré de la rangée : à 1024, un PDF en main et deux barres
+   rangées, ses soixante pixels faisaient sortir « Réglages » de l'écran. */
 body.disposition-nouvelle #bande-bas.portes-en-icones .bb-barres-mot { display: none; }
+body.disposition-nouvelle #bande-bas.portes-en-icones .bb-barres {
+    position: relative;
+    padding: 0;
+    gap: 0;
+}
+body.disposition-nouvelle #bande-bas.portes-en-icones .bb-barres-nombre {
+    position: absolute;
+    top: -2px;
+    right: -6px;
+}
 
 /* LA LISTE, AU-DESSUS DE SON BOUTON — même habit que celle de la loupe. */
 #bb-liste-barres {
