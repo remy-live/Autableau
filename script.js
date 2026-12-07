@@ -16513,8 +16513,11 @@ function handlePointerUp(e) {
             zoom = targetZoom;
             panX = window.innerWidth / 2 - ((minX + maxX) / 2) * zoom;
             panY = window.innerHeight / 2 - ((minY + maxY) / 2) * zoom;
-            const zoomSlider = document.getElementById('zoom-slider');
-            if (zoomSlider) zoomSlider.value = zoom;
+            // LE CURSEUR PREND UNE POSITION, PAS UN GROSSISSEMENT : sa course
+            // est logarithmique, de 0 à 1000. Lui donner « zoom » tel quel
+            // (2,3) le renvoyait presque au bout gauche — le curseur disait
+            // 20 % pendant que le tableau était à 230 %.
+            if (typeof majCurseurZoom === 'function') majCurseurZoom();
             majPastilleZoom();
             if (typeof updateWysiwygPosition === 'function') updateWysiwygPosition();
         }
@@ -32404,7 +32407,32 @@ function retirerDuDock(cle) {
 window.rangerDansLeDock = rangerDansLeDock;
 window.retirerDuDock = retirerDuDock;
 
+// LA COLONNE RÉDUITE NE PART PLUS AU QUAI : ELLE LAISSE UN BOUTON DANS LA BANDE.
+//
+// « Quand on minimise la barre d'outils, elle se cache dans un bloc en bas à
+//   gauche, caché par la barre d'outils du bas. »
+//
+// Le quai est un meuble de l'ancienne disposition : un bloc flottant au coin
+// bas-gauche, exactement là où la bande du bas s'est installée. On l'avait
+// remonté au-dessus d'elle, mais c'était encore un objet posé sur le tableau,
+// coincé entre la bande et le coin — et chez qui la bande était plus haute,
+// ou revenait par-dessus, le bloc disparaissait derrière. La colonne est LA
+// panoplie : réduite, elle se rouvre depuis la bande, à gauche, avant
+// « annuler », là où la main la cherche. Les autres barres, qu'on crée
+// soi-même, gardent le quai.
+function laColonneSeRangeDansLaBande(bar) {
+    return !!bar && bar.id === 'system-toolbar-main'
+        && typeof window.dispositionNouvelle === 'function' && window.dispositionNouvelle();
+}
+
 function dockFloatingToolbar(bar) {
+    if (laColonneSeRangeDansLaBande(bar)) {
+        document.body.classList.add('colonne-rangee');
+        const ancien = document.querySelector(`#dock .dock-item[data-target-id='${bar.id}']`);
+        if (ancien) ancien.remove();
+        majLeQuai(false);
+        return;
+    }
     const dock = ensureFloatingDock();
     let item = dock.querySelector(`.dock-item[data-target-id='${bar.id}']`);
     if (!item) {
@@ -32489,6 +32517,7 @@ function restoreFloatingToolbar(barId) {
     if (!bar) return;
     bar.classList.remove('minimized');
     bar.style.display = 'flex';
+    if (barId === 'system-toolbar-main') document.body.classList.remove('colonne-rangee');
     const dock = document.getElementById('dock');
     const item = dock?.querySelector(`.dock-item[data-target-id='${barId}']`);
     if (item) item.remove();
@@ -32503,7 +32532,9 @@ function minimizeFloatingToolbar(bar) {
     bar.classList.add('minimized');
     bar.style.display = 'none';
     dockFloatingToolbar(bar);
-    majLeQuai(true);
+    // Le quai bat pour dire « c'est ici » ; la colonne, elle, ne va pas au
+    // quai : c'est son bouton dans la bande qui le dit.
+    majLeQuai(!laColonneSeRangeDansLaBande(bar));
     persistFloatingToolbar(bar);
     if (bar.id === 'system-toolbar-main' && typeof laColonneAChange === 'function') laColonneAChange();
 }
@@ -59395,6 +59426,20 @@ window.addEventListener('load', () => {
     function zoneDeDefaire() {
         const z = document.createElement('div');
         z.className = 'bb-zone bb-defaire';
+        // LA COLONNE RÉDUITE SE ROUVRE D'ICI (voir « laColonneSeRangeDansLaBande »).
+        // Le bouton n'existe à l'écran que tant qu'elle est réduite.
+        const colonne = document.createElement('button');
+        colonne.type = 'button';
+        colonne.id = 'bb-colonne';
+        colonne.className = 'bb-btn';
+        colonne.innerHTML = ICONE('<rect x="3" y="3" width="7" height="18" rx="2"/>'
+            + '<path d="M14 8h7M14 12h7M14 16h4"/>');
+        colonne.setAttribute('aria-label', 'Rouvrir la barre d\u2019outils');
+        colonne.setAttribute('data-tooltip', 'Rouvrir la barre d\u2019outils');
+        colonne.addEventListener('click', () => {
+            if (typeof restoreFloatingToolbar === 'function') restoreFloatingToolbar('system-toolbar-main');
+        });
+        z.appendChild(colonne);
         DEFAIRE.forEach(({ source, nom }) => {
             const src = document.getElementById(source);
             if (!src) return;
@@ -61221,7 +61266,25 @@ function equilibrerLesCloisons(corps) {
                 copie.setAttribute('aria-label', e.nom);
                 copie.__source = src;
                 recopierLEtat(copie, src);
-                copie.addEventListener('click', () => src.click());
+                copie.addEventListener('click', (ev) => {
+                    src.click();
+                    // LE ZOOM OUVRE SON CURSEUR, ET IL LE GARDE OUVERT.
+                    //
+                    // « Pour le zoom, quand on clique dessus, j'aimerais avoir
+                    //   un slider. »
+                    //
+                    // Il y en avait un : la bulle du zoom, avec sa course de
+                    // 20 % à 4000 % et son chiffre qu'on tape. Mais elle vit
+                    // dans l'ancienne barre, cachée ici, et le clic sur la
+                    // copie remontait jusqu'à la page — qui referme toutes
+                    // les bulles. Elle s'ouvrait et se refermait dans le même
+                    // geste, sans qu'on la voie jamais. Le clic s'arrête donc
+                    // à la copie, et la bulle vient se poser au-dessus d'elle.
+                    if (cle === 'btn-zoom-toggle') {
+                        ev.stopPropagation();
+                        poserLaBulleDuZoom(copie);
+                    }
+                });
                 copie.__veille = new MutationObserver(() => recopierLEtat(copie, src));
                 copie.__veille.observe(src, {
                     attributes: true, attributeFilter: ['class', 'disabled'],
@@ -61236,6 +61299,29 @@ function equilibrerLesCloisons(corps) {
         }
     }
     window.poserLesInstruments = poser;
+
+    // LA BULLE DU ZOOM, AU-DESSUS DE SON BOUTON. Elle quitte l'ancienne barre
+    // — une boîte cachée cache aussi ce qu'elle contient, même posé en
+    // « fixed » — et se pose à l'aplomb du « 100 % », sa pointe dessus,
+    // sans jamais sortir de l'écran.
+    function poserLaBulleDuZoom(copie) {
+        const bulle = document.getElementById('popup-zoom');
+        if (!bulle || !bulle.classList.contains('show')) return;
+        if (bulle.parentElement !== document.body) document.body.appendChild(bulle);
+        bulle.classList.add('bulle-de-la-bande');
+        const r = copie.getBoundingClientRect();
+        const large = bulle.offsetWidth;
+        const gauche = Math.max(8, Math.min(window.innerWidth - large - 8,
+            Math.round(r.left + r.width / 2 - large / 2)));
+        bulle.style.left = gauche + 'px';
+        bulle.style.bottom = Math.round(window.innerHeight - r.top + 12) + 'px';
+        // La pointe reste sur le bouton même quand la bulle bute au bord.
+        bulle.style.setProperty('--pointe', Math.round(r.left + r.width / 2 - gauche) + 'px');
+        const curseur = document.getElementById('zoom-slider');
+        if (curseur && typeof majCurseurZoom === 'function') majCurseurZoom();
+        if (typeof majPastilleZoom === 'function') majPastilleZoom();
+    }
+    window.poserLaBulleDuZoom = poserLaBulleDuZoom;
 
     function lever() {
         // PAS DE SECOND GARDE-FOU ICI, ET C'EST UN ESSAI MUET QUI L'A DIT.
@@ -61408,6 +61494,8 @@ function equilibrerLesCloisons(corps) {
         // sont posés sur la bande : la bande rentrée, ils flotteraient
         // au-dessus de rien, sans la porte qui les referme.
         if (oui && typeof fermerLesPanneaux === 'function') fermerLesPanneaux();
+        // La bulle du zoom aussi : elle pointe sur un bouton de la bande.
+        if (oui && typeof closeAllPopups === 'function') closeAllPopups();
         // ET CE QUI VIT AU BORD DU BAS SE REPOSE. La barre du document et
         // celle du style se garent en bas pendant qu'on projette : elles
         // montent d'un cran quand la bande revient, et redescendent quand

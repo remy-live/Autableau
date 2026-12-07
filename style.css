@@ -4493,6 +4493,21 @@ body.dark-mode {
     align-items: center;
 }
 
+/* LA BULLE DU ZOOM POSÉE AU-DESSUS DE LA BANDE DU BAS (« poserLaBulleDuZoom »).
+   Position et pointe viennent du script ; au-dessus de la bande, sous les
+   fenêtres. */
+body.disposition-nouvelle #popup-zoom.bulle-de-la-bande {
+    top: auto;
+    transform: translateY(10px);
+    z-index: 100035;
+}
+body.disposition-nouvelle #popup-zoom.bulle-de-la-bande.show {
+    transform: none;
+}
+body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
+    left: var(--pointe, 50%);
+}
+
 /* La course du zoom va de 20 % à 4000 % : sur cent cinquante pixels, un
    millimètre de doigt sautait plusieurs centaines de pour cent. On lui donne
    de la place, et un curseur qu'on attrape sans viser. */
@@ -16067,6 +16082,21 @@ body.disposition-nouvelle .bb-btn:hover:not(:disabled) {
     color: var(--accent);
 }
 
+/* Le bouton de la colonne réduite n'existe que tant qu'elle l'est. */
+body.disposition-nouvelle #bb-colonne {
+    display: none;
+}
+body.disposition-nouvelle.colonne-rangee #bb-colonne {
+    display: inline-flex;
+    color: var(--accent);
+}
+
+/* La bulle du zoom garde sa course et son chiffre ; la loupe dessinée en
+   emoji, qui ne prenait ni la couleur ni le thème, s'en va. */
+body.disposition-nouvelle #popup-zoom.bulle-de-la-bande > span:first-child {
+    display: none;
+}
+
 body.disposition-nouvelle .bb-btn:disabled {
     opacity: .3;
     cursor: default;
@@ -16736,6 +16766,62 @@ body.disposition-nouvelle #barre-ecran button[aria-pressed="true"] {
 body.disposition-nouvelle #ecran-sep,
 body.disposition-nouvelle #ecran-sep-2 {
     display: none !important;
+}
+
+/* LES BOUTONS DU HAUT PRENNENT L'HABIT DE LA BANDE — CELLE DU BAS.
+
+   « Intègre mieux les boutons de la barre du haut : là, on dirait des
+     choses rajoutées. »
+
+   Ils avaient l'habit des pastilles flottantes d'avant : ronds, cerclés,
+   une ombre. C'était le bon habit tant qu'ils flottaient SUR le tableau —
+   l'ombre dit « je suis posé au-dessus ». Rangés DANS une bande, cette
+   ombre dit le contraire de ce qui est vrai : trois objets posés sur une
+   ligne, et non trois boutons de la ligne. La bande du bas a déjà tranché
+   la question pour ses vingt boutons : pas de cadre, pas d'ombre, un fond
+   pâle au survol, et un filet entre les groupes. Ceux du haut font de même.
+
+   SEULEMENT QUAND LA BANDE EST LÀ. Bandes rentrées, le coin flotte de
+   nouveau sur le tableau, au-dessus d'un PDF ou d'un dessin : il y reprend
+   son cadre, sans lequel on ne le verrait plus. La classe, elle, se cache
+   avec la bande. */
+body.disposition-nouvelle #classe-pastille,
+body.disposition-nouvelle #classe-edt,
+body.disposition-nouvelle:not(.bandes-rentrees) #barre-ecran button {
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--ink);
+    transition: background .12s ease;
+}
+
+body.disposition-nouvelle #classe-pastille:hover,
+body.disposition-nouvelle #classe-edt:hover,
+body.disposition-nouvelle:not(.bandes-rentrees) #barre-ecran button:not(:disabled):hover {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+/* UNE CLASSE CHOISIE SE VOIT TOUJOURS D'UN COUP D'ŒIL — par la couleur du
+   dessin, à la place de l'anneau qui allait avec l'habit de pastille. */
+body.disposition-nouvelle #classe-pastille:not(.vide) {
+    box-shadow: none;
+    color: var(--accent);
+}
+
+/* ET UN FILET LES SÉPARE DU NOM ET DE L'HEURE, comme les zones du bas : ce
+   sont des commandes, au milieu d'une ligne qu'on lit. */
+body.disposition-nouvelle #classe-boite::before,
+body.disposition-nouvelle:not(.bandes-rentrees) #barre-ecran::before {
+    content: '';
+    flex: none;
+    width: 1px;
+    height: 20px;
+    margin: 0 6px 0 0;
+    background: var(--border);
 }
 
 /* LE NOM DU TABLEAU SE CLIQUE, ET IL S'ÉCRIT SUR PLACE.

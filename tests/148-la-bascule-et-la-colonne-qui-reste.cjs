@@ -102,6 +102,8 @@ const VU = () => {
         style: boite(document.getElementById('bar-style')),
         doc: boite(document.getElementById('bar-document')),
         pastille: boite(document.querySelector('#dock .dock-item')),
+        rouvrir: boite(document.getElementById('bb-colonne')),
+        rouvrirDansLaBande: !!(document.getElementById('bb-colonne') || { closest: () => null }).closest('#bande-bas'),
         messages: boite(document.getElementById('toast-container')),
         classe: boite(document.getElementById('classe-boite')),
         colonne: boite(document.getElementById('system-toolbar-main')),
@@ -432,17 +434,28 @@ module.exports = async function (browser) {
     // rendre l'autre.
     r.egal('main, crayon et texte reviennent dans la barre du document',
         rangee.doublons, ['doc-outil-main', 'doc-outil-crayon', 'doc-outil-texte', 'doc-outil-cache']);
-    // Sa pastille est au quai — et le quai est AU-DESSUS de la bande.
-    r.verifie('sa pastille attend au quai, au-dessus de la bande',
-        rangee.pastille.vue && rangee.pastille.bas <= rangee.hautDeLaBande,
-        JSON.stringify(rangee.pastille) + ', bande à ' + rangee.hautDeLaBande);
+    // ELLE NE PART PLUS AU QUAI : ELLE LAISSE UN BOUTON DANS LA BANDE.
+    //
+    // « Quand on minimise la barre d'outils, elle se cache dans un bloc en
+    //   bas à gauche, caché par la barre d'outils du bas. »
+    //
+    // Le quai est un bloc posé sur le tableau, au coin même où la bande s'est
+    // installée. On le remontait au-dessus d'elle ; chez l'enseignant, il
+    // finissait quand même derrière. La colonne se rouvre maintenant depuis
+    // la bande, en tête, avant « annuler ».
+    r.verifie('un bouton la rouvre, DANS la bande du bas',
+        rangee.rouvrir.vue && rangee.rouvrirDansLaBande
+            && rangee.rouvrir.haut >= rangee.hautDeLaBande,
+        JSON.stringify(rangee.rouvrir) + ', bande à ' + rangee.hautDeLaBande);
+    r.egal('et rien d\'elle ne traîne au quai', rangee.pastille.vue, false);
 
-    const pastille = await milieu(page, '#dock .dock-item');
+    const pastille = await milieu(page, '#bb-colonne');
     await page.mouse.click(pastille.x, pastille.y);
     await page.waitForTimeout(700);
     const rappelee = await page.evaluate(VU);
-    r.egal('un appui sur la pastille la rappelle', [rappelee.colonneRangee, rappelee.colonne.vue],
+    r.egal('un appui sur ce bouton la rappelle', [rappelee.colonneRangee, rappelee.colonne.vue],
         [false, true]);
+    r.egal('et le bouton s\'efface avec elle', rappelee.rouvrir.vue, false);
     r.egal('et la page se recadre à côté d\'elle, exactement comme avant',
         [rappelee.reserve, rappelee.zoom], [projo.reserve, projo.zoom]);
 

@@ -114,6 +114,7 @@ const HABIT = (sel) => {
     return {
         bord: cs.borderTopColor, trait: cs.borderTopWidth, fond: cs.backgroundColor,
         rond: parseFloat(cs.borderTopLeftRadius) >= Math.min(r.width, r.height) / 2 - 1,
+        arrondi: cs.borderTopLeftRadius,
         ombre: cs.boxShadow
     };
 };
@@ -400,14 +401,18 @@ module.exports = async function (browser) {
     // ---------------------------------------------------------------------
     // 6. LE COIN PORTE L'HABIT DE « CLASSE » ET « EMPLOI DU TEMPS »
     // ---------------------------------------------------------------------
+    // Cet habit a changé : « intègre mieux les boutons de la barre du haut,
+    // là on dirait des choses rajoutées ». Dans la bande, tous sont à plat,
+    // comme ceux du bas (chapitre 156) ; bandes rentrées, le coin flotte sur
+    // le tableau et porte une pastille cernée. Ce chapitre garde qu'ils
+    // s'habillent TOUS PAREIL, dans un cas comme dans l'autre.
     const modele = await page.evaluate(HABIT, '#classe-edt');
     const plein = await page.evaluate(HABIT, '#btn-ecran-plein');
     r.verifie('le modèle est là : le bouton « emploi du temps »', !!modele, JSON.stringify(modele));
     r.egal('le plein écran a le même bord, le même fond et la même ombre que lui',
         plein && { bord: plein.bord, trait: plein.trait, fond: plein.fond, ombre: plein.ombre },
         modele && { bord: modele.bord, trait: modele.trait, fond: modele.fond, ombre: modele.ombre });
-    r.verifie('il est rond, comme lui', !!plein && plein.rond === true && !!modele && modele.rond === true,
-        JSON.stringify({ plein: plein && plein.rond, modele: modele && modele.rond }));
+    r.egal('et le même arrondi', plein && plein.arrondi, modele && modele.arrondi);
     r.verifie('et il a perdu son contour noir', !!plein && plein.bord !== 'rgb(0, 0, 0)',
         JSON.stringify(plein && plein.bord));
 
@@ -428,11 +433,20 @@ module.exports = async function (browser) {
     await page.evaluate(() => { if (typeof window.basculerLesBandes === 'function') window.basculerLesBandes(); });
     await page.waitForTimeout(700);
     const feuilleteur = await page.evaluate(HABIT, '#ecran-pages');
+    const pleinFlottant = await page.evaluate(HABIT, '#btn-ecran-plein');
     r.verifie('en projection, la croix du coin est là', !!croix, JSON.stringify(croix));
-    r.egal('et elle porte le même habit', croix && { bord: croix.bord, fond: croix.fond, rond: croix.rond },
-        modele && { bord: modele.bord, fond: modele.fond, rond: true });
-    r.egal('le feuilleteur du coin aussi', feuilleteur && { bord: feuilleteur.bord, fond: feuilleteur.fond },
-        modele && { bord: modele.bord, fond: modele.fond });
+    r.egal('et elle porte le même habit', croix && { bord: croix.bord, trait: croix.trait, fond: croix.fond, arrondi: croix.arrondi },
+        modele && { bord: modele.bord, trait: modele.trait, fond: modele.fond, arrondi: modele.arrondi });
+    // Bandes rentrées, le feuilleteur et le plein écran flottent ensemble :
+    // une même pastille cernée, sans quoi on les perdrait sur un PDF.
+    r.verifie('bandes rentrées, le plein écran flotte dans une pastille cernée',
+        !!pleinFlottant && pleinFlottant.trait !== '0px' && pleinFlottant.ombre !== 'none' && pleinFlottant.rond,
+        JSON.stringify(pleinFlottant));
+    // (Le cerne du plein écran prend l'accent : en projection, il est
+    // ENFONCÉ. Le feuilleteur garde le cerne neutre ; le reste est commun.)
+    r.egal('et le feuilleteur du coin porte la même',
+        feuilleteur && { trait: feuilleteur.trait, fond: feuilleteur.fond, ombre: feuilleteur.ombre },
+        pleinFlottant && { trait: pleinFlottant.trait, fond: pleinFlottant.fond, ombre: pleinFlottant.ombre });
     const fleche = await page.evaluate(HABIT, '#ecran-pages button');
     r.egal('le feuilleteur est UNE pastille : ses flèches n\'ont pas de cerne à elles',
         fleche && { trait: fleche.trait, ombre: fleche.ombre, fond: fleche.fond },

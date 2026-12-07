@@ -233,6 +233,13 @@ module.exports = async function (browser) {
 
     await page.evaluate(() => basculerLePleinEcranDuDocument());
     await page.waitForTimeout(900);
+    // LA MESURE ATTEND LA FIN DU GESTE, PAS UNE DURÉE. Sous la charge de la
+    // suite entière, 900 ms n'ont pas toujours suffi : le cadre était lu
+    // pendant que la colonne finissait de se ranger (1164 au lieu de 1280),
+    // alors que le même chapitre, seul, passait à chaque fois. Si l'état
+    // n'arrive jamais, le contrôle ci-dessous tombe quand même.
+    await page.waitForFunction(() => typeof cadreUtile === 'function'
+        && cadreUtile().L === window.innerWidth, { timeout: 5000 }).catch(() => {});
     const projo = await page.evaluate(VU);
     r.egal('en projection, le rail ne réserve toujours rien',
         projo.rail, { gauche: 0, droite: 0 });
