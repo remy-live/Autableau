@@ -322,6 +322,18 @@ let activeStyle = {
 let cacheBlanc = false;
 window.estUnCacheBlanc = () => cacheBlanc;
 
+// LE CACHE S'EN VA AVEC LA PAGE. On sort du plein écran : il n'y a plus de
+// page à couvrir, on rend la main (le pointeur) plutôt que de laisser un
+// rectangle blanc armé sur le tableau.
+function rangerLeCacheBlanc() {
+    if (!cacheBlanc) return false;
+    cacheBlanc = false;
+    if (typeof mode !== 'undefined' && mode === 'rectangle' && typeof setMode === 'function') setMode('pointer');
+    if (typeof updateStyleBarContext === 'function') updateStyleBarContext();
+    return true;
+}
+window.rangerLeCacheBlanc = rangerLeCacheBlanc;
+
 // Le style d'un rectangle qu'on vient de tracer : celui du stylo, ou le blanc
 // opaque du cache. Écrit UNE fois, pour les deux endroits qui en posent un.
 function styleDuRectangle() {
@@ -1960,6 +1972,7 @@ function toggleFocusMode() {
     // Hors du Focus, les vraies barres d'outils sont revenues : la barre du
     // document n'a plus à retenir la page qu'on annotait.
     if (!enFocus && typeof docEnAnnotation !== 'undefined') docEnAnnotation = null;
+    if (!enFocus && typeof rangerLeCacheBlanc === 'function') rangerLeCacheBlanc();
     if (typeof majBarreDocument === 'function') majBarreDocument();
     // LA BARRE DE LA VISITE MONTE AVEC LE PLEIN ÉCRAN. Elle ne se replaçait
     // qu'au début d'un chapitre : celui qui présentait un document passait en
@@ -8876,6 +8889,20 @@ function isPluginDropInCanvas(y) {
 
 function getFloatingToolbarDropIndex(pool) {
     if (!pool) return null;
+    // EN FAMILLES, L'ORDRE À L'ÉCRAN N'EST PLUS CELUI DE LA LISTE : les filets
+    // s'intercalent, et un outil rangé hors de sa famille s'affiche dans la
+    // sienne. Compter les enfants donnerait une place fausse ; on prend celle
+    // du voisin, que chaque bouton porte.
+    if (pool.dataset.enFamilles === 'oui') {
+        const indexDe = (el) => (el && el.dataset && el.dataset.indexItem !== undefined)
+            ? parseInt(el.dataset.indexItem, 10) : null;
+        let el = pluginDragPlaceholder.previousElementSibling;
+        while (el && indexDe(el) === null) el = el.previousElementSibling;
+        if (el) return indexDe(el) + 1;
+        el = pluginDragPlaceholder.nextElementSibling;
+        while (el && indexDe(el) === null) el = el.nextElementSibling;
+        return el ? indexDe(el) : null;
+    }
     return Array.from(pool.children).indexOf(pluginDragPlaceholder);
 }
 
@@ -12077,8 +12104,12 @@ function syncToolbarActiveStates() {
 
 function setMode(newMode) {
     // Le cache n'est qu'une façon de poser un rectangle : tout autre outil le
-    // range, et reprendre le rectangle à la main donne un vrai rectangle.
-    if (newMode !== 'rectangle') cacheBlanc = false;
+    // range, et reprendre le rectangle à la main donne un vrai rectangle. On
+    // le baisse donc TOUJOURS — y compris pour « rectangle » : il ne baissait
+    // qu'à un autre outil, si bien que reprendre le rectangle de la colonne
+    // après le cache dessinait encore du blanc. Le bouton du cache le relève
+    // juste après son propre « setMode ».
+    cacheBlanc = false;
 
     // En Focus, prendre un outil de tracé alors qu'un document est en main ne
     // doit pas faire perdre le document : sa barre, ses pages et le zoom de
@@ -31969,6 +32000,28 @@ function updateQuickMenu() {
             brancherLeMiroir('btn-quick-flip-h', 'h');
             brancherLeMiroir('btn-quick-flip-v', 'v');
 
+            // LA PILE, QUAND LA BARRE DE STYLE NE LA MONTRE PAS. Elle s'efface
+            // dès qu'on tient un document — une image, un PDF —, et avec elle
+            // « premier plan » et « arrière-plan » : on empilait quatre
+            // captures sans plus pouvoir dire laquelle passe devant. Ce sont
+            // les mêmes boutons, relayés : un seul comportement à tenir.
+            const pile = document.getElementById('quick-pile');
+            if (pile) {
+                const unDocument = selectedItems.some(it => it.type === 'image'
+                    && typeof estUnDocumentPose === 'function'
+                    && estUnDocumentPose(getObjectById('image', it.id)));
+                pile.style.display = unDocument ? 'contents' : 'none';
+                [['btn-quick-devant', 'btn-z-up'], ['btn-quick-derriere', 'btn-z-down']].forEach(([id, vrai]) => {
+                    const b = document.getElementById(id);
+                    if (!b) return;
+                    b.onpointerdown = (e) => {
+                        e.preventDefault(); e.stopPropagation();
+                        const v = document.getElementById(vrai);
+                        if (v) v.click();
+                    };
+                });
+            }
+
             // UN LIEN SUR CE QU'ON MONTRE. Il ne paraît que sur UN objet :
             // poser la même adresse sur six formes d'un coup n'est pas un
             // geste qu'on fait, et le bouton dirait alors n'importe quoi de
@@ -32308,6 +32361,19 @@ function updateFloatingToolbarButtonSize(bar, toolbarData = {}) {
 
 }
 
+// LES SIX ICÔNES QU'UN PROFESSEUR PEUT DONNER À SA BARRE. Elles étaient
+// recopiées à deux endroits (la barre et sa vignette du quai) ; un onglet et
+// un bouton de la bande en ont besoin aussi. Une seule liste, ou quatre qui
+// divergeront à la première icône ajoutée.
+const ICONES_DE_BARRE = [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path><path d="M2 2l7.586 7.586"></path><circle cx="11" cy="11" r="2"></circle></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a10 10 0 0 1 10 10 10 10 0 0 1-10 10V2z" fill="currentColor" fill-opacity="0.3"></path></svg>'
+];
+
 function ensureFloatingDock() {
     let dock = document.getElementById('dock');
     if (!dock) {
@@ -32440,9 +32506,72 @@ function laColonneSeRangeDansLaBande(bar) {
         && typeof window.dispositionNouvelle === 'function' && window.dispositionNouvelle();
 }
 
+// ET LES BARRES QU'ON SE COMPOSE LA SUIVENT. Le quai restait leur seul
+// refuge dans la nouvelle disposition : un bloc au coin bas-gauche, posé sur
+// le tableau à l'endroit même que la bande occupe, avec des vignettes de dix
+// pixels qu'on ne lisait pas. Une barre réduite — ou un groupe d'onglets —
+// laisse désormais UN bouton dans la bande, juste après celui de la colonne :
+// tout ce qui est rangé l'est au même endroit. Il porte l'icône de l'onglet
+// ouvert, le trait de sa couleur, le nombre d'onglets, et leurs noms au
+// survol. L'ancienne disposition garde son quai.
+function lesBarresSeRangentDansLaBande() {
+    return typeof window.dispositionNouvelle === 'function' && window.dispositionNouvelle();
+}
+
+function majLesBarresRangeesDansLaBande() {
+    const zone = document.querySelector('#bande-bas .bb-defaire');
+    if (!zone) return 0;
+    const toutes = getStoredFloatingToolbars();
+    const voulues = lesBarresSeRangentDansLaBande()
+        ? toutes.filter(t => t && t.id !== 'system-toolbar-main' && !t.dans && t.minimized)
+        : [];
+    const ids = new Set(voulues.map(t => t.id));
+    let change = false;
+    zone.querySelectorAll('.bb-barre-rangee').forEach(b => {
+        if (!ids.has(b.dataset.barre)) { b.remove(); change = true; }
+    });
+    let apres = zone.querySelector('#bb-colonne');
+    voulues.forEach(t => {
+        let b = Array.from(zone.querySelectorAll('.bb-barre-rangee')).find(x => x.dataset.barre === t.id);
+        if (!b) {
+            b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'bb-btn bb-barre-rangee';
+            b.dataset.barre = t.id;
+            b.addEventListener('click', () => restoreFloatingToolbar(t.id));
+            change = true;
+        }
+        const membres = lesOngletsDe(t, toutes);
+        const ouvert = membres.find(m => m.id === t.ongletActif) || t;
+        const nom = 'Rouvrir : ' + membres.map(nomDeLaBarre).join(' · ');
+        b.setAttribute('aria-label', nom);
+        b.setAttribute('data-tooltip', nom);
+        b.style.setProperty('--onglet-couleur', COULEURS_D_ONGLET[ouvert.borderPalette] || 'var(--accent)');
+        // On ne réécrit le dessin que s'il a changé : ce bouton peut être
+        // sous le doigt au moment où la bande se rafraîchit.
+        const dessin = iconeDeLaBarre(ouvert, ICONES_DE_BARRE) + '<span class="bb-barre-trait"></span>'
+            + (membres.length > 1 ? '<span class="bb-barre-nombre">' + membres.length + '</span>' : '');
+        if (b.dataset.dessin !== dessin) { b.innerHTML = dessin; b.dataset.dessin = dessin; }
+        const suivant = apres ? apres.nextSibling : zone.firstChild;
+        if (b !== suivant) { zone.insertBefore(b, suivant); }
+        apres = b;
+    });
+    // LA BANDE A CHANGÉ DE LARGEUR : les épingles se recomptent. Un bouton
+    // de plus peut en pousser une au vestiaire, un de moins la faire revenir.
+    if (change && typeof window.ajusterLesEpingles === 'function') window.ajusterLesEpingles(true);
+    return voulues.length;
+}
+window.majLesBarresRangeesDansLaBande = majLesBarresRangeesDansLaBande;
+
 function dockFloatingToolbar(bar) {
     if (laColonneSeRangeDansLaBande(bar)) {
         document.body.classList.add('colonne-rangee');
+        const ancien = document.querySelector(`#dock .dock-item[data-target-id='${bar.id}']`);
+        if (ancien) ancien.remove();
+        majLeQuai(false);
+        return;
+    }
+    if (bar && lesBarresSeRangentDansLaBande()) {
         const ancien = document.querySelector(`#dock .dock-item[data-target-id='${bar.id}']`);
         if (ancien) ancien.remove();
         majLeQuai(false);
@@ -32477,14 +32606,7 @@ function dockFloatingToolbar(bar) {
         item.innerHTML = `<div class="custom-icon-preview" style="display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; width: 28px; height: 28px; pointer-events: none;">${gridHTML}</div>`;
     } else {
         // Autres icônes classiques
-        const ICONS = [
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>',
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path><path d="M2 2l7.586 7.586"></path><circle cx="11" cy="11" r="2"></circle></svg>',
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>',
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>',
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a10 10 0 0 1 10 10 10 10 0 0 1-10 10V2z" fill="currentColor" fill-opacity="0.3"></path></svg>'
-        ];
+        const ICONS = ICONES_DE_BARRE;
         const svg = ICONS[iconIndex] || ICONS[0];
         item.innerHTML = `<div class="custom-icon-preview" style="display:flex; align-items:center; justify-content:center; width:24px; height:24px; pointer-events:none;">${svg}</div>`;
     }
@@ -32538,6 +32660,7 @@ function restoreFloatingToolbar(barId) {
     if (item) item.remove();
     updateFloatingDockPositions();
     persistFloatingToolbar(bar);
+    majLesBarresRangeesDansLaBande();
     sortirDeLEcranNuPourLesOutils();
     if (barId === 'system-toolbar-main' && typeof laColonneAChange === 'function') laColonneAChange();
 }
@@ -32551,6 +32674,7 @@ function minimizeFloatingToolbar(bar) {
     // quai : c'est son bouton dans la bande qui le dit.
     majLeQuai(!laColonneSeRangeDansLaBande(bar));
     persistFloatingToolbar(bar);
+    majLesBarresRangeesDansLaBande();
     if (bar.id === 'system-toolbar-main' && typeof laColonneAChange === 'function') laColonneAChange();
 }
 
@@ -32667,9 +32791,460 @@ function marquerLaSuiteDeLaBarre(pool, toolbar) {
 }
 window.marquerLaSuiteDeLaBarre = marquerLaSuiteDeLaBarre;
 
+// ==============================================================================
+// LA COLONNE EN FAMILLES (nouvelle disposition, onglet « Outils »)
+//
+// Vingt et un outils d'affilée, sans ordre visible : on cherchait le compas en
+// relisant toute la colonne. Quatre familles, nommées par un filet — Désigner,
+// Écrire, Tracer, Instruments — et l'on trouve un outil par ce qu'on veut en
+// faire. Chaque outil garde sa place d'une séance à l'autre : rien à
+// réapprendre, seulement des noms posés entre les groupes.
+//
+// LE TRACÉ SE REPLIE. En français ou en histoire, neuf outils de géométrie
+// prennent la moitié de la colonne pour rien. Repliée, la famille garde ses
+// deux derniers outils pris — on ne perd pas le segment qu'on vient
+// d'utiliser — et un bouton « 7 de plus » la rouvre. Les instruments, eux,
+// restent toujours à la même place : on ne replie pas le compas sous la règle.
+// ==============================================================================
+const FAMILLES_DE_LA_COLONNE = [
+    { cle: 'designer', nom: 'Désigner', ids: ['pointer', 'move'] },
+    { cle: 'ecrire', nom: 'Écrire', ids: ['freehand', 'highlighter', 'text', 'postit', 'eraser', 'laser'] },
+    { cle: 'tracer', nom: 'Tracer', pliable: true,
+      ids: ['point', 'segment', 'demi-droite', 'droite', 'curve', 'circle', 'polygon', 'rectangle', 'legende'] },
+    { cle: 'instruments', nom: 'Instruments', ids: ['ruler', 'setsquare', 'protractor', 'compass'] }
+];
+// Ce que la nouvelle disposition a déjà mis dans la bande : ils restent en
+// tête, hors de toute famille, comme avant.
+const HORS_DES_FAMILLES = ['btn-undo', 'btn-redo'];
+const CLE_GEOMETRIE_REPLIEE = 'auTableau_geometrie_repliee';
+const CLE_TRACES_RECENTS = 'auTableau_traces_recents';
+const TRACES_GARDES_REPLIES = 2;
+
+function laColonneEstEnFamilles(barre) {
+    return !!barre && barre.id === 'system-toolbar-main'
+        && typeof window.dispositionNouvelle === 'function' && window.dispositionNouvelle();
+}
+
+// Le rang de la famille : -1 en tête, la longueur de la liste pour « Autres ».
+function leRangDeLaFamille(id) {
+    if (HORS_DES_FAMILLES.includes(id)) return -1;
+    const i = FAMILLES_DE_LA_COLONNE.findIndex(f => f.ids.includes(id));
+    return i < 0 ? FAMILLES_DE_LA_COLONNE.length : i;
+}
+
+function laGeometrieEstRepliee() {
+    try { return localStorage.getItem(CLE_GEOMETRIE_REPLIEE) === 'true'; } catch (e) { return false; }
+}
+
+function lesTracesRecents() {
+    try {
+        const l = JSON.parse(localStorage.getItem(CLE_TRACES_RECENTS) || 'null');
+        if (Array.isArray(l) && l.length) return l;
+    } catch (e) { /* illisible : on repart des deux plus courants */ }
+    return ['segment', 'circle'];
+}
+
+function retenirLeTrace(id) {
+    if (leRangDeLaFamille(id) !== 2) return;
+    const l = [id, ...lesTracesRecents().filter(x => x !== id)].slice(0, 6);
+    try { localStorage.setItem(CLE_TRACES_RECENTS, JSON.stringify(l)); } catch (e) { /* refusé */ }
+}
+window.retenirLeTrace = retenirLeTrace;
+
+const CHEVRON_BAS = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const CHEVRON_HAUT = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
+
+// L'ordre d'affichage : par famille, et dans chaque famille l'ordre de la
+// liste. Chaque entrée garde son rang dans la liste, pour le glisser.
+function rangerEnFamilles(items) {
+    return items.map((id, index) => ({ id, index, rang: leRangDeLaFamille(id) }))
+        .filter(e => e.id !== 'separator-bar')       // les filets en tiennent lieu
+        .sort((a, b) => (a.rang - b.rang) || (a.index - b.index));
+}
+
+function fabriquerLeFilet(rang) {
+    const f = document.createElement('div');
+    f.className = 'famille-filet';
+    f.dataset.famille = rang < FAMILLES_DE_LA_COLONNE.length ? FAMILLES_DE_LA_COLONNE[rang].cle : 'autres';
+    const n = document.createElement('span');
+    n.textContent = rang < FAMILLES_DE_LA_COLONNE.length ? FAMILLES_DE_LA_COLONNE[rang].nom : 'Autres';
+    f.appendChild(n);
+    return f;
+}
+
+// Replier ou déplier, sur place : la barre n'est pas rebâtie, l'outil
+// actif garde son allumage et la colonne ne clignote pas.
+function appliquerLePliDeLaGeometrie(pool) {
+    if (!pool) return;
+    const traces = [...pool.querySelectorAll('[data-famille-outil="tracer"]')];
+    const bouton = pool.querySelector('.famille-plus');
+    const replie = laGeometrieEstRepliee() && traces.length > TRACES_GARDES_REPLIES;
+    let gardes = [];
+    if (replie) {
+        const presents = traces.map(b => b.dataset.dragSourceToolId);
+        gardes = lesTracesRecents().filter(id => presents.includes(id)).slice(0, TRACES_GARDES_REPLIES);
+        // Pas assez de souvenirs : les premiers de la famille complètent.
+        presents.forEach(id => { if (gardes.length < TRACES_GARDES_REPLIES && !gardes.includes(id)) gardes.push(id); });
+    }
+    traces.forEach(b => b.classList.toggle('outil-replie', replie && !gardes.includes(b.dataset.dragSourceToolId)));
+    pool.classList.toggle('geometrie-repliee', replie);
+    if (bouton) {
+        const cache = traces.length - TRACES_GARDES_REPLIES;
+        bouton.innerHTML = '<span></span>' + (replie ? CHEVRON_BAS : CHEVRON_HAUT);
+        bouton.querySelector('span').textContent = replie ? cache + ' de plus' : 'Replier';
+        bouton.setAttribute('aria-expanded', replie ? 'false' : 'true');
+        bouton.setAttribute('data-tooltip', replie
+            ? 'Montrer les ' + traces.length + ' outils de tracé'
+            : 'Ne garder que les ' + TRACES_GARDES_REPLIES + ' derniers tracés pris');
+    }
+}
+
+function basculerLePliDeLaGeometrie(force) {
+    const replie = force === undefined ? !laGeometrieEstRepliee() : !!force;
+    try { localStorage.setItem(CLE_GEOMETRIE_REPLIEE, replie ? 'true' : 'false'); } catch (e) { /* refusé */ }
+    document.querySelectorAll('#system-toolbar-main .cwrap').forEach(appliquerLePliDeLaGeometrie);
+    return replie;
+}
+window.basculerLePliDeLaGeometrie = basculerLePliDeLaGeometrie;
+
+function fabriquerLeBoutonDuPli() {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'famille-plus';
+    b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        basculerLePliDeLaGeometrie();
+    });
+    return b;
+}
+
+// ==============================================================================
+// DES BARRES EN ONGLETS
+//
+// « Si on a deux barres, on peut glisser une barre sur l'autre et ça crée des
+//   onglets, et on peut retirer un onglet. »
+//
+// C'est le geste des onglets d'un navigateur, que tout le monde connaît. Il
+// répond aux deux reproches faits aux barres qu'on se compose : elles
+// traînent sur le tableau, une carte par barre, et l'on finit par les ranger
+// au quai où on les perd. Réunies, elles n'occupent plus qu'une place. Mais
+// rien n'oblige à réunir : qui veut le compas ET le chrono sous la main garde
+// deux barres. C'est le professeur qui choisit, pas l'application.
+//
+// LE MODÈLE. La barre qui accueille garde sa place, son habit, sa réduction ;
+// elle porte la liste de ses invitées (« onglets ») et l'onglet ouvert
+// (« ongletActif »). Chaque invitée garde TOUT ce qui est à elle — ses
+// outils, son nom, son icône, sa couleur, même sa dernière position — et dit
+// seulement chez qui elle loge (« dans »). La retirer, c'est effacer ce mot :
+// elle repart telle qu'elle était venue. Rien n'est recopié d'une barre à
+// l'autre, donc rien ne peut diverger.
+//
+// LA COLONNE ACCUEILLE, ELLE NE PART JAMAIS. Son onglet « Outils » reste le
+// premier et ne sort pas : sinon on perdrait le crayon derrière un onglet
+// « Chrono ». Et elle ne fait que cent pixels de large : trois onglets au
+// plus, sans quoi leurs icônes ne tiennent plus.
+// ==============================================================================
+const ONGLETS_AU_PLUS_DANS_LA_COLONNE = 3;
+const ONGLETS_AU_PLUS = 5;
+
+// LE GESTE SE RECONNAÎT À LA DISTANCE, JAMAIS À LA DURÉE. Un onglet qu'on
+// touche s'ouvre ; un onglet qu'on tire de plus de vingt-quatre pixels sort.
+// Pas d'appui long : on ne demande pas au professeur de compter.
+const DISTANCE_POUR_SORTIR_UN_ONGLET = 24;
+
+function ongletsAuPlusDans(barre) {
+    return barre && barre.id === 'system-toolbar-main' ? ONGLETS_AU_PLUS_DANS_LA_COLONNE : ONGLETS_AU_PLUS;
+}
+
+// La barre elle-même, puis ses invitées, dans l'ordre où elles sont venues.
+function lesOngletsDe(barre, toutes) {
+    if (!barre) return [];
+    const liste = toutes || getStoredFloatingToolbars();
+    const invitees = (barre.onglets || [])
+        .map(id => liste.find(t => t && t.id === id))
+        .filter(t => t && t.dans === barre.id);
+    return [barre, ...invitees];
+}
+window.lesOngletsDe = lesOngletsDe;
+
+// LES DEUX MOTS DOIVENT S'ACCORDER. Une invitée dont l'hôte a disparu (barre
+// supprimée, interface chargée à moitié) redevient une barre seule à sa
+// dernière place, au lieu de rester invisible pour toujours ; une hôte qui
+// cite une barre qui ne loge pas chez elle l'oublie. On ne loge pas chez une
+// invitée, et la colonne ne loge chez personne.
+function accorderLesOnglets(barres) {
+    let change = false;
+    const parId = new Map(barres.filter(Boolean).map(t => [t.id, t]));
+    barres.forEach(t => {
+        if (!t || !t.dans) return;
+        const hote = parId.get(t.dans);
+        const valable = hote && !hote.dans && t.id !== 'system-toolbar-main' && t.id !== hote.id
+            && Array.isArray(hote.onglets) && hote.onglets.includes(t.id);
+        if (!valable) { delete t.dans; change = true; }
+    });
+    barres.forEach(t => {
+        if (!t || !Array.isArray(t.onglets)) return;
+        const gardes = t.dans ? [] : t.onglets.filter((id, i, l) => l.indexOf(id) === i
+            && parId.get(id) && parId.get(id).dans === t.id);
+        if (gardes.length !== t.onglets.length) { change = true; }
+        if (gardes.length) t.onglets = gardes;
+        else { delete t.onglets; if ('ongletActif' in t) { delete t.ongletActif; change = true; } }
+        if (t.onglets && t.ongletActif && t.ongletActif !== t.id && !t.onglets.includes(t.ongletActif)) {
+            t.ongletActif = t.id; change = true;
+        }
+    });
+    return change;
+}
+
+// Y A-T-IL DE LA PLACE ? Ce que la barre lâchée apporte, c'est elle ET ses
+// propres onglets : un groupe s'ajoute tout entier.
+function laBarrePeutAccueillir(cibleId, sourceId) {
+    const toutes = getStoredFloatingToolbars();
+    const cible = toutes.find(t => t && t.id === cibleId);
+    const source = toutes.find(t => t && t.id === sourceId);
+    if (!cible || !source || cible.id === source.id || cible.dans || source.dans) return false;
+    if (source.id === 'system-toolbar-main') return false;
+    return lesOngletsDe(cible, toutes).length + lesOngletsDe(source, toutes).length <= ongletsAuPlusDans(cible);
+}
+window.laBarrePeutAccueillir = laBarrePeutAccueillir;
+
+function reunirLesBarres(sourceId, cibleId) {
+    if (!laBarrePeutAccueillir(cibleId, sourceId)) return false;
+    const toutes = getStoredFloatingToolbars();
+    const cible = toutes.find(t => t.id === cibleId);
+    const source = toutes.find(t => t.id === sourceId);
+    const venues = lesOngletsDe(source, toutes);
+    cible.onglets = (cible.onglets || []).concat(venues.map(t => t.id));
+    venues.forEach(t => {
+        t.dans = cible.id;
+        delete t.onglets;
+        delete t.ongletActif;
+        t.minimized = false;
+    });
+    // ON OUVRE CE QU'ON VIENT DE DÉPOSER : c'est ce qu'on a en main, et le
+    // voir apparaître dit que le geste a pris.
+    cible.ongletActif = source.ongletActif || source.id;
+    saveStoredFloatingToolbars(toutes);
+    renderFloatingToolbars();
+    return true;
+}
+window.reunirLesBarres = reunirLesBarres;
+
+// Retirer un onglet : il redevient une barre seule, posée en (x, y). Si c'est
+// la barre hôte qu'on tire hors de son propre groupe, la première invitée
+// reprend la maison — sa place, sa réduction et les autres invitées.
+function separerLOnglet(id, x, y) {
+    const toutes = getStoredFloatingToolbars();
+    const t = toutes.find(b => b && b.id === id);
+    if (!t || t.id === 'system-toolbar-main') return false;
+    const pose = (b) => {
+        if (typeof x === 'number') b.x = Math.max(0, Math.round(x));
+        if (typeof y === 'number') b.y = Math.max(0, Math.round(y));
+    };
+    if (t.dans) {
+        const hote = toutes.find(b => b.id === t.dans);
+        if (hote) {
+            hote.onglets = (hote.onglets || []).filter(o => o !== id);
+            if (hote.ongletActif === id) hote.ongletActif = hote.id;
+        }
+        delete t.dans;
+        // Posée à côté de son ancienne hôte quand on ne dit pas où : on la
+        // voit sortir, au lieu qu'elle reparaisse à l'autre bout de l'écran.
+        if (typeof x !== 'number' && hote) { t.x = (hote.x || 0) + 24; t.y = (hote.y || 0) + 24; }
+        t.minimized = false;
+        pose(t);
+    } else if (Array.isArray(t.onglets) && t.onglets.length) {
+        const heritiere = toutes.find(b => b.id === t.onglets[0]);
+        if (!heritiere) return false;
+        delete heritiere.dans;
+        heritiere.onglets = t.onglets.slice(1);
+        heritiere.onglets.forEach(o => { const b = toutes.find(z => z.id === o); if (b) b.dans = heritiere.id; });
+        heritiere.ongletActif = t.ongletActif && t.ongletActif !== t.id ? t.ongletActif : heritiere.id;
+        heritiere.x = t.x; heritiere.y = t.y;
+        heritiere.minimized = !!t.minimized;
+        delete t.onglets;
+        delete t.ongletActif;
+        if (typeof x !== 'number') { t.x = (t.x || 0) + 24; t.y = (t.y || 0) + 24; }
+        t.minimized = false;
+        pose(t);
+    } else {
+        return false;
+    }
+    accorderLesOnglets(toutes);
+    saveStoredFloatingToolbars(toutes);
+    renderFloatingToolbars();
+    return true;
+}
+window.separerLOnglet = separerLOnglet;
+
+function ouvrirLOnglet(hoteId, id) {
+    const toutes = getStoredFloatingToolbars();
+    const hote = toutes.find(b => b && b.id === hoteId);
+    if (!hote || !lesOngletsDe(hote, toutes).some(b => b.id === id)) return false;
+    if (hote.ongletActif === id || (!hote.ongletActif && id === hote.id)) return true;
+    hote.ongletActif = id;
+    saveStoredFloatingToolbars(toutes);
+    renderFloatingToolbars();
+    return true;
+}
+window.ouvrirLOnglet = ouvrirLOnglet;
+
+// Supprimer la barre de l'onglet ouvert, pas tout le groupe : la corbeille
+// des réglages vise ce qu'on a sous les yeux.
+function supprimerLaBarre(id) {
+    const toutes = getStoredFloatingToolbars();
+    const t = toutes.find(b => b && b.id === id);
+    if (!t || t.protected) return false;
+    if (Array.isArray(t.onglets) && t.onglets.length) {
+        separerLOnglet(id);
+    }
+    const restantes = getStoredFloatingToolbars().filter(b => b && b.id !== id);
+    accorderLesOnglets(restantes);
+    saveStoredFloatingToolbars(restantes);
+    renderFloatingToolbars();
+    return true;
+}
+
+// LE VISAGE D'UN ONGLET : l'icône que le professeur a choisie pour sa barre,
+// sinon celle de son premier outil — c'est ce qu'il reconnaîtra. La colonne
+// garde la grille des outils.
+const ICONE_DE_LA_COLONNE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
+    + ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    + '<path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>'
+    + '<path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>';
+
+function nomDeLaBarre(b) {
+    if (!b) return '';
+    if (b.id === 'system-toolbar-main') return 'Outils';
+    return (b.name || '').trim() || 'Barre sans nom';
+}
+window.nomDeLaBarre = nomDeLaBarre;
+
+function iconeDeLaBarre(b, icones) {
+    if (!b) return '';
+    if (b.id === 'system-toolbar-main') return ICONE_DE_LA_COLONNE;
+    if (b.iconIndex && icones && icones[b.iconIndex]) return icones[b.iconIndex];
+    const premier = (b.items || []).find(i => i && i !== 'separator-bar');
+    const source = premier && typeof getPluginSourceButton === 'function' ? getPluginSourceButton(premier) : null;
+    const svg = source && source.querySelector('svg');
+    return svg ? svg.outerHTML : (icones ? icones[0] : '');
+}
+
+// La couleur d'un onglet est celle de la bordure que le professeur a donnée à
+// sa barre : c'est par elle qu'il la distinguait déjà.
+const COULEURS_D_ONGLET = {
+    blue: '#3f6ee6', green: '#37ab73', purple: '#6a53e2', amber: '#d38522',
+    pink: '#c1467f', slate: '#5a768f', teal: '#249c92'
+};
+
+function effacerLesCiblesDOnglet() {
+    document.querySelectorAll('.cible-d-onglet, .cible-pleine, .tenue-pour-onglet')
+        .forEach(b => b.classList.remove('cible-d-onglet', 'cible-pleine', 'tenue-pour-onglet'));
+}
+
+// QUELLE BARRE LE DOIGT VISE-T-IL ? Celle dont le TITRE est sous lui — la
+// prise et la rangée d'onglets, avec huit pixels de marge, car on vise mal au
+// doigt sur un tableau. Une barre pleine se signale autrement : on voit
+// qu'elle refuse avant de lâcher, au lieu de lâcher pour rien.
+function laCibleDOngletSous(tenue, x, y) {
+    effacerLesCiblesDOnglet();
+    if (!tenue || tenue.id === 'system-toolbar-main') return null;
+    const autres = Array.from(document.querySelectorAll('#custom-bars-container .custom-toolbar'))
+        .filter(b => b !== tenue && b.style.display !== 'none' && !b.classList.contains('minimized'));
+    const M = 8;
+    for (const b of autres) {
+        const r = b.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        const titre = b.querySelector('.cbar-onglets') || b.querySelector('.cbar-head');
+        const rt = titre ? titre.getBoundingClientRect() : null;
+        const bas = rt && rt.height ? rt.bottom : r.top + 28;
+        if (x < r.left - M || x > r.right + M || y < r.top - M || y > bas + M) continue;
+        const peut = laBarrePeutAccueillir(b.id, tenue.id);
+        b.classList.add(peut ? 'cible-d-onglet' : 'cible-pleine');
+        tenue.classList.add('tenue-pour-onglet');
+        return { id: b.id, peut };
+    }
+    return null;
+}
+
+function fabriquerLesOnglets(bar, hote, membres, contenu, icones) {
+    const rangee = document.createElement('div');
+    rangee.className = 'cbar-onglets';
+    rangee.setAttribute('role', 'tablist');
+    membres.forEach(m => {
+        const o = document.createElement('button');
+        o.type = 'button';
+        o.className = 'cbar-onglet';
+        o.dataset.ongletId = m.id;
+        o.setAttribute('role', 'tab');
+        const ouvert = m.id === contenu.id;
+        o.setAttribute('aria-selected', ouvert ? 'true' : 'false');
+        o.classList.toggle('ouvert', ouvert);
+        const nom = nomDeLaBarre(m);
+        o.setAttribute('aria-label', nom);
+        // L'INFOBULLE DIT LE GESTE. Personne ne devine qu'un onglet se tire.
+        o.setAttribute('data-tooltip', m.id === 'system-toolbar-main' ? nom : nom + ' — tirez-le pour le sortir');
+        o.style.setProperty('--onglet-couleur', COULEURS_D_ONGLET[m.borderPalette] || 'var(--accent)');
+        o.innerHTML = iconeDeLaBarre(m, icones);
+        brancherLOnglet(o, hote, m);
+        rangee.appendChild(o);
+    });
+    return rangee;
+}
+
+function brancherLOnglet(o, hote, m) {
+    // Au clavier, il n'y a ni pointeur ni glisser : Entrée ouvre l'onglet.
+    o.addEventListener('click', (e) => { if (e.detail === 0) ouvrirLOnglet(hote.id, m.id); });
+    o.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const x0 = e.clientX, y0 = e.clientY, pid = e.pointerId;
+        const peutSortir = m.id !== 'system-toolbar-main';
+        let fini = false;
+        try { o.setPointerCapture(pid); } catch (err) { /* rien à retenir */ }
+        const nettoyer = () => {
+            document.removeEventListener('pointermove', bouge);
+            document.removeEventListener('pointerup', lache);
+            document.removeEventListener('pointercancel', annule);
+        };
+        const bouge = (ev) => {
+            if (fini || ev.pointerId !== pid || !peutSortir) return;
+            if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < DISTANCE_POUR_SORTIR_UN_ONGLET) return;
+            fini = true;
+            nettoyer();
+            // La barre sortie se pose sous le doigt, tenue par sa prise.
+            const bac = document.getElementById('custom-bars-container');
+            const rb = bac ? bac.getBoundingClientRect() : { left: 0, top: 0 };
+            if (!separerLOnglet(m.id, ev.clientX - rb.left - 30, ev.clientY - rb.top - 11)) return;
+            const sortie = document.getElementById(m.id);
+            if (sortie && typeof sortie._commencerLeGlisser === 'function') {
+                sortie._commencerLeGlisser(ev.clientX, ev.clientY, pid);
+            }
+        };
+        const lache = (ev) => {
+            if (ev.pointerId !== pid || fini) return;
+            fini = true;
+            nettoyer();
+            ouvrirLOnglet(hote.id, m.id);
+        };
+        const annule = (ev) => { if (ev.pointerId === pid) { fini = true; nettoyer(); } };
+        document.addEventListener('pointermove', bouge);
+        document.addEventListener('pointerup', lache);
+        document.addEventListener('pointercancel', annule);
+    });
+}
+
 function renderFloatingToolbar(toolbar) {
     const container = document.getElementById('custom-bars-container');
     if (!container) return;
+    // UNE INVITÉE SE DESSINE CHEZ SON HÔTE, jamais seule à côté.
+    if (toolbar.dans) return;
+    const toutesLesBarres = getStoredFloatingToolbars();
+    const membres = lesOngletsDe(toolbar, toutesLesBarres);
+    // CE QUE MONTRE LA BARRE, c'est l'onglet ouvert : ses outils, et c'est
+    // à LUI qu'iront un outil déposé, un outil retiré, la composition.
+    const contenu = membres.find(m => m.id === toolbar.ongletActif) || toolbar;
 
     const bar = document.createElement('div');
     bar.className = 'custom-toolbar';
@@ -32757,14 +33332,7 @@ function renderFloatingToolbar(toolbar) {
 
 
     // ICÔNES DISPONIBLES POUR LA MINIMISATION
-    const ICONS = [
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>',
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path><path d="M2 2l7.586 7.586"></path><circle cx="11" cy="11" r="2"></circle></svg>',
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>',
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>',
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a10 10 0 0 1 10 10 10 10 0 0 1-10 10V2z" fill="currentColor" fill-opacity="0.3"></path></svg>'
-    ];
+    const ICONS = ICONES_DE_BARRE;
     let currentIconIndex = toolbar.iconIndex || 0;
 
     const footerSection = document.createElement('div');
@@ -32852,7 +33420,7 @@ function renderFloatingToolbar(toolbar) {
         e.stopPropagation();
         menu.classList.remove('active');
         bar.classList.remove('reglages-ouverts');
-        ouvrirLeCompositeurDeBarre(toolbar.id);
+        ouvrirLeCompositeurDeBarre(contenu.id);
     });
     footerSection.appendChild(composerBtn);
 
@@ -32860,18 +33428,16 @@ function renderFloatingToolbar(toolbar) {
     rightContainer.style.display = 'flex';
     rightContainer.style.gap = '4px';
 
-    if (!toolbar.protected) {
+    if (!contenu.protected) {
         const deleteBtn = document.createElement('button');
         deleteBtn.type = 'button';
-        deleteBtn.title = 'Supprimer la barre';
+        deleteBtn.title = membres.length > 1 ? 'Supprimer cet onglet' : 'Supprimer la barre';
         deleteBtn.style.cssText = 'width:32px; height:32px; border-radius:8px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#d63031; background:rgba(214,48,49,0.1); border:none;';
         deleteBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
 
         deleteBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            const toolbars = getStoredFloatingToolbars();
-            saveStoredFloatingToolbars(toolbars.filter(t => t.id !== toolbar.id));
-            renderFloatingToolbars();
+            supprimerLaBarre(contenu.id);
         });
         rightContainer.appendChild(deleteBtn);
     }
@@ -32981,25 +33547,59 @@ function renderFloatingToolbar(toolbar) {
 
     const pool = document.createElement('div');
     pool.className = 'cwrap';
-    pool.dataset.toolbarId = toolbar.id;
+    pool.dataset.toolbarId = contenu.id;
+    const contenuItems = Array.isArray(contenu.items) ? contenu.items : [];
 
-    if (toolbar.items.length === 0) {
+    if (contenuItems.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'fav-empty-text';
         empty.textContent = 'Déposez des outils ici';
         pool.appendChild(empty);
+    } else if (laColonneEstEnFamilles(contenu)) {
+        // LA COLONNE EN FAMILLES : les mêmes boutons, rangés sous leurs noms.
+        pool.dataset.enFamilles = 'oui';
+        let rangCourant = -1;
+        let dernierTrace = null;
+        rangerEnFamilles(contenuItems).forEach(({ id: toolId, index, rang }) => {
+            const sourceBtn = getPluginSourceButton(toolId);
+            if (!sourceBtn) return;
+            const clone = clonePluginButton(sourceBtn, toolId);
+            if (!clone) return;
+            if (rang >= 0 && rang !== rangCourant) pool.appendChild(fabriquerLeFilet(rang));
+            rangCourant = rang;
+            clone.dataset.dragSourceKind = 'floating-toolbar';
+            clone.dataset.dragSourceToolbarId = contenu.id;
+            clone.dataset.dragSourceToolId = toolId;
+            clone.dataset.indexItem = String(index);
+            if (rang === 2) {
+                clone.dataset.familleOutil = 'tracer';
+                clone.addEventListener('click', () => retenirLeTrace(toolId));
+                dernierTrace = clone;
+            }
+            clone.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                if (typeof draggedPluginTool !== 'undefined' && draggedPluginTool) return;
+                if (!contenu.protected) removePluginFromFloatingToolbar(contenu.id, toolId);
+            });
+            pool.appendChild(clone);
+        });
+        const traces = pool.querySelectorAll('[data-famille-outil="tracer"]').length;
+        if (dernierTrace && traces > TRACES_GARDES_REPLIES) {
+            dernierTrace.after(fabriquerLeBoutonDuPli());
+        }
+        appliquerLePliDeLaGeometrie(pool);
     } else {
-        toolbar.items.forEach(toolId => {
+        contenuItems.forEach(toolId => {
             if (toolId === 'separator-bar') {
                 const sep = document.createElement('div');
                 sep.style.cssText = 'width: 100%; height: 2px; background: rgba(0,0,0,0.1); margin: 4px 0; border-radius: 1px; flex-shrink: 0;';
                 sep.dataset.dragSourceKind = 'floating-toolbar';
-                sep.dataset.dragSourceToolbarId = toolbar.id;
+                sep.dataset.dragSourceToolbarId = contenu.id;
                 sep.dataset.dragSourceToolId = toolId;
                 sep.addEventListener('contextmenu', (e) => {
                     e.preventDefault();
                     if (typeof draggedPluginTool !== 'undefined' && draggedPluginTool) return;
-                    if (!toolbar.protected) removePluginFromFloatingToolbar(toolbar.id, toolId);
+                    if (!contenu.protected) removePluginFromFloatingToolbar(contenu.id, toolId);
                 });
                 pool.appendChild(sep);
                 return;
@@ -33010,13 +33610,13 @@ function renderFloatingToolbar(toolbar) {
             const clone = clonePluginButton(sourceBtn, toolId);
             if (!clone) return;
             clone.dataset.dragSourceKind = 'floating-toolbar';
-            clone.dataset.dragSourceToolbarId = toolbar.id;
+            clone.dataset.dragSourceToolbarId = contenu.id;
             clone.dataset.dragSourceToolId = toolId;
             clone.addEventListener('contextmenu', (e) => {
                 e.preventDefault();
                 if (typeof draggedPluginTool !== 'undefined' && draggedPluginTool) return;
-                if (!toolbar.protected) {
-                    removePluginFromFloatingToolbar(toolbar.id, toolId);
+                if (!contenu.protected) {
+                    removePluginFromFloatingToolbar(contenu.id, toolId);
                 }
             });
             pool.appendChild(clone);
@@ -33028,7 +33628,12 @@ function renderFloatingToolbar(toolbar) {
     // flottante, dont l'ordre appartient à celui qui l'a rangée. On coupe donc
     // d'après SON contenu : tout ce qui vient après la gomme et le pointeur
     // laser, les derniers gestes du quotidien.
-    marquerLaSuiteDeLaBarre(pool, toolbar);
+    marquerLaSuiteDeLaBarre(pool, contenu);
+
+    // LA RANGÉE DES ONGLETS, seulement s'il y en a deux. Elle se pose sous la
+    // prise et non dedans : la prise garde ses deux boutons à ses bouts, et
+    // les onglets ont toute la largeur.
+    const rangee = membres.length > 1 ? fabriquerLesOnglets(bar, toolbar, membres, contenu, ICONS) : null;
 
     const resizer = document.createElement('div');
     resizer.className = 'custom-resizer';
@@ -33036,6 +33641,7 @@ function renderFloatingToolbar(toolbar) {
 
     bar.appendChild(head);
     bar.appendChild(menu);
+    if (rangee) { bar.appendChild(rangee); bar.classList.add('a-des-onglets'); }
     bar.appendChild(pool);
     bar.appendChild(resizer);
     container.appendChild(bar);
@@ -33081,11 +33687,25 @@ function renderFloatingToolbar(toolbar) {
 
         bar.style.left = `${newX}px`;
         bar.style.top = `${newY}px`;
+        cibleDOnglet = laCibleDOngletSous(bar, e.clientX, e.clientY);
     };
+
+    // LA BARRE QU'ON TIENT VISE UNE AUTRE BARRE PAR SON TITRE. Le titre, et
+    // non toute la barre : en rangeant le tableau, on passe sans cesse une
+    // barre par-dessus une autre, et l'on ne veut pas les réunir chaque fois.
+    // C'est la place du doigt qui compte, pas celle de la barre tenue.
+    let cibleDOnglet = null;
 
     const stopBar = () => {
         if (!isDraggingBar) return;
         isDraggingBar = false;
+        // UNE BARRE REFUSÉE REPART D'OÙ ELLE VENAIT. Lâchée sur le titre d'une
+        // barre pleine, elle restait posée dessus et en cachait les onglets :
+        // le refus laissait un tableau plus encombré qu'avant le geste.
+        if (cibleDOnglet && !cibleDOnglet.peut) {
+            bar.style.left = `${initialLeft}px`;
+            bar.style.top = `${initialTop}px`;
+        }
         const toolbars = getStoredFloatingToolbars();
         const current = toolbars.find(entry => entry.id === toolbar.id);
         if (current) {
@@ -33095,6 +33715,13 @@ function renderFloatingToolbar(toolbar) {
         }
         document.removeEventListener('pointermove', moveBar);
         document.removeEventListener('pointerup', stopBar);
+        const cible = cibleDOnglet;
+        cibleDOnglet = null;
+        effacerLesCiblesDOnglet();
+        if (cible && cible.peut) {
+            reunirLesBarres(toolbar.id, cible.id);
+            return;
+        }
         // LA COLONNE DIT OÙ ON L'A LÂCHÉE : à un bord, détachée. C'est le
         // geste qui la fait « passer de l'un à l'autre facilement ».
         if (toolbar.id === 'system-toolbar-main'
@@ -33103,16 +33730,24 @@ function renderFloatingToolbar(toolbar) {
         }
     };
 
-    head.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0 || e.target.closest('.c-action')) return;
+    // Prendre la barre au point (x, y). Sert à la prise, et à l'onglet qu'on
+    // vient de tirer hors de son groupe : il ne faut pas le lâcher et le
+    // reprendre, il continue de suivre le doigt.
+    const commencerLeGlisser = (x, y, pointerId) => {
         isDraggingBar = true;
-        startX = e.clientX;
-        startY = e.clientY;
+        startX = x;
+        startY = y;
         initialLeft = bar.offsetLeft;
         initialTop = bar.offsetTop;
-        head.setPointerCapture(e.pointerId);
+        try { head.setPointerCapture(pointerId); } catch (err) { /* doigt déjà levé */ }
         document.addEventListener('pointermove', moveBar);
         document.addEventListener('pointerup', stopBar);
+    };
+    bar._commencerLeGlisser = commencerLeGlisser;
+
+    head.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || e.target.closest('.c-action')) return;
+        commencerLeGlisser(e.clientX, e.clientY, e.pointerId);
         e.preventDefault();
     });
 
@@ -33632,8 +34267,12 @@ function renderFloatingToolbars() {
     if (typeof remonterLesGestesDuQuotidien === 'function') remonterLesGestesDuQuotidien();
     if (typeof retirerLaVisionneuseDeLaBarre === 'function') retirerLaVisionneuseDeLaBarre();
 
+    const accordees = getStoredFloatingToolbars();
+    if (accorderLesOnglets(accordees)) saveStoredFloatingToolbars(accordees);
+
     container.innerHTML = '';
     getStoredFloatingToolbars().forEach(toolbar => renderFloatingToolbar(toolbar));
+    majLesBarresRangeesDansLaBande();
 }
 
 let pluginSearchMatches = [];
@@ -35662,6 +36301,11 @@ function quitterLaPresentation() {
     // Le rail s'en va avec la projection, et l'effacement ne lui survit pas.
     if (typeof oublierLEffacementDuRail === 'function') oublierLEffacementDuRail();
     if (typeof poserLeRail === 'function') poserLeRail();
+    // ON QUITTE LA PAGE : LE CACHE RESTE AVEC ELLE. « Lorsque je quitte cette
+    // image, le mode carré blanc y est à nouveau. » Le rectangle blanc ne sert
+    // qu'à couvrir une page ; revenu au tableau, on y aurait posé des carrés
+    // blancs sans le savoir. En dernier : la page a fini de partir.
+    rangerLeCacheBlanc();
     if (typeof draw === 'function') draw();
     return true;
 }
@@ -58971,7 +59615,8 @@ window.addEventListener('load', () => {
         const favoris = lesOutils().filter(estEpingle).length;
         const entrees = [
             { cat: 'fav', nom: 'Favoris', n: favoris },
-            { cat: 'tout', nom: 'Tout', n: lesOutils().length }
+            { cat: 'tout', nom: 'Tout', n: lesOutils().length },
+            { cat: 'barres', nom: 'Mes barres', n: lesBarresAMoi().length }
         ].concat(lesFamilles().map(f => ({
             cat: f.cat, nom: NOMS_DE_FAMILLE[f.cat] || f.cat, n: f.n
         })));
@@ -59012,9 +59657,9 @@ window.addEventListener('load', () => {
                 remplir(boite);
             });
             colonne.appendChild(b);
-            // Un trait après « Tout » : les deux premières ne sont pas des
-            // familles, ce sont des façons de regarder.
-            if (i === 1) {
+            // Un trait après « Mes barres » : les trois premières ne sont pas
+            // des familles, ce sont des façons de regarder.
+            if (i === 2) {
                 const t = document.createElement('span');
                 t.className = 'cat-trait';
                 colonne.appendChild(t);
@@ -59027,6 +59672,10 @@ window.addEventListener('load', () => {
         const titre = boite.querySelector('.cat-titre');
         const combien = boite.querySelector('.cat-combien');
         if (!grille) return;
+        if (familleChoisie === 'barres' && !recherche) {
+            dessinerMesBarres(boite, grille, titre, combien);
+            return;
+        }
         const vus = retenus();
 
         if (titre) {
@@ -59150,6 +59799,165 @@ window.addEventListener('load', () => {
             case_.appendChild(plus);
 
             grille.appendChild(case_);
+        });
+    }
+
+    // « MES BARRES » : RÉUNIR ET SÉPARER SANS GLISSER.
+    //
+    // Glisser une barre sur le titre d'une autre, c'est le geste vif ; au
+    // doigt, sur un TBI, il est imprécis — la cible fait trente pixels de
+    // haut, et la main cache ce qu'on vise. Le catalogue en donne donc le
+    // chemin posé : chaque groupe avec ses onglets, et des boutons qui disent
+    // ce qu'ils font. Ce sont les MÊMES fonctions que le glisser, pas une
+    // seconde mécanique : les mêmes refus, la même limite d'onglets.
+    const LA_COLONNE = 'system-toolbar-main';
+    const lesBarresStockees = () => (typeof getStoredFloatingToolbars === 'function')
+        ? getStoredFloatingToolbars() : [];
+    // Les barres du professeur : toutes, sauf la colonne de l'application.
+    const lesBarresAMoi = () => lesBarresStockees().filter(b => b.id !== LA_COLONNE);
+    const nomDUnGroupe = (b, toutes) => b.id === LA_COLONNE
+        ? 'La colonne'
+        : window.lesOngletsDe(b, toutes).map(window.nomDeLaBarre).join(' · ');
+
+    function dessinerMesBarres(boite, grille, titre, combien) {
+        const toutes = lesBarresStockees();
+        const miennes = toutes.filter(b => b.id !== LA_COLONNE);
+        if (titre) titre.textContent = 'Mes barres';
+        if (combien) {
+            combien.textContent = miennes.length + (miennes.length > 1 ? ' barres' : ' barre');
+        }
+        grille.innerHTML = '';
+        if (!miennes.length) {
+            const vide = document.createElement('p');
+            vide.className = 'cat-vide';
+            vide.textContent = 'Vous n\'avez pas encore de barre. Le + d\'un outil en crée une.';
+            grille.appendChild(vide);
+            return;
+        }
+        // Un groupe par hôte. La colonne n'apparaît que si elle accueille
+        // des onglets : sinon il n'y a rien à y séparer, et la joindre à
+        // une autre est refusé.
+        const hotes = toutes.filter(b => !b.dans
+            && (b.id !== LA_COLONNE || window.lesOngletsDe(b, toutes).length > 1));
+        const refaire = () => remplir(boite);
+
+        hotes.forEach(hote => {
+            const membres = window.lesOngletsDe(hote, toutes);
+            const groupe = document.createElement('div');
+            groupe.className = 'cat-groupe';
+            groupe.dataset.groupe = hote.id;
+
+            const tete = document.createElement('div');
+            tete.className = 'cat-groupe-tete';
+            const nom = document.createElement('span');
+            nom.className = 'cat-groupe-nom';
+            nom.textContent = nomDUnGroupe(hote, toutes);
+            const etat = document.createElement('span');
+            etat.className = 'cat-groupe-etat';
+            etat.textContent = hote.id === LA_COLONNE ? ''
+                : hote.minimized ? 'rangée dans la bande' : 'sur le tableau';
+            tete.append(nom, etat);
+
+            const actions = document.createElement('div');
+            actions.className = 'cat-groupe-actions';
+            const bouton = (texte, classe, quoi) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'cat-groupe-btn ' + classe;
+                b.textContent = texte;
+                b.addEventListener('click', (e) => { e.stopPropagation(); quoi(b); });
+                actions.appendChild(b);
+                return b;
+            };
+
+            if (hote.id !== LA_COLONNE) {
+                if (hote.minimized) {
+                    bouton('Afficher', 'cat-afficher', () => {
+                        restoreFloatingToolbar(hote.id);
+                        refaire();
+                    });
+                } else {
+                    bouton('Ranger', 'cat-ranger', () => {
+                        minimizeFloatingToolbar(document.getElementById(hote.id));
+                        refaire();
+                    });
+                }
+                const cibles = toutes.filter(c => !c.dans && c.id !== hote.id
+                    && window.laBarrePeutAccueillir(c.id, hote.id));
+                if (cibles.length) {
+                    bouton('Joindre à…', 'cat-joindre', (b) => {
+                        const dejaLa = actions.querySelector('.cat-barres');
+                        fermerLesMenus();
+                        if (dejaLa) return;
+                        const menu = document.createElement('div');
+                        menu.className = 'cat-barres';
+                        const t = document.createElement('span');
+                        t.className = 'cat-barres-titre';
+                        t.textContent = 'Devenir un onglet de…';
+                        menu.appendChild(t);
+                        cibles.forEach(c => {
+                            const l = document.createElement('button');
+                            l.type = 'button';
+                            l.className = 'cat-barre';
+                            l.dataset.cible = c.id;
+                            l.textContent = nomDUnGroupe(c, toutes);
+                            l.addEventListener('click', (e) => {
+                                e.stopPropagation();
+                                window.reunirLesBarres(hote.id, c.id);
+                                refaire();
+                                if (typeof showToast === 'function') {
+                                    showToast('Réunie en onglets : on la sépare d\'ici, ou en tirant son onglet');
+                                }
+                            });
+                            menu.appendChild(l);
+                        });
+                        actions.appendChild(menu);
+                        b.setAttribute('aria-expanded', 'true');
+                    });
+                }
+            }
+            tete.appendChild(actions);
+            groupe.appendChild(tete);
+
+            const liste = document.createElement('div');
+            liste.className = 'cat-groupe-onglets';
+            membres.forEach(m => {
+                const ligne = document.createElement('div');
+                ligne.className = 'cat-onglet-ligne';
+                ligne.dataset.onglet = m.id;
+                const icone = document.createElement('span');
+                icone.className = 'cat-onglet-icone';
+                // Des « const » du même fichier : on les nomme, « window »
+                // ne les porte pas.
+                icone.innerHTML = m.id === LA_COLONNE ? ICONE_DE_LA_COLONNE
+                    : iconeDeLaBarre(m, ICONES_DE_BARRE);
+                const n = document.createElement('span');
+                n.className = 'cat-onglet-nom';
+                n.textContent = window.nomDeLaBarre(m);
+                const compte = document.createElement('span');
+                compte.className = 'cat-onglet-compte';
+                const k = (m.items || []).length;
+                compte.textContent = k + (k > 1 ? ' outils' : ' outil');
+                ligne.append(icone, n, compte);
+                // On sépare tout onglet d'un groupe, sauf « Outils » : la
+                // colonne garde sa place de premier onglet.
+                if (membres.length > 1 && m.id !== LA_COLONNE) {
+                    const s = document.createElement('button');
+                    s.type = 'button';
+                    s.className = 'cat-groupe-btn cat-separer';
+                    s.textContent = 'Séparer';
+                    s.setAttribute('aria-label', 'Séparer l\'onglet ' + window.nomDeLaBarre(m));
+                    s.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        window.separerLOnglet(m.id);
+                        refaire();
+                    });
+                    ligne.appendChild(s);
+                }
+                liste.appendChild(ligne);
+            });
+            groupe.appendChild(liste);
+            grille.appendChild(groupe);
         });
     }
 
@@ -60422,6 +61230,8 @@ window.addEventListener('load', () => {
             }
         }
         suivreLEtatDesPages();
+        // LES BARRES RÉDUITES AUSSI : la bande peut naître après elles.
+        if (typeof window.majLesBarresRangeesDansLaBande === 'function') window.majLesBarresRangeesDansLaBande();
         // LES INSTRUMENTS AVANT LES ÉPINGLES : leur largeur décide de ce qui
         // reste aux épingles.
         if (typeof window.poserLesInstruments === 'function') window.poserLesInstruments();

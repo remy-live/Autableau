@@ -973,6 +973,165 @@ html {
     cursor: grabbing;
 }
 
+/* ===========================================================
+   LES ONGLETS D'UNE BARRE (voir « DES BARRES EN ONGLETS »)
+   Une rangée sous la prise, un onglet par barre réunie. Ils se
+   partagent la largeur de la barre : dans la colonne de cent pixels,
+   trois tiennent, et c'est la limite que le script impose.
+   « touch-action: none » : un onglet qu'on tire au doigt ne doit pas
+   faire défiler la page à la place.
+   =========================================================== */
+.custom-toolbar .cbar-onglets {
+    display: flex;
+    gap: 2px;
+    padding: 0 2px;
+    border-bottom: 1px solid var(--border);
+    min-width: 0;
+}
+
+.custom-toolbar .cbar-onglet {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 28px;
+    max-width: 48px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px 8px 0 0;
+    background: transparent;
+    color: var(--ink);
+    opacity: 0.7;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    touch-action: none;
+}
+
+.custom-toolbar .cbar-onglet svg {
+    width: 18px;
+    height: 18px;
+    pointer-events: none;
+}
+
+.custom-toolbar .cbar-onglet:hover { background: var(--accent-soft); opacity: 1; }
+
+.custom-toolbar .cbar-onglet.ouvert {
+    background: var(--accent-soft);
+    color: var(--accent);
+    opacity: 1;
+}
+
+/* Le trait de couleur dit QUELLE barre est ouverte : c'est la couleur de
+   bordure que le professeur lui avait donnée. */
+.custom-toolbar .cbar-onglet.ouvert::after {
+    content: '';
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: -1px;
+    height: 3px;
+    border-radius: 2px 2px 0 0;
+    background: var(--onglet-couleur, var(--accent));
+}
+
+/* LA BARRE VISÉE LE DIT AVANT QU'ON LÂCHE. Personne ne devine qu'on peut
+   déposer une barre sur une autre ; on l'apprend en voyant l'invitation
+   apparaître. Et une barre pleine refuse visiblement, au lieu qu'on lâche
+   pour rien. */
+.custom-toolbar.cible-d-onglet { outline: 2px solid var(--accent); outline-offset: 3px; }
+.custom-toolbar.cible-pleine { outline: 2px dashed #d63031; outline-offset: 3px; }
+
+.custom-toolbar.cible-d-onglet::before,
+.custom-toolbar.cible-pleine::before {
+    content: 'Lâchez : elle devient un onglet';
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 10px);
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 7px 11px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.custom-toolbar.cible-pleine::before {
+    content: 'Plus de place pour un onglet';
+    background: #c0392b;
+}
+
+.custom-toolbar.tenue-pour-onglet { opacity: 0.85; }
+
+/* LA COLONNE EN FAMILLES : un filet et un nom entre les groupes, sur toute
+   la largeur de la grille. Petit et pâle — c'est une aide à la lecture, pas
+   un bouton : l'œil doit glisser dessus pour aller aux outils. */
+#system-toolbar-main .cwrap > .famille-filet {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding: 6px 2px 1px;
+    border-top: 1px solid var(--border, #dfe6e9);
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--texte-doux, #636e72);
+    white-space: nowrap;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+#system-toolbar-main .cwrap > .famille-filet span { overflow: hidden; text-overflow: ellipsis; }
+
+/* La première famille n'a rien au-dessus d'elle à séparer. */
+#system-toolbar-main .cwrap > .famille-filet[data-famille="designer"] { border-top: 0; padding-top: 0; }
+
+/* « 7 de plus » : le bouton du pli, sur toute la largeur, sous le dernier
+   tracé. L'identifiant l'emporte sur la colonne dépliée, qui fait de chaque
+   bouton une ligne à nom. */
+#system-toolbar-main .cwrap > button.famille-plus {
+    grid-column: 1 / -1;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: auto !important;
+    min-width: 0;
+    height: 26px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--accent-soft, rgba(108, 92, 231, .1));
+    color: var(--accent-ink, #4b3fd0);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+#system-toolbar-main .cwrap > button.famille-plus::after { content: none !important; }
+
+/* Dépliée, « Replier » se fait discret : ce n'est plus ce qu'on cherche. */
+#system-toolbar-main .cwrap > button.famille-plus[aria-expanded="true"] {
+    height: 22px;
+    background: none;
+    color: var(--texte-doux, #636e72);
+    font-weight: 600;
+}
+
+body.disposition-nouvelle #system-toolbar-main .cwrap > .outil-replie { display: none !important; }
+
+/* Revenu à l'ancienne disposition sans recharger : les noms s'effacent. */
+body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-filet,
+body:not(.disposition-nouvelle) #system-toolbar-main .cwrap > .famille-plus { display: none !important; }
+
 .cgrip {
     color: #8f96a3;
     cursor: grab;
@@ -15927,6 +16086,73 @@ body.rail-en-place #exit-focus-cross { display: none; }
     color: var(--texte-doux, #636e72);
 }
 
+/* « MES BARRES » : un groupe par ligne entière, ses onglets dessous. */
+#catalogue .cat-groupe {
+    grid-column: 1 / -1;
+    border: 1px solid var(--border, #dfe6e9);
+    border-radius: 11px;
+    background: var(--surface-pleine, #ffffff);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+#catalogue .cat-groupe-tete {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+#catalogue .cat-groupe-nom { font-size: 13.5px; font-weight: 700; color: var(--texte, #2d3436); min-width: 0; }
+#catalogue .cat-groupe-etat { font-size: 11.5px; color: var(--texte-doux, #636e72); }
+
+#catalogue .cat-groupe-actions {
+    position: relative;
+    margin-left: auto;
+    display: flex;
+    gap: 6px;
+}
+
+#catalogue .cat-groupe-actions .cat-barres {
+    left: auto;
+    right: 0;
+    min-width: 210px;
+}
+
+#catalogue .cat-groupe-btn {
+    min-height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--border, #dfe6e9);
+    border-radius: 8px;
+    background: none;
+    color: var(--texte, #2d3436);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+#catalogue .cat-groupe-btn:hover { border-color: var(--accent, #6c5ce7); color: var(--accent, #6c5ce7); }
+
+#catalogue .cat-groupe-onglets { display: flex; flex-direction: column; gap: 2px; }
+
+#catalogue .cat-onglet-ligne {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 36px;
+    padding: 0 4px;
+    border-top: 1px solid var(--border, #dfe6e9);
+}
+
+#catalogue .cat-onglet-icone { display: flex; width: 18px; height: 18px; color: var(--texte-doux, #636e72); }
+#catalogue .cat-onglet-icone svg { width: 18px; height: 18px; }
+#catalogue .cat-onglet-nom { font-size: 12.5px; color: var(--texte, #2d3436); }
+#catalogue .cat-onglet-compte { font-size: 11px; color: var(--texte-doux, #636e72); font-variant-numeric: tabular-nums; }
+#catalogue .cat-onglet-ligne .cat-separer { margin-left: auto; min-height: 28px; }
+
 .dark-mode #catalogue .cat-n { background: rgba(223, 230, 233, .16); color: #b2bec3; }
 
 /* =========================================================================
@@ -16105,6 +16331,43 @@ body.disposition-nouvelle #bb-colonne {
 body.disposition-nouvelle.colonne-rangee #bb-colonne {
     display: inline-flex;
     color: var(--accent);
+}
+
+/* LES BARRES RÉDUITES SE RANGENT À CÔTÉ D'ELLE (« majLesBarresRangeesDansLaBande »).
+   Un trait de la couleur de la barre, et le nombre d'onglets quand c'est un
+   groupe : sans eux, deux barres réduites se ressemblent. */
+body.disposition-nouvelle .bb-barre-rangee {
+    position: relative;
+}
+
+body.disposition-nouvelle .bb-barre-rangee .bb-barre-trait {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 5px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--onglet-couleur, var(--accent));
+    pointer-events: none;
+}
+
+/* Une pastille pleine dans le coin : pâle, elle se perdait sur l'icône. */
+body.disposition-nouvelle .bb-barre-rangee .bb-barre-nombre {
+    position: absolute;
+    top: 1px;
+    right: -3px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 9.5px;
+    font-weight: 800;
+    line-height: 14px;
+    text-align: center;
+    pointer-events: none;
 }
 
 /* La bulle du zoom garde sa course et son chiffre ; la loupe dessinée en

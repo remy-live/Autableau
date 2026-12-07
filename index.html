@@ -6,8 +6,8 @@
     <!-- CETTE PAGE-CI NE SE GARDE PAS EN CACHE.
          « Le lecteur de dictée a deux étages » — il ne les avait plus depuis
          des heures, mais le navigateur servait une page d'avant. Tout le
-         dépôt est protégé par des numéros de version — « style.css?v=296 »,
-         « script.js?v=509 » — et ces numéros sont écrits DANS CETTE PAGE.
+         dépôt est protégé par des numéros de version — « style.css?v=297 »,
+         « script.js?v=510 » — et ces numéros sont écrits DANS CETTE PAGE.
          Gardée en cache, elle réclame les anciens fichiers : le mécanisme
          entier ne sert alors à rien, et l'on croit un correctif absent quand
          il est simplement pas encore reçu. La page se revalide donc à chaque
@@ -43,7 +43,7 @@
     <script src="./lib/localforage/localforage.min.js?v=1"></script>
     <script src="./lib/qrcode/qrcode.min.js?v=1"></script>
     <script src="./lib/fonts/nunito-base64.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=296">
+    <link rel="stylesheet" href="style.css?v=297">
 
     <!-- S'INSTALLER, POUR OUVRIR LES PDF DEPUIS WINDOWS.
          « Comment faire pour ouvrir un PDF par défaut avec Au Tableau, ou le
@@ -496,6 +496,32 @@
                 <path d="M7 15l5 5 5-5z" />
             </svg>
         </button>
+
+        <!-- DEVANT, DERRIÈRE — POUR UN DOCUMENT, ICI. « Il n'y a plus les
+             boutons d'avant et arrière-plan. » Ils vivent dans la barre de
+             style, qui s'efface quand on tient une image ou un PDF ; le
+             relais du volet du document était trop loin pour qui empile
+             quatre captures. Ils ne paraissent que lorsque la barre de style
+             ne les montre pas : jamais deux fois à l'écran. -->
+        <span id="quick-pile" style="display: contents;">
+        <div class="quick-pile-sep" style="width: 1px; height: 16px; background: #dfe6e9; margin: 0 2px;"></div>
+        <button class="btn-quick" id="btn-quick-devant" title="Mettre au premier plan">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="13" width="10" height="8" rx="1.5" opacity="0.45" />
+                <rect x="8" y="8" width="13" height="9" rx="1.5" />
+                <path d="M12 6.5V1.5M9.5 4l2.5-2.5L14.5 4" />
+            </svg>
+        </button>
+        <button class="btn-quick" id="btn-quick-derriere" title="Mettre à l'arrière-plan">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="11" y="13" width="10" height="8" rx="1.5" opacity="0.45" />
+                <rect x="3" y="8" width="13" height="9" rx="1.5" />
+                <path d="M12 1.5v5M9.5 4l2.5 2.5L14.5 4" />
+            </svg>
+        </button>
+        </span>
 
         <!-- UN LIEN SUR UNE FORME. « L'outil Texte ne permet pas de créer des
              liens cliquables. Pouvoir insérer un lien sur un texte ou sur une
@@ -4556,7 +4582,7 @@
     <!-- Le fond de carte du monde (Natural Earth, domaine public) est livré
          avec l'application : la géographie doit marcher sans connexion. -->
     <script src="./lib/maps/monde.js?v=1"></script>
-    <script src="script.js?v=509"></script>
+    <script src="script.js?v=510"></script>
     <script src="pc-figures.js?v=1"></script>
     <script src="plugin.js?v=142"></script>
     <script src="./lib/documents/documents.js?v=2"></script>

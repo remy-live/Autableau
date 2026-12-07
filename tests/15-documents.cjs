@@ -382,7 +382,7 @@ module.exports = async function (browser) {
         const dedans = (el) => Array.from(el.querySelectorAll('button, input[type=range]'))
             .map(b2 => b2.id).filter(Boolean);
         const propriete = (id) => /doc-(prec|suiv|page-num|volet|mode|grille|proportions|rogner|entiere|outil)|line-width|stamp-opacity|font-size|btn-color/.test(id);
-        const action = (id) => /quick-(lock|duplicate|rotate|flip-h|flip-v|delete)/.test(id);
+        const action = (id) => /quick-(lock|duplicate|rotate|flip-h|flip-v|devant|derriere|delete)/.test(id);
         const fixe = dedans(barreFixe), flot = dedans(flottant);
         const r = flottant.getBoundingClientRect();
         return {
@@ -419,8 +419,17 @@ module.exports = async function (browser) {
     r.verifie('et il reste large comme une barre, pas comme un panneau',
         partage.largeur <= 380 && partage.largeur <= partage.ecran / 3,
         JSON.stringify(partage));
+    // NEUF, ET PAS UN DE PLUS. « J'ai l'impression qu'il n'y a plus les
+    // boutons d'avant et arrière-plan. » Tenir un document efface la barre de
+    // style, et avec elle la pile : on empilait quatre captures sans pouvoir
+    // dire laquelle passe devant. « Premier plan » et « arrière-plan » sont
+    // des GESTES — ils changent la place de l'objet, pas son apparence —,
+    // ils ont donc leur place ici, et seulement quand la barre de style ne
+    // les montre pas. Le plafond passe de sept à neuf pour eux deux, et pour
+    // rien d'autre : la rangée et la largeur, contrôlées juste au-dessus,
+    // restent ce qui fait de ce menu une barre et non un panneau.
     r.verifie('le menu flottant reste court : rien que des gestes, une poignée',
-        partage.flottant.length <= 7, JSON.stringify(partage.flottant));
+        partage.flottant.length <= 9, JSON.stringify(partage.flottant));
 
     // ELLE NE CHANGE PAS DE BORD EN PLEIN ÉCRAN. « Pourquoi la barre du PDF va
     // une fois en haut, une fois en bas, selon qu'on mette les toolbars ou
