@@ -154,8 +154,10 @@ module.exports = async function (browser) {
     r.egal('tracer une zone à exporter laisse les bandes', zone, { rentrees: false, fenetre: true });
     await page.evaluate(() => document.getElementById('btn-cancel-export').click());
 
-    // 5b. PAS PENDANT UNE PROJECTION : la bande du bas y porte les flèches du
-    // document.
+    // 5b. PAS PENDANT UNE PROJECTION. La projection part bandes rentrées
+    // (« tout l'écran, comme Acrobat ») ; si l'enseignant rend la bande du
+    // bas d'un appui, c'est qu'il la veut — elle y porte la barre du
+    // document —, et un trait ne la renvoie pas.
     await page.evaluate(async ({ octets }) => {
         await poserPdfFeuilletable(new File([new Uint8Array(octets)], 'poly.pdf', { type: 'application/pdf' }));
         await new Promise(k => setTimeout(k, 1400));
@@ -164,13 +166,15 @@ module.exports = async function (browser) {
         basculerLePleinEcranDuDocument();
     }, { octets: Array.from(pdfA4(2)) });
     await page.waitForTimeout(1500);
+    await page.evaluate(() => { if (document.body.classList.contains('bandes-rentrees')) basculerLesBandes(); });
+    await page.waitForTimeout(600);
     await page.evaluate(() => setMode('freehand'));
     await trait(page, 500, 200);
     const projection = await page.evaluate(() => ({
         enProjection: etatDuPleinEcran() > 0,
         rentrees: document.body.classList.contains('bandes-rentrees')
     }));
-    r.egal('en projection, un trait laisse la bande du bas', projection, { enProjection: true, rentrees: false });
+    r.egal('en projection, la bande rendue à la main, un trait la laisse', projection, { enProjection: true, rentrees: false });
     await page.evaluate(() => basculerLePleinEcranDuDocument());
     await page.waitForTimeout(800);
 

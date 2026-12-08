@@ -7,7 +7,9 @@
 // Ce chapitre garde :
 //   1. que le volet ouvert ne cache plus la colonne : elle s'en écarte, sans
 //      que sa place enregistrée change, et la retrouve à la fermeture ;
-//   2. qu'en plein écran, la page s'écarte de la colonne écartée ;
+//   2. qu'en plein écran, où la page prend tout l'écran « comme Acrobat »,
+//      ni le volet ni la colonne rappelée ne la recadrent : ils flottent
+//      par-dessus, et la colonne rappelée s'écarte encore du volet ;
 //   3. qu'une colonne rangée à droite ne bouge pas ;
 //   4. qu'on peut prendre la colonne pendant que le volet est ouvert sans
 //      qu'elle saute sous le doigt, ni qu'elle enregistre l'écart ;
@@ -76,29 +78,34 @@ module.exports = async function (browser) {
     r.egal('volet refermé, elle revient exactement où elle était', ferme.gauche, avant.gauche);
 
     // =====================================================================
-    // 2. EN PLEIN ÉCRAN, LA PAGE S'ÉCARTE DE LA COLONNE ÉCARTÉE
+    // 2. EN PLEIN ÉCRAN, LA PAGE NE BOUGE PAS — VOLET ET COLONNE FLOTTENT
     // =====================================================================
+    //
+    // AVANT, la colonne restait en projection et la page s'écartait d'elle,
+    // puis du volet qui la poussait. « Il prend TOUT l'écran comme le fait
+    // Acrobat » : la colonne se range, la page a l'écran entier, et ce qu'on
+    // rappelle se pose par-dessus. Le principe du rail vaut toujours :
+    // montrer un meuble ne recadre pas la page devant la classe.
     await page.evaluate(() => basculerLePleinEcranDuDocument());
     await page.waitForTimeout(900);
-    const cadreAvant = await page.evaluate(() => cadreUtile().x);
-    await ouvrir(true);
-    // On mesure LA PAGE À L'ÉCRAN, et non le cadre qu'on lui calcule : le
-    // cadre se relit toujours juste, c'est la page qu'il faut avoir recadrée.
-    const plein = await page.evaluate(() => {
-        const c = document.getElementById('system-toolbar-main').getBoundingClientRect();
+    const PAGE = () => {
         const d = images[0];
-        const gauche = d.x * zoom + panX, largeur = d.w * zoom;
-        return { cadre: cadreUtile().x, colonne: Math.round(c.right),
-                 page: Math.round(gauche), depasse: Math.round(gauche + largeur - window.innerWidth) };
-    });
-    r.verifie('en plein écran, la page commence après la colonne écartée',
-        plein.cadre >= plein.colonne && plein.cadre > cadreAvant && plein.page >= plein.colonne,
-        JSON.stringify({ cadreAvant, ...plein }));
-    r.verifie('et elle est recadrée : elle ne déborde pas à droite de l’écran', plein.depasse <= 1,
-        JSON.stringify(plein));
+        return { cadre: cadreUtile().x, page: Math.round(d.x * zoom + panX), largeur: Math.round(d.w * zoom) };
+    };
+    const pageAvant = await page.evaluate(PAGE);
+    r.egal('en plein écran, le cadre part du bord gauche', pageAvant.cadre, 0);
+    await ouvrir(true);
+    const pageVolet = await page.evaluate(PAGE);
+    r.egal('le volet ouvert ne recadre pas la page', pageVolet, pageAvant);
+    await page.evaluate(() => rendreLesOutilsMaintenant());
+    await page.waitForTimeout(500);
+    const rappelee = await etat();
+    r.verifie('la colonne rappelée s’écarte encore du volet',
+        rappelee.bordDuVolet > 150 && rappelee.gauche >= rappelee.bordDuVolet, JSON.stringify(rappelee));
+    r.egal('et la page ne bouge toujours pas', await page.evaluate(PAGE), pageAvant);
     await ouvrir(false);
-    r.egal('et reprend sa place quand le volet se ferme',
-        await page.evaluate(() => cadreUtile().x), cadreAvant);
+    r.egal('volet refermé, la page est toujours où elle était',
+        await page.evaluate(PAGE), pageAvant);
     await page.evaluate(() => basculerLePleinEcranDuDocument());
     await page.waitForTimeout(700);
 

@@ -1,4 +1,4 @@
-// LA BASCULE DES BANDES, ET LA COLONNE QUI RESTE PENDANT LA PROJECTION
+// LA BASCULE DES BANDES, ET LA COLONNE PENDANT LA PROJECTION
 //
 //   « Quand on est en plein écran avec le pdf et qu'il y a le tiroir du bas,
 //     on ne voit pas la barre de style. Et quand on va en plein écran, on a
@@ -42,16 +42,15 @@
 // se rangent au-dessus.
 //
 // ─────────────────────────────────────────────────────────────────────────
-// LA COLONNE RESTE, ET ELLE NE PREND QU'UN BORD
+// LA PAGE PREND TOUT L'ÉCRAN, ET LA COLONNE REVIENT D'UN APPUI
 //
-// Elle partait au quai au début de chaque projection ; il restait, pour
-// écrire, trois boutons recopiés dans la barre du document. Trois, quand la
-// colonne en porte vingt — et sans la règle, ni le compas, ni la gomme.
-//
-// Elle reste donc, et la page se cadre À CÔTÉ d'elle : une réserve sur un
-// seul bord, celui où elle est. Rangée, elle rend tout ; à droite, la
-// réserve passe à droite ; détachée, elle flotte et ne réserve rien — c'est
-// alors à qui la pose de choisir ce qu'elle couvre.
+// La colonne était d'abord restée pendant la projection, et la page se
+// cadrait à côté d'elle. Puis : « quand on met le PDF en plein écran, il
+// prend TOUT l'écran comme Acrobat ; la barre d'outils se range, mais on
+// pourra la rappeler en cliquant ». La colonne se range donc, les bandes
+// rentrent, et le bouton « Outils » de la barre du document la rend
+// PAR-DESSUS la page : la page ne bouge plus jamais pour elle. Le crayon et
+// le texte restent à côté du cache blanc, colonne ou pas.
 //
 // CE QUE CE CHAPITRE NE GARDE PAS : l'aspect du chevron, ni la vitesse de
 // la glissière. Il garde ce qu'on peut faire, et où les choses se trouvent.
@@ -163,7 +162,7 @@ async function tirerLaColonne(page, x, y) {
 }
 
 module.exports = async function (browser) {
-    const r = creerRapport('La bascule des bandes et la colonne qui reste');
+    const r = creerRapport('La bascule des bandes et la colonne en projection');
     // DEUX CONTEXTES, ET C'EST MESURÉ. J'avais d'abord enchaîné les deux
     // dispositions dans la même page : le tableau laissé par la première
     // faisait paraître « Sauvegarde trouvée » au rechargement, en plein
@@ -286,31 +285,56 @@ module.exports = async function (browser) {
     await page.waitForTimeout(300);
 
     // =====================================================================
-    // LA COLONNE RESTE PENDANT LA PROJECTION
+    // LA PAGE PREND TOUT L'ÉCRAN, LA COLONNE REVIENT D'UN APPUI
     // =====================================================================
     //
+    // « Quand un PDF s'ouvre et qu'on le met en plein écran, il prend TOUT
+    //   l'écran comme le fait Acrobat ; la barre d'outils se range (mais on
+    //   pourra la rappeler en cliquant), et je veux quand même qu'à côté du
+    //   cache blanc tu mettes l'outil Texte et le crayon. »
+    //
     // Un poly couché : c'est la LARGEUR qui le bride, donc c'est lui qui
-    // montre au pixel ce que la colonne prend et ce qu'elle rend.
+    // montre au pixel si un bord est pris.
     await poserLePdf(page, polyDense);
     const avant = await page.evaluate(VU);
-    r.egal('hors projection, la colonne ne réserve rien',
-        avant.reserve, { gauche: 0, droite: 0 });
+    r.egal('hors projection, rien n\'est réservé', avant.reserve, { gauche: 0, droite: 0 });
     await page.evaluate(() => basculerLePleinEcranDuDocument());
     await page.waitForTimeout(900);
     const projo = await page.evaluate(VU);
-    // LES BANDES RESTENT À L'ENTRÉE EN PROJECTION : la bande du bas porte
-    // désormais les fonctions du document (« qu'on laisse toujours un
-    // espace dans la barre du bas pour mettre les fonctions du pdf »).
-    r.egal('la projection est en cours, bandes rendues',
-        [projo.projection > 0, projo.rentrees], [true, false]);
-    r.egal('LA COLONNE EST RESTÉE', [projo.colonneRangee, projo.colonne.vue], [false, true]);
-    r.egal('et elle répond au doigt', projo.colonne.touche, true);
-    r.egal('la page lui laisse sa largeur, plus huit pixels d\'air, à gauche seulement',
-        projo.reserve, { gauche: projo.colonne.d + 8, droite: 0 });
-    r.verifie('LA PAGE NE PASSE PAS DESSOUS', projo.page.g >= projo.colonne.d,
-        'page à ' + projo.page.g + ', colonne jusqu\'à ' + projo.colonne.d);
-    r.egal('et elle va jusqu\'au bord droit : un seul bord est pris',
-        projo.page.d, projo.ecran.L);
+    r.egal('la projection est en cours, et les bandes sont rentrées',
+        [projo.projection > 0, projo.rentrees], [true, true]);
+    r.egal('LA COLONNE S\'EST RANGÉE', [projo.colonneRangee, projo.colonne.vue], [true, false]);
+    r.egal('rien n\'est réservé sur aucun bord', projo.reserve, { gauche: 0, droite: 0 });
+    r.egal('LA PAGE VA D\'UN BORD À L\'AUTRE', [projo.page.g, projo.page.d], [0, projo.ecran.L]);
+    r.egal('et toute la hauteur de l\'écran est à elle', projo.cadre.H, projo.ecran.H);
+    r.egal('à côté du cache blanc : la main, le crayon et le texte',
+        projo.doublons, ['doc-outil-main', 'doc-outil-crayon', 'doc-outil-texte', 'doc-outil-cache']);
+    r.egal('la barre du document se voit, par-dessus la page', projo.doc.vue, true);
+    const outils = () => page.evaluate(() => {
+        const b = document.getElementById('doc-barres');
+        return b ? { vu: b.getBoundingClientRect().width > 2, actif: b.classList.contains('actif'),
+            dit: b.getAttribute('data-tooltip') } : null;
+    });
+    r.egal('elle porte un bouton pour rappeler les outils, éteint',
+        await outils(), { vu: true, actif: false, dit: 'Montrer les outils par-dessus la page' });
+    r.egal('bandes rentrées, le coin porte la sortie et les pages',
+        projo.coin, ['exit-focus-cross', 'ecran-pages', 'btn-ecran-page-prec',
+            'ecran-page-rang', 'btn-ecran-page-suiv', 'btn-ecran-page-plus', 'btn-ecran-plein']);
+
+    // UN APPUI LA RAPPELLE — PAR-DESSUS LA PAGE.
+    let b = await milieu(page, '#doc-barres');
+    await page.mouse.click(b.x, b.y);
+    await page.waitForTimeout(700);
+    const rappel = await page.evaluate(VU);
+    r.egal('un appui sur « Outils » rend la colonne', [rappel.colonneRangee, rappel.colonne.vue], [false, true]);
+    r.egal('et elle répond au doigt', rappel.colonne.touche, true);
+    r.egal('on est toujours en projection, bandes rentrées', [rappel.projection > 0, rappel.rentrees], [true, true]);
+    r.egal('LA PAGE NE BOUGE PAS : elle flotte dessous, rien n\'est réservé',
+        [rappel.reserve, rappel.zoom, rappel.page.g], [{ gauche: 0, droite: 0 }, projo.zoom, projo.page.g]);
+    r.egal('le crayon et le texte restent à côté du cache blanc',
+        rappel.doublons, ['doc-outil-main', 'doc-outil-crayon', 'doc-outil-texte', 'doc-outil-cache']);
+    r.egal('et le bouton s\'allume, et dit qu\'il les range',
+        await outils(), { vu: true, actif: true, dit: 'Ranger les outils : la page seule' });
 
     // ON ÉCRIT AVEC LA COLONNE, SANS SORTIR.
     const crayon = await milieu(page, '#system-toolbar-main [data-mode="freehand"]');
@@ -326,52 +350,29 @@ module.exports = async function (browser) {
     r.egal('le crayon de la colonne se prend en pleine projection', ecrit.outil, 'freehand');
     r.verifie('ET IL TRACE', ecrit.traits > traitsAvant, traitsAvant + ' → ' + ecrit.traits);
     r.egal('on n\'est pas sorti de la projection pour autant', ecrit.projection > 0, true);
+    // ET L'ON PEUT ANNULER CE TRAIT : bandes rentrées, « annuler » est dans
+    // la colonne — un seul.
+    r.egal('bandes rentrées, « annuler » est dans la colonne', ecrit.annuler, ['colonne']);
 
-    // ET L'ON PEUT ANNULER CE TRAIT. C'était un trou que j'avais écrit plutôt
-    // que de le taire : en projection, la colonne partie et les bandes
-    // rentrées, il n'y avait d'« annuler » nulle part à l'écran. Bandes
-    // rendues, il est dans la bande — et un seul.
-    r.egal('en projection, bandes rendues, « annuler » est dans la bande',
-        ecrit.annuler, ['bande']);
-
-    // LA BARRE DU DOCUMENT NE RÉPÈTE PAS LA COLONNE. Main, crayon, texte y
-    // avaient été recopiés parce que la colonne partait ; elle est là, et
-    // deux crayons à l'écran font hésiter sur lequel est le bon. Le cache
-    // blanc reste : lui n'est dans aucune colonne.
-    r.egal('la barre du document ne garde que le cache blanc', ecrit.doublons, ['doc-outil-cache']);
-
-    // =====================================================================
-    // LE COIN, EN PROJECTION : CE QUI SERT, ET RIEN D'AUTRE
-    // =====================================================================
-    //
-    // « On a les informations en haut à droite, est-ce utile encore ? »
-    // Sortir, tourner la page, le plein écran du navigateur : oui. « Suite »
-    // et « Projeter » : non — on Y EST.
-    //
-    // « Quand on met un pdf en plein écran, on retrouve les anciens boutons
-    //   en haut à droite. » Bandes rendues, les pages se tournent par la
-    // barre du document, amarrée en bas : le coin ne garde que la sortie et
-    // le plein écran.
-    r.egal('bandes rendues, le coin ne porte que la sortie et le plein écran',
-        ecrit.coin, ['exit-focus-cross', 'btn-ecran-plein']);
-
-    // LA BASCULE LES RENTRE, ET LE COIN REPREND LES PAGES : il ne doit
-    // jamais rester d'état où la page ne se tourne plus.
-    await page.evaluate(() => basculerLesBandes());
-    await page.waitForTimeout(700);
-    const rentre = await page.evaluate(VU);
-    r.egal('la bascule rentre les bandes en pleine projection', rentre.rentrees, true);
-    r.egal('bandes rentrées, « annuler » passe dans la colonne', rentre.annuler, ['colonne']);
-    r.egal('et le coin reprend les pages',
-        rentre.coin, ['exit-focus-cross', 'ecran-pages', 'btn-ecran-page-prec',
-            'ecran-page-rang', 'btn-ecran-page-suiv', 'btn-ecran-page-plus', 'btn-ecran-plein']);
+    // LE MÊME BOUTON LA RANGE, et la page ne bouge toujours pas.
+    b = await milieu(page, '#doc-barres');
+    await page.mouse.click(b.x, b.y);
+    await page.waitForTimeout(600);
+    const rerangee = await page.evaluate(VU);
+    r.egal('un second appui la range', rerangee.colonneRangee, true);
+    r.egal('et la page n\'a pas bougé', [rerangee.zoom, rerangee.page.g], [projo.zoom, projo.page.g]);
+    r.egal('le bouton s\'éteint', (await outils()).actif, false);
+    b = await milieu(page, '#doc-barres');
+    await page.mouse.click(b.x, b.y);
+    await page.waitForTimeout(600);
 
     // =====================================================================
     // LES MEUBLES DU BAS NE PASSENT PAS SOUS LA BANDE
     // =====================================================================
     //
     // « Quand on est en plein écran avec le pdf et qu'il y a le tiroir du
-    // bas, on ne voit pas la barre de style. »
+    // bas, on ne voit pas la barre de style. » La projection rentre les
+    // bandes ; la poignée les rend à qui les demande.
     await page.evaluate(() => { if (typeof showToast === 'function') showToast('Essai'); });
     await page.waitForTimeout(250);
     const sansBande = await page.evaluate(VU);
@@ -400,6 +401,8 @@ module.exports = async function (browser) {
     r.egal('rendre les bandes n\'a pas recadré la page', avecBande.zoom, sansBande.zoom);
     r.egal('bandes rendues, « annuler » est dans la bande — un seul, jamais deux',
         avecBande.annuler, ['bande']);
+    r.egal('bandes rendues, le coin ne porte que la sortie et le plein écran',
+        avecBande.coin, ['exit-focus-cross', 'btn-ecran-plein']);
 
     // LES MESSAGES AUSSI : c'est là que l'application dit ce qu'elle vient
     // de faire, et un message sous la bande est un message qu'on ne lit pas.
@@ -409,90 +412,54 @@ module.exports = async function (browser) {
     r.verifie('un message se pose au-dessus de la bande',
         message.messages.vue && message.messages.bas <= message.hautDeLaBande,
         'message jusqu\'à ' + message.messages.bas + ', bande à ' + message.hautDeLaBande);
-    // ET IL MONTE D'AUTANT QUE LA BANDE. « Au-dessus de la bande » ne
-    // suffisait pas à le garder : les messages se posent déjà à quatre-
-    // vingts pixels du bas, pour dégager la barre du document. La bande
-    // revenue, cette barre monte de cinquante-deux pixels — et le message
-    // qui ne suivrait pas tomberait en plein dessus.
+    // ET IL MONTE D'AUTANT QUE LA BANDE. Les messages se posent déjà à
+    // quatre-vingts pixels du bas, pour dégager la barre du document. La
+    // bande revenue, cette barre monte de cinquante-deux pixels — et le
+    // message qui ne suivrait pas tomberait en plein dessus.
     r.egal('il monte exactement de la hauteur de la bande, comme la barre qu\'il dégage',
         sansBande.messages.bas - message.messages.bas,
         message.ecran.H - message.hautDeLaBande);
 
     // =====================================================================
-    // RANGÉE, ELLE REND TOUT
+    // LE BOUTON DE LA BANDE LA RANGE AUSSI — ET « OUTILS » LE VOIT
     // =====================================================================
-    await page.evaluate(() => {
-        const c = document.getElementById('system-toolbar-main');
-        if (c && typeof minimizeFloatingToolbar === 'function') minimizeFloatingToolbar(c);
-    });
+    const pastille = await milieu(page, '#bb-colonne');
+    await page.mouse.click(pastille.x, pastille.y);
     await page.waitForTimeout(600);
     const rangee = await page.evaluate(VU);
-    r.egal('rangée, la colonne ne réserve plus rien', rangee.reserve, { gauche: 0, droite: 0 });
-    r.egal('la page reprend toute la largeur', [rangee.page.g, rangee.page.d], [0, rangee.ecran.L]);
-    r.verifie('et elle y gagne', rangee.zoom > projo.zoom, projo.zoom + ' → ' + rangee.zoom);
-    // ET CE QU'ELLE PORTAIT REVIENT DANS LA BARRE DU DOCUMENT. Sans cela,
-    // ranger la colonne ôterait le crayon : on ne retire pas un chemin sans
-    // rendre l'autre.
-    r.egal('main, crayon et texte reviennent dans la barre du document',
-        rangee.doublons, ['doc-outil-main', 'doc-outil-crayon', 'doc-outil-texte', 'doc-outil-cache']);
-    // ELLE NE PART PLUS AU QUAI : ELLE LAISSE UN BOUTON DANS LA BANDE.
-    //
-    // « Quand on minimise la barre d'outils, elle se cache dans un bloc en
-    //   bas à gauche, caché par la barre d'outils du bas. »
-    //
-    // Le quai est un bloc posé sur le tableau, au coin même où la bande s'est
-    // installée. On le remontait au-dessus d'elle ; chez l'enseignant, il
-    // finissait quand même derrière. La colonne se rouvre maintenant depuis
-    // la bande, en tête, avant « annuler ».
-    r.verifie('un bouton la rouvre, DANS la bande du bas',
+    r.egal('le bouton de la bande range la colonne', rangee.colonneRangee, true);
+    r.egal('« Outils » s\'éteint avec elle : il dit ce qu\'il voit', (await outils()).actif, false);
+    r.egal('la page ne bouge pas', [rangee.reserve, rangee.zoom], [{ gauche: 0, droite: 0 }, projo.zoom]);
+    r.verifie('le bouton qui la rouvre est DANS la bande du bas',
         rangee.rouvrir.vue && rangee.rouvrirDansLaBande
             && rangee.rouvrir.haut >= rangee.hautDeLaBande,
         JSON.stringify(rangee.rouvrir) + ', bande à ' + rangee.hautDeLaBande);
     r.egal('et rien d\'elle ne traîne au quai', rangee.pastille.vue, false);
-
-    const pastille = await milieu(page, '#bb-colonne');
     await page.mouse.click(pastille.x, pastille.y);
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(600);
     const rappelee = await page.evaluate(VU);
-    r.egal('un appui sur ce bouton la rappelle', [rappelee.colonneRangee, rappelee.colonne.vue],
-        [false, true]);
-    // LE BOUTON RESTE, ET DIT QU'ELLE EST OUVERTE. Il s'effaçait avec elle :
-    // présent seulement tant qu'elle était réduite, il paraissait devant
-    // « annuler » et le poussait. Il est maintenant toujours là.
-    r.egal('et le bouton reste à sa place, teinté : elle est ouverte',
+    r.egal('un appui la rappelle, et « Outils » se rallume',
+        [rappelee.colonneRangee, rappelee.colonne.vue, (await outils()).actif], [false, true, true]);
+    r.egal('le bouton de la bande reste à sa place, teinté',
         { vue: rappelee.rouvrir.vue, presse: rappelee.rouvrir.presse, g: rappelee.rouvrir.g },
         { vue: true, presse: 'true', g: rangee.rouvrir.g });
-    r.egal('et la page se recadre à côté d\'elle, exactement comme avant',
-        [rappelee.reserve, rappelee.zoom], [projo.reserve, projo.zoom]);
 
-    // On rentre les bandes pour la suite : c'est l'état ordinaire d'une
-    // projection, et la mesure des bords n'a pas à dépendre d'elles.
     await page.evaluate(() => rentrerLesBandes(true));
     await page.waitForTimeout(400);
 
     // =====================================================================
-    // À DROITE, POUR QUI ÉCRIT DE LA MAIN GAUCHE
+    // À DROITE OU DÉTACHÉE : ELLE FLOTTE, LA PAGE NE BOUGE PAS
     // =====================================================================
     await page.evaluate(() => window.basculerLaColonneADroite && window.basculerLaColonneADroite());
     await page.waitForTimeout(700);
     const droite = await page.evaluate(VU);
     r.egal('elle passe à droite sans quitter la projection',
         [droite.aDroite, droite.projection > 0], [true, true]);
-    r.egal('la réserve passe à droite avec elle, de la même largeur',
-        droite.reserve, { gauche: 0, droite: projo.reserve.gauche });
-    r.verifie('et la page s\'arrête avant elle', droite.page.d <= droite.colonne.g,
-        'page jusqu\'à ' + droite.page.d + ', colonne à ' + droite.colonne.g);
-    r.egal('en partant du bord gauche, qu\'elle a rendu', droite.page.g, 0);
-    r.egal('la page a la même taille des deux côtés', droite.zoom, projo.zoom);
+    r.egal('et la page ne bouge pas d\'un pixel',
+        [droite.reserve, droite.zoom, droite.page.g], [{ gauche: 0, droite: 0 }, projo.zoom, projo.page.g]);
     await page.evaluate(() => window.basculerLaColonneADroite && window.basculerLaColonneADroite());
     await page.waitForTimeout(600);
-    r.egal('et elle revient à gauche de la même façon',
-        (await page.evaluate(VU)).reserve, projo.reserve);
 
-    // =====================================================================
-    // DÉTACHÉE : ELLE FLOTTE, ET NE RÉSERVE RIEN
-    // =====================================================================
-    //
     // On la tient par sa tête et on la lâche au milieu. C'est une DISTANCE
     // qui la détache, jamais une durée.
     await tirerLaColonne(page, 600, 200);
@@ -500,9 +467,8 @@ module.exports = async function (browser) {
     r.egal('lâchée au milieu, elle est détachée', detachee.detachee, true);
     r.verifie('elle est bien là où on l\'a posée',
         detachee.colonne.g > 400 && detachee.colonne.d < 800, JSON.stringify(detachee.colonne));
-    r.egal('une colonne qui flotte ne réserve rien', detachee.reserve, { gauche: 0, droite: 0 });
-    r.egal('et la page reprend tout l\'écran', [detachee.page.g, detachee.page.d],
-        [0, detachee.ecran.L]);
+    r.egal('et la page n\'a toujours pas bougé', [detachee.reserve, detachee.zoom],
+        [{ gauche: 0, droite: 0 }, projo.zoom]);
     // ELLE NE REPART PAS AU BORD AU PREMIER FRÉMISSEMENT. Le rangement de la
     // colonne se recalcule à chaque redimensionnement — un vidéoprojecteur
     // qu'on branche en est un — et il la recollait à gauche.
@@ -511,19 +477,9 @@ module.exports = async function (browser) {
     const apresResize = await page.evaluate(VU);
     r.egal('un redimensionnement ne la recolle pas au bord',
         [apresResize.detachee, apresResize.colonne.g], [true, detachee.colonne.g]);
-
-    // ET LE BORD LA REPREND. Soixante pixels d'aimant : on la pousse vers un
-    // côté, elle s'y range et la page lui refait sa place.
-    await tirerLaColonne(page, 1255, 200);
-    const reprise = await page.evaluate(VU);
-    r.egal('poussée au bord droit, elle s\'y range', [reprise.detachee, reprise.aDroite],
-        [false, true]);
-    r.egal('et la page lui refait sa place à droite', reprise.reserve, droite.reserve);
     await tirerLaColonne(page, 30, 200);
     const retour = await page.evaluate(VU);
-    r.egal('poussée au bord gauche, elle y revient', [retour.detachee, retour.aDroite],
-        [false, false]);
-    r.egal('et la page lui refait sa place à gauche', retour.reserve, projo.reserve);
+    r.egal('poussée au bord gauche, elle s\'y range', [retour.detachee, retour.aDroite], [false, false]);
 
     // =====================================================================
     // ET ON SORT PROPREMENT
@@ -532,10 +488,42 @@ module.exports = async function (browser) {
     await page.waitForTimeout(700);
     const sortie = await page.evaluate(VU);
     r.egal('la projection est quittée', sortie.projection, 0);
-    r.egal('la colonne ne réserve plus rien', sortie.reserve, { gauche: 0, droite: 0 });
-    r.egal('et il ne reste aucune trace de la projection sur la page', sortie.enProjection, false);
+    r.egal('il ne reste aucune trace de la projection sur la page', sortie.enProjection, false);
     r.egal('la colonne est toujours là, à sa place', [sortie.colonne.vue, sortie.colonneRangee],
         [true, false]);
+    r.egal('et les bandes, que la projection avait rentrées, sont revenues', sortie.rentrees, false);
+    // Le document repris en main : sa barre ne répète plus la colonne.
+    await page.evaluate(() => {
+        if (typeof setMode === 'function') setMode('pointer');
+        selectedItems = [{ type: 'image', id: images[0].id }];
+        if (typeof majBarreDocument === 'function') majBarreDocument();
+    });
+    await page.waitForTimeout(200);
+    r.egal('hors projection, la barre du document ne répète plus la colonne',
+        (await page.evaluate(VU)).doublons, ['doc-outil-cache']);
+
+    // UNE PROJECTION QU'ON QUITTE SANS AVOIR RIEN TOUCHÉ rend tout : la
+    // colonne qu'elle avait rangée, les bandes qu'elle avait rentrées.
+    await page.evaluate(() => basculerLePleinEcranDuDocument());
+    await page.waitForTimeout(800);
+    const encore = await page.evaluate(VU);
+    r.egal('on y retourne : colonne rangée, bandes rentrées', [encore.colonneRangee, encore.rentrees], [true, true]);
+    await page.evaluate(() => basculerLePleinEcranDuDocument());
+    await page.waitForTimeout(700);
+    const rendue = await page.evaluate(VU);
+    r.egal('et la sortie rend la colonne et les bandes', [rendue.colonneRangee, rendue.rentrees], [false, false]);
+
+    // QUI AVAIT CACHÉ SES BANDES AVANT LES RETROUVE CACHÉES : on ne défait
+    // pas un ménage qu'on n'a pas fait.
+    await page.evaluate(() => rentrerLesBandes(true));
+    await page.waitForTimeout(300);
+    await page.evaluate(() => basculerLePleinEcranDuDocument());
+    await page.waitForTimeout(800);
+    await page.evaluate(() => basculerLePleinEcranDuDocument());
+    await page.waitForTimeout(700);
+    r.egal('bandes cachées avant la projection : cachées après', (await page.evaluate(VU)).rentrees, true);
+    await page.evaluate(() => rentrerLesBandes(false));
+    await page.waitForTimeout(300);
 
     // =====================================================================
     // LA BARRE DE STYLE, SEULE AU BAS DE L'ÉCRAN

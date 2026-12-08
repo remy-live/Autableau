@@ -21774,9 +21774,8 @@ window.ouvrirLeVolet = ouvrirLeVolet;
 // puis écrire, c'est le geste même du cours.
 //
 // La colonne se décale donc de la largeur du volet, le temps qu'il est
-// ouvert — une MARGE, et non une transformation : « offsetLeft » la compte,
-// et la réserve de la projection (voir « reserveDeLaColonne ») écarte ainsi
-// la page de la colonne décalée sans rien savoir du volet. Sa place à elle
+// ouvert — une MARGE, et non une transformation : « offsetLeft » la compte.
+// Sa place à elle
 // (« left », celle qu'on enregistre) ne bouge pas : refermer le volet la rend
 // exactement où elle était.
 //
@@ -21799,7 +21798,6 @@ function laColonneSEcarteDuVolet(volet) {
     colonneEcartee = ecart;
     document.body.style.setProperty('--ecart-du-volet', ecart + 'px');
     document.body.classList.toggle('colonne-ecartee-du-volet', ecart > 0);
-    // En projection, la page s'écarte avec elle.
     if (typeof laColonneAChange === 'function') laColonneAChange();
 }
 
@@ -25550,7 +25548,14 @@ function majBarreDocument() {
         // la colonne s'en va : rangée au quai, ou cachée par le tableau nu,
         // ils reviennent. On ne laisse jamais une page projetée sans crayon.
         // Le cache blanc, lui, n'est nulle part ailleurs : il reste.
-        const colonneLa = typeof laColonneEstSousLaMain === 'function' && laColonneEstSousLaMain();
+        //
+        // ET PENDANT LA PROJECTION, ILS RESTENT, COLONNE OU PAS. « Je veux
+        // quand même qu'à côté du cache blanc tu mettes l'outil Texte et le
+        // crayon. » Devant la classe, la main va à la barre du document — la
+        // seule qui suive la page —, et le doublon est assumé.
+        const enProjection = typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0;
+        const colonneLa = !enProjection
+            && typeof laColonneEstSousLaMain === 'function' && laColonneEstSousLaMain();
         ['doc-outil-main', 'doc-outil-crayon', 'doc-outil-texte'].forEach(id => {
             const b = document.getElementById(id);
             if (b) b.style.display = colonneLa ? 'none' : '';
@@ -25720,15 +25725,18 @@ function majBarreDocument() {
     // ranger, les barres sont là.
     const bBarres = document.getElementById('doc-barres');
     if (bBarres) {
-        // DANS LA NOUVELLE DISPOSITION IL N'A PLUS D'OBJET : la colonne reste
-        // pendant qu'on projette, les outils SONT par-dessus la page. Un
-        // bouton qui promet ce qu'on a déjà sous la main ne ferait que
-        // retirer l'écran nu en croyant rendre un crayon.
-        const outilsDejaLa = typeof laColonneResteEnProjection === 'function'
-            && laColonneResteEnProjection();
-        bBarres.style.display = (unDocument && etatPlein > 0 && !outilsDejaLa) ? 'inline-flex' : 'none';
-        bBarres.classList.toggle('actif', etatPlein === 2);
-        poserAttribut(bBarres, 'data-tooltip', etatPlein === 2
+        // DANS LA NOUVELLE DISPOSITION, IL DIT CE QU'IL VOIT : la colonne
+        // est-elle là ? Elle peut revenir par un autre chemin (la bande, la
+        // liste des barres) : c'est son état, et non un drapeau de la
+        // projection, qui allume le bouton.
+        const nouvelle = typeof laColonneResteEnProjection === 'function' && laColonneResteEnProjection();
+        const colonne = document.getElementById('system-toolbar-main');
+        const avecLesOutils = nouvelle
+            ? !!colonne && !colonne.classList.contains('minimized')
+            : etatPlein === 2;
+        bBarres.style.display = (unDocument && etatPlein > 0) ? 'inline-flex' : 'none';
+        bBarres.classList.toggle('actif', avecLesOutils);
+        poserAttribut(bBarres, 'data-tooltip', avecLesOutils
             ? 'Ranger les outils : la page seule'
             : 'Montrer les outils par-dessus la page');
     }
@@ -33793,6 +33801,15 @@ function laColonneSeRangeDansLaBande(bar) {
 // La colonne, elle, garde sa place fixe tout à gauche (voir
 // « majLeBoutonDeLaColonne ») : présente qu'elle soit ouverte ou réduite,
 // elle ne décale plus rien non plus.
+//
+// « BARRES » VIT MAINTENANT À CÔTÉ D'ELLE. « Les barres, tu les mets à droite
+// de rouvrir la barre d'outils » : c'est la même famille — ce qui range et
+// rend les outils —, et la main la cherchait au bout des épingles, là où rien
+// d'autre ne parle de barres. Mais tout à gauche, un bouton qui paraît et
+// disparaît pousserait « annuler » à chaque fois : il y est donc TOUJOURS,
+// grisé quand aucune barre n'est rangée — comme « Projeter » sans page à
+// projeter. En carré, l'icône et le nombre : le mot coûtait soixante pixels
+// pris sur les épingles.
 function lesBarresSeRangentDansLaBande() {
     return typeof window.dispositionNouvelle === 'function' && window.dispositionNouvelle();
 }
@@ -33803,29 +33820,26 @@ function lesBarresRangees() {
         .filter(t => t && t.id !== 'system-toolbar-main' && !t.dans && t.minimized);
 }
 
-// La place du bouton : sa propre zone, juste après les épingles. Les épingles
-// se reconstruisent à chaque changement de favoris (« remplirLesEpingles »
-// vide la leur) ; une zone à part survit à ces reconstructions, et la zone
-// des épingles, qui prend « ce qui reste », se rétrécit d'elle-même.
+// La place du bouton : juste après celui de la colonne, dans sa propre
+// enveloppe (« .bb-rangees »), que la bande ne reconstruit jamais.
 function laZoneDesBarresRangees() {
-    const groupe = document.querySelector('#bande-bas .bb-groupe');
-    const epingles = groupe && groupe.querySelector('.bb-epingles');
-    if (!epingles) return null;
-    let z = groupe.querySelector('.bb-rangees');
+    const colonne = document.querySelector('#bande-bas #bb-colonne');
+    if (!colonne) return null;
+    let z = colonne.parentElement.querySelector('.bb-rangees');
     if (!z) {
-        z = document.createElement('div');
-        z.className = 'bb-zone bb-rangees';
-        z.hidden = true;
+        z = document.createElement('span');
+        z.className = 'bb-rangees';
         const b = document.createElement('button');
         b.type = 'button';
         b.id = 'bb-barres';
         b.className = 'bb-btn bb-barres';
+        b.disabled = true;
         b.setAttribute('aria-haspopup', 'dialog');
         b.setAttribute('aria-expanded', 'false');
         b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"'
             + ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
             + '<rect x="3" y="4" width="18" height="5" rx="1.5"/><rect x="3" y="11" width="18" height="5" rx="1.5"/>'
-            + '<path d="M3 20h18"/></svg><span class="bb-barres-mot">Barres</span>'
+            + '<path d="M3 20h18"/></svg>'
             + '<span class="bb-barres-nombre"></span>';
         b.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -33834,7 +33848,7 @@ function laZoneDesBarresRangees() {
         });
         z.appendChild(b);
     }
-    if (z.previousElementSibling !== epingles) epingles.after(z);
+    if (colonne.nextElementSibling !== z) colonne.after(z);
     return z;
 }
 
@@ -33845,21 +33859,17 @@ function majLesBarresRangeesDansLaBande() {
     const voulues = lesBarresRangees();
     const toutes = getStoredFloatingToolbars();
     const b = z.querySelector('#bb-barres');
-    const etait = !z.hidden;
-    z.hidden = voulues.length === 0;
     const noms = voulues.map(t => lesOngletsDe(t, toutes).map(nomDeLaBarre).join(' · '));
-    const dit = voulues.length === 1 ? '1 barre rangée : ' + noms[0]
+    const dit = voulues.length === 0 ? 'Aucune barre rangée'
+        : voulues.length === 1 ? '1 barre rangée : ' + noms[0]
         : voulues.length + ' barres rangées : ' + noms.join(', ');
-    b.querySelector('.bb-barres-nombre').textContent = String(voulues.length);
+    if (b.disabled !== (voulues.length === 0)) b.disabled = voulues.length === 0;
+    b.querySelector('.bb-barres-nombre').textContent = voulues.length ? String(voulues.length) : '';
     b.setAttribute('aria-label', dit);
     b.setAttribute('data-tooltip', dit);
     if (laListeDesBarresEstOuverte()) {
         if (voulues.length) dessinerLaListeDesBarres(); else fermerLaListeDesBarres();
     }
-    // LA BANDE A CHANGÉ DE LARGEUR : les épingles se recomptent. Le bouton
-    // qui paraît peut en pousser une au vestiaire, celui qui s'en va la
-    // faire revenir.
-    if (etait !== !z.hidden && typeof window.ajusterLesEpingles === 'function') window.ajusterLesEpingles(true);
     return voulues.length;
 }
 
@@ -36926,12 +36936,19 @@ function presenterLeDocument(cadrageVoulu, options) {
     // déjà, pour que le raccourci ne le coupe pas en croyant l'allumer.
     if (!document.body.classList.contains('focus-mode')
         && typeof toggleFocusMode === 'function') toggleFocusMode();
-    // Les outils ne disparaissent pas, ils se rangent : le quai les garde à
-    // portée de doigt pendant qu'on projette.
-    // SAUF DANS LA NOUVELLE DISPOSITION, OÙ LA COLONNE RESTE — voir
-    // « reserveDeLaColonne ». La classe qui la garde visible se lève dans
-    // « majBarreDocument », appelée plus bas, avant le cadrage.
-    if (!laColonneResteEnProjection()) rangerLesOutilsPourProjeter();
+    // Les outils ne disparaissent pas, ils se rangent : le quai — ou, dans la
+    // nouvelle disposition, le bouton « Outils » de la barre du document —
+    // les rend d'un appui (voir « LA PAGE PREND TOUT L'ÉCRAN »).
+    rangerLesOutilsPourProjeter();
+    // ET LES BANDES RENTRENT : « il prend TOUT l'écran, comme le fait
+    // Acrobat ». La barre du document se gare alors en bas, par-dessus la
+    // page ; la poignée rend les bandes à qui les demande. On ne les rendra à
+    // la sortie que si c'est nous qui les avons rentrées.
+    if (laColonneResteEnProjection() && typeof window.rentrerLesBandes === 'function'
+        && !(typeof window.lesBandesSontRentrees === 'function' && window.lesBandesSontRentrees())) {
+        window.rentrerLesBandes(true);
+        bandesRentreesParLaProjection = true;
+    }
     // Le rail prend sa place AVANT qu'on cadre : la page se posera dans ce qui
     // reste, et non l'inverse.
     if (typeof poserLeRail === 'function') poserLeRail();
@@ -37020,6 +37037,7 @@ function presenterLeDocument(cadrageVoulu, options) {
 // rangé un meuble déjà rangé, et laissé la vraie barre en place : le genre de
 // correctif qui passe tous les tests et ne fait rien du tout.
 let outilsRangesParLaProjection = false;
+let bandesRentreesParLaProjection = false;
 
 function laBarreDesOutils() {
     return document.getElementById('system-toolbar-main');
@@ -37232,86 +37250,53 @@ function reserveDuRail() {
 window.reserveDuRail = reserveDuRail;
 
 // ==============================================================================
-// LA COLONNE RESTE PENDANT QU'ON PROJETTE
+// LA PAGE PREND TOUT L'ÉCRAN — ET LA COLONNE REVIENT D'UN APPUI
 //
-// « Quand je projette un PDF, j'ai besoin d'écrire et tracer. Serait-ce
-//   choquant si on avait une barre fixe d'outils à gauche — ou à droite, et qui
-//   passe de l'un à l'autre facilement — et qu'on peut détacher ? »
+// « Quand un PDF s'ouvre et qu'on le met en plein écran, il prend TOUT
+//   l'écran comme le fait Acrobat ; la barre d'outils se range — mais on
+//   pourra la rappeler de toute façon en cliquant. »
 //
-// Non, et la question m'a corrigé. Projeter rangeait la colonne entière : il
-// ne restait, devant la classe, que les trois instruments de la barre du
-// document. Ni couleur choisie d'avance, ni règle, ni compas, ni surligneur —
-// il fallait SORTIR de la projection pour aller les chercher.
+// L'histoire compte, parce qu'elle a changé deux fois. Projeter rangeait la
+// colonne, et l'on n'avait plus devant la classe ni couleur, ni règle, ni
+// compas : il fallait SORTIR de la projection pour aller les chercher. La
+// colonne était donc restée, et la page s'écartait d'elle — cent seize pixels
+// pris sur un bord, à chaque projection, même pour lire.
 //
-// Dans la nouvelle disposition, la colonne reste donc. Et puisqu'elle occupe
-// un bord, la page ne passe pas dessous : c'est le principe du rail, qu'on
-// avait retiré — non parce qu'il était faux, mais parce qu'il réservait un
-// bord pour une barre que personne n'avait demandée, et le bord OPPOSÉ à la
-// colonne. Ici la réserve est celle du meuble qu'on a demandé, et elle n'est
-// prise que sur UN bord : le sien.
+// Ce qui manquait n'était pas la colonne À L'ÉCRAN, c'était la colonne À UN
+// APPUI. Elle se range donc, comme dans l'ancienne disposition, et le bouton
+// « Outils » de la barre du document la rend PAR-DESSUS la page : la page ne
+// s'écarte plus, elle garde tout l'écran, et la colonne flotte au bord comme
+// une barre qu'on a posée là. Le crayon et le texte restent dans la barre du
+// document quoi qu'il arrive (voir « majBarreDocument ») : on ne laisse
+// jamais une page projetée sans crayon.
 //
-// TROIS ÉTATS, ET UN SEUL RÉSERVE :
-//   — au bord gauche ou au bord droit : la page s'écarte d'elle ;
-//   — détachée, posée où l'on veut : elle flotte par-dessus la page, comme
-//     n'importe quelle barre qu'on a posée là exprès, et la page garde tout ;
-//   — rangée au quai : elle n'occupe rien, la page reprend tout.
-//
-// ON LIT « offsetLeft » ET « offsetWidth », PAS LE RECTANGLE. Ce sont les
-// valeurs de la mise en page, que ni l'opacité ni une transformation en cours
-// ne font mentir — la leçon des bandes en transition, encore.
+// « laColonneResteEnProjection » garde son nom et son sens premier : dans la
+// nouvelle disposition, la colonne RAPPELÉE se voit pendant la projection —
+// l'écran nu ne la cache pas (feuille de style, « colonne-en-projection »),
+// et la rappeler ne fait pas sortir de la projection.
 // ==============================================================================
 function laColonne() { return document.getElementById('system-toolbar-main'); }
 
-// Vrai dans la nouvelle disposition : c'est elle qui garde sa colonne.
+// Vrai dans la nouvelle disposition : la colonne rappelée y reste visible.
 function laColonneResteEnProjection() {
     return document.body.classList.contains('disposition-nouvelle');
 }
 window.laColonneResteEnProjection = laColonneResteEnProjection;
 
-function reserveDeLaColonne() {
-    const rien = { gauche: 0, droite: 0 };
-    if (!laColonneResteEnProjection()) return rien;
-    if (!(typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0)) return rien;
-    const c = laColonne();
-    if (!c || c.classList.contains('minimized')) return rien;
-    if (typeof window.laColonneEstDetachee === 'function' && window.laColonneEstDetachee()) return rien;
-    const l = c.offsetWidth;
-    if (!l) return rien;
-    const g = c.offsetLeft;
-    // HUIT PIXELS D'AIR : une page collée au meuble se lit comme coincée
-    // dessous.
-    const aDroite = typeof window.laColonneEstADroite === 'function' && window.laColonneEstADroite();
-    return aDroite
-        ? { gauche: 0, droite: Math.max(0, Math.round(window.innerWidth - g)) + 8 }
-        : { gauche: Math.max(0, Math.round(g + l)) + 8, droite: 0 };
-}
-window.reserveDeLaColonne = reserveDeLaColonne;
-
-// CE QUE LA PROJECTION RÉSERVE, QUEL QUE SOIT LE MEUBLE. Le rail dans
-// l'ancienne disposition, la colonne dans la nouvelle — jamais les deux,
-// puisque le rail n'existe pas là où la colonne reste. « cadreUtile » ne
-// connaît que cette fonction : un cadrage qui choisirait lui-même son meuble
-// finirait par n'être juste que dans une des deux dispositions.
+// CE QUE LA PROJECTION RÉSERVE : le rail de l'ancienne disposition, et rien
+// d'autre. La colonne ne réserve plus de bord — rappelée, elle flotte par-
+// dessus la page. « cadreUtile » ne connaît que cette fonction.
 function reserveDeLaProjection() {
-    const rail = reserveDuRail();
-    if (rail.gauche || rail.droite) return rail;
-    return reserveDeLaColonne();
+    return reserveDuRail();
 }
 window.reserveDeLaProjection = reserveDeLaProjection;
 
-// LA COLONNE VIENT DE CHANGER DE PLACE, DE LARGEUR OU D'ÉTAT.
-//
-// « Une page qui se recadre au milieu d'une leçon fait sauter la classe d'un
-// cran chaque fois que le maître range un meuble » : c'est toujours vrai, et
-// c'est pourquoi les BANDES ne recadrent rien. La colonne, elle, est le seul
-// meuble dont le déplacement soit une demande faite à la page — on la range
-// POUR que la page reprenne tout, on la change de côté pour écrire de
-// l'autre. Ne pas recadrer, ici, laisserait la page sous la colonne ou un
-// vide là où elle n'est plus.
+// LA COLONNE VIENT DE CHANGER D'ÉTAT. La page ne bouge pas — elle ne s'écarte
+// plus de la colonne —, mais le bouton « Outils » de la barre du document dit
+// si elle est là : il se met à jour.
 function laColonneAChange() {
     if (!laColonneResteEnProjection()) return false;
     if (!(typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0)) return false;
-    if (typeof recadrerLaPresentation === 'function') recadrerLaPresentation();
     if (typeof majBarreDocument === 'function') majBarreDocument();
     return true;
 }
@@ -37755,6 +37740,20 @@ window.rangerLesTiroirs = rangerLesTiroirs;
 
 function basculerLesBarresDeLaPresentation() {
     if (typeof presentationEnCours === 'undefined' || !presentationEnCours) return false;
+    // NOUVELLE DISPOSITION : LA COLONNE, ET RIEN D'AUTRE. Elle se voit
+    // par-dessus l'écran nu ; on ne quitte donc pas l'écran nu pour elle, et
+    // la page ne bouge pas. Le geste suit ce qu'on VOIT : une colonne rendue
+    // par la bande se range d'ici aussi.
+    if (laColonneResteEnProjection()) {
+        const c = laColonne();
+        const avec = !!c && c.classList.contains('minimized');
+        if (avec) rendreLesOutilsMaintenant();
+        else rangerLesOutilsPourProjeter();
+        presentationAvecBarres = avec;
+        if (typeof majBarreDocument === 'function') majBarreDocument();
+        if (typeof draw === 'function') draw();
+        return avec;
+    }
     const avec = !presentationAvecBarres;
     presentationAvecBarres = avec;
     const enFocus = document.body.classList.contains('focus-mode');
@@ -37774,7 +37773,7 @@ function basculerLesBarresDeLaPresentation() {
     // « Montrer les outils » est une demande explicite : on rend la barre quel
     // que soit celui qui l'avait rangée (voir « rendreLesOutilsMaintenant »).
     if (avec) rendreLesOutilsMaintenant();
-    else if (!laColonneResteEnProjection()) rangerLesOutilsPourProjeter();
+    else rangerLesOutilsPourProjeter();
     // Le rail s'efface quand on demande TOUS les outils, et revient avec la
     // page seule. Sa réserve, elle, ne bouge pas : la page ne saute pas.
     if (typeof poserLeRail === 'function') poserLeRail();
@@ -37820,6 +37819,11 @@ function quitterLaPresentation() {
     // au quai pour cette projection : qui les avait rangés lui-même les
     // retrouve rangés.
     rendreLesOutilsApresProjection();
+    // Les bandes reviennent si c'est la projection qui les avait rentrées.
+    if (bandesRentreesParLaProjection) {
+        bandesRentreesParLaProjection = false;
+        if (typeof window.rentrerLesBandes === 'function') window.rentrerLesBandes(false);
+    }
     // Le rail s'en va avec la projection, et l'effacement ne lui survit pas.
     if (typeof oublierLEffacementDuRail === 'function') oublierLEffacementDuRail();
     if (typeof poserLeRail === 'function') poserLeRail();
@@ -61737,9 +61741,17 @@ window.addEventListener('load', () => {
         });
     }
 
-    function ouvrirLeCatalogue() {
+    // « texte » : ce qu'on avait déjà tapé dans la loupe de la bande, repris
+    // tel quel. Un appel sans texte (la porte « Outils ») garde la recherche
+    // où on l'avait laissée.
+    function ouvrirLeCatalogue(texte) {
         let boite = document.getElementById(ID);
         if (!boite) boite = construire();
+        if (typeof texte === 'string') {
+            recherche = texte.trim();
+            const c = boite.querySelector('.cat-champ');
+            if (c) c.value = recherche;
+        }
         // UNE PORTE À LA FOIS. « Séance » et « Réglages » s'ouvraient
         // par-dessus « Tous les outils », qui restait dessous : trois
         // fenêtres empilées pour trois portes voisines.
@@ -62065,30 +62077,16 @@ window.addEventListener('load', () => {
     // disparu pour toute une séance sur polycopié.
     //
     // La place est donc réservée, et calée contre la zone « Vue » : son bord
-    // droit ne bouge jamais. Sans document elle n'est pas un trou — elle
-    // porte le bouton qui en ouvre un, et « projeter », qui ramène au dernier
-    // document tenu. Avec, la barre du document vient S'Y AMARRER (voir
+    // droit ne bouge jamais. Sans document elle porte « projeter », qui ramène
+    // au dernier document tenu. Le bouton qui en OUVRE un est parti dans
+    // Séance › Importer : on ouvre un document une fois par séance, et sa
+    // place servait les épingles tout le reste du temps. Avec, la barre du document vient S'Y AMARRER (voir
     // « amarrerLaBarreDuDocument ») : c'est la vraie barre, avec ses
     // boutons et leurs états, pas une copie de onze commandes à tenir à jour.
     function zoneDuDocument() {
         const z = document.createElement('div');
         z.className = 'bb-zone bb-document';
 
-        const ouvrir = document.createElement('button');
-        ouvrir.type = 'button';
-        ouvrir.className = 'bb-btn bb-porte bb-doc-ouvrir';
-        ouvrir.id = 'bb-doc-ouvrir';
-        ouvrir.innerHTML = ICONE('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>'
-            + '<path d="M14 2v4a2 2 0 0 0 2 2h4"/>') + '<span class="bb-porte-nom">Document</span>';
-        ouvrir.setAttribute('aria-label', 'Ouvrir un document');
-        ouvrir.setAttribute('data-tooltip', 'Ouvrir un document : PDF, image, son, vidéo, texte');
-        // IL APPELLE, COMME TOUT ICI : l'import sait déjà trier un PDF d'une
-        // image et d'un son.
-        ouvrir.addEventListener('click', () => {
-            const src = document.getElementById('btn-import-pdf');
-            if (src) src.click();
-        });
-        z.appendChild(ouvrir);
 
         ETAT_ECRAN.forEach(({ source, nom }) => {
             const src = document.getElementById(source);
@@ -62324,8 +62322,21 @@ window.addEventListener('load', () => {
         r.innerHTML = '<ul class="bb-r-liste" role="listbox" aria-label="Outils trouvés"></ul>'
             + '<label class="bb-r-ligne">' + ICONE('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>')
             + '<input type="search" class="bb-r-champ" placeholder="Chercher un outil…"'
-            + ' aria-label="Chercher un outil" autocomplete="off" spellcheck="false"></label>';
+            + ' aria-label="Chercher un outil" autocomplete="off" spellcheck="false">'
+            + '<button type="button" class="bb-r-tous">Tous les outils</button></label>';
         const champ = r.querySelector('.bb-r-champ');
+        // « TOUS LES OUTILS », AU BOUT DU CHAMP. « Tu peux aussi cliquer pour
+        // avoir tous les outils, même si ça fait doublon, je sais. » La liste
+        // n'en montre que huit ; quand on ne trouve pas, ou qu'on veut
+        // feuilleter, c'est la suite naturelle — et ce qu'on a déjà tapé suit
+        // dans la recherche du catalogue, pour ne rien retaper.
+        r.querySelector('.bb-r-tous').addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const texte = champ.value;
+            fermerLaRecherche();
+            if (typeof window.ouvrirLeCatalogue === 'function') window.ouvrirLeCatalogue(texte);
+        });
         champ.addEventListener('input', () => { choisi = 0; dessinerLesTrouves(); });
         champ.addEventListener('keydown', (e) => {
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -63904,6 +63915,13 @@ function equilibrerLesCloisons(corps) {
                 // cela ; mesuré, l'entrée marche sans lui. Une ligne qui
                 // refait ce que le cas général fait déjà est une ligne qu'on
                 // relira un jour en croyant qu'elle sert.
+                // LE DOCUMENT, NOMMÉ PAR SON MOT. Il avait son bouton dans la
+                // bande du bas, en permanence, pour un geste qu'on fait une
+                // fois par séance : « mets le document dans le menu Séance,
+                // Importer ». La place rendue va aux épingles. « Ouvrir un
+                // fichier… » sait aussi ouvrir un PDF — c'est un doublon, et
+                // il est voulu : c'est ce mot-là qu'on cherche.
+                { id: 'btn-import-pdf', nom: 'Un document : PDF, image, son, vidéo, texte' },
                 { nom: 'Ouvrir un fichier\u2026', marque: 'ouvrir-un-fichier',
                   trouve: () => document.getElementById('ouvrir-loader') },
                 { id: 'btn-drive', nom: 'Depuis l\u2019ordinateur ou le nuage' },
@@ -64366,6 +64384,7 @@ function equilibrerLesCloisons(corps) {
 // =========================================================================
 (function () {
     const CLASSE = 'bandes-rentrees';
+    let rentreesParLePleinEcran = false;
 
     function rentrer(oui) {
         if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
@@ -64457,8 +64476,22 @@ function equilibrerLesCloisons(corps) {
         // (feuille de style) ; et la poignée rend toujours l'écran entier à
         // qui le demande.
         document.addEventListener('fullscreenchange', () => {
+            // PENDANT UNE PROJECTION, ON N'Y TOUCHE PAS : c'est la projection
+            // qui les a rentrées (« il prend TOUT l'écran ») et c'est sa
+            // sortie qui les rend. La barre du document, elle, se gare en bas
+            // par-dessus la page : ses flèches restent sous la main.
             const enProjection = typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0;
-            rentrer(!!document.fullscreenElement && !enProjection);
+            if (enProjection) return;
+            // ET SA SORTIE NE REND QUE CE QU'IL A PRIS. Qui avait caché ses
+            // bandes avant les retrouve cachées — la règle de la projection.
+            if (document.fullscreenElement) {
+                if (document.body.classList.contains(CLASSE)) return;
+                rentrer(true);
+                rentreesParLePleinEcran = true;
+            } else if (rentreesParLePleinEcran) {
+                rentreesParLePleinEcran = false;
+                rentrer(false);
+            }
         });
 
         // LES BANDES SE RENTRENT TOUTES SEULES, SI ON L'A DEMANDÉ.

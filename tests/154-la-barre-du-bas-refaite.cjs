@@ -21,7 +21,7 @@
 // 4. LE DOCUMENT A SA PLACE. Sans document : un bouton pour en ouvrir un. Avec :
 //    la vraie barre du document, amarrée dans la bande — son bord droit ne
 //    bouge pas, ce sont les épingles qui cèdent, et elles reviennent.
-// 5. EN PROJECTION, la bande du bas reste avec les fonctions du document ; la
+// 5. EN PROJECTION, les bandes rentrent et la barre du document flotte ; la
 //    bande du haut s'efface, le coin garde la sortie. La poignée rend toujours
 //    l'écran entier, et la barre du document reprend alors sa vie flottante.
 // 6. Drapeau baissé, rien de tout cela.
@@ -185,19 +185,29 @@ module.exports = async function (browser) {
     await page.evaluate(() => { const m = document.getElementById('donate-modal'); if (m) m.style.display = 'none'; });
 
     // 4. LE DOCUMENT
-    r.egal('sans document, sa place porte le bouton qui en ouvre un', repos.ouvrir, true);
-    const ouvert = await page.evaluate(() => {
+    // « Mets le document de la bande du bas dans le menu Séance, Importer » :
+    // on ouvre un document une fois par séance, et sa place servait les
+    // épingles tout le reste du temps.
+    r.egal('sans document, la bande ne porte plus de bouton pour en ouvrir un', repos.ouvrir, false);
+    const ouvert = await page.evaluate(async () => {
         let vu = 0;
         const src = document.getElementById('btn-import-pdf');
-        if (!src) return -1;
+        if (!src || typeof window.ouvrirLaSeance !== 'function') return -1;
+        window.ouvrirLaSeance();
+        await new Promise(k => setTimeout(k, 200));
+        const entree = [...document.querySelectorAll('#panneau-seance button')]
+            .find(b => /^Un document/.test(b.textContent.trim()));
+        const cloison = entree && entree.closest('section, .ps-cloison, [data-cloison], details, div');
         const compter = (e) => { vu++; e.stopImmediatePropagation(); e.preventDefault(); };
         src.addEventListener('click', compter, true);
-        const b = document.getElementById('bb-doc-ouvrir');
-        if (b) b.click();
+        if (entree) entree.click();
         src.removeEventListener('click', compter, true);
-        return vu;
+        if (typeof window.fermerLaSeance === 'function') window.fermerLaSeance();
+        return { vu, nom: entree ? entree.textContent.trim() : null,
+            importer: !!cloison && /Importer/.test(cloison.textContent) };
     });
-    r.egal('et ce bouton appelle l\'import de toujours', ouvert, 1);
+    r.egal('il est dans Séance › Importer, sous son nom, et appelle l\'import de toujours', ouvert,
+        { vu: 1, nom: 'Un document : PDF, image, son, vidéo, texte', importer: true });
 
     await epingler(page, 6);
     const sixEpingles = await page.evaluate(VU);
@@ -266,7 +276,14 @@ module.exports = async function (browser) {
     // C ») : les flèches du tableau s'effacent devant celles du document, et
     // leur place suffit au cœur comme aux six épingles, boutons au large. Ce
     // qui cède encore — et dit « +N » — se mesure à 1024, plus bas.
-    r.egal('un PDF en main à 1280 : le cœur garde sa place', tenu.coeur, true);
+    //
+    // PUIS « BARRES » EST VENU S'ASSEOIR À CÔTÉ DE LA COLONNE, toujours là,
+    // grisé ou non (« les barres, tu les mets à droite de rouvrir la barre
+    // d'outils ») : trente-six pixels de plus, en permanence. À 1280, un PDF
+    // en main, c'est le cœur qui les rend — la règle qu'on a choisie : devant
+    // la classe, une épingle sert, le cœur non. Les six épingles tiennent.
+    r.egal('un PDF en main à 1280 : les six épingles tiennent, le cœur leur cède sa place',
+        { epingles: tenu.epingles, coeur: tenu.coeur }, { epingles: 6, coeur: false });
     r.egal('et les six épingles tiennent, sans serrer les boutons : rien n’attend sur la loupe',
         { pendant: tenu.epingles, reste: tenu.reste, serres: tenu.serres },
         { pendant: sixEpingles.epingles, reste: '', serres: false });
@@ -345,8 +362,8 @@ module.exports = async function (browser) {
     await page.evaluate(() => { if (typeof deselectAll === 'function') deselectAll(); if (typeof draw === 'function') draw(); });
     await page.waitForTimeout(500);
     const lache = await page.evaluate(VU);
-    r.egal('lâché, la barre s\'efface et le bouton revient',
-        { vue: !!lache.barre && lache.barre.vue, ouvrir: lache.ouvrir }, { vue: false, ouvrir: true });
+    r.egal('lâché, la barre s\'efface — et aucun bouton « Document » ne revient : il est au menu',
+        { vue: !!lache.barre && lache.barre.vue, ouvrir: lache.ouvrir }, { vue: false, ouvrir: false });
     r.egal('et les épingles reviennent toutes', lache.epingles, sixEpingles.epingles);
     r.egal('et les portes reprennent leur nom', lache.portesNommees, 3);
     r.egal('et le cœur revient', lache.coeur, true);
@@ -359,22 +376,26 @@ module.exports = async function (browser) {
     });
     await page.waitForTimeout(1500);
     const projete = await page.evaluate(VU);
-    r.egal('en projection, la bande du bas reste', { rentrees: projete.rentrees, bande: !!projete.bande }, { rentrees: false, bande: true });
-    r.egal('avec la barre du document amarrée', projete.barre && projete.barre.amarree, true);
+    // « IL PREND TOUT L'ÉCRAN, COMME ACROBAT » : les bandes rentrent, et la
+    // barre du document se gare en bas, par-dessus la page.
+    r.egal('en projection, les bandes rentrent', projete.rentrees, true);
+    r.egal('la barre du document flotte, et elle se voit',
+        projete.barre && { vue: projete.barre.vue, amarree: projete.barre.amarree,
+            aLEcran: !!projete.barre.boite && projete.barre.boite.b <= 800 },
+        { vue: true, amarree: false, aLEcran: true });
     r.egal('la bande du haut s\'est effacée', projete.hautCache, true);
     r.egal('et le coin garde la sortie', projete.croix, true);
 
-    // La poignée rend l'écran entier : la barre reprend sa vie flottante.
+    // La poignée rend la bande du bas : la barre s'y amarre.
     await page.evaluate(() => { if (typeof window.basculerLesBandes === 'function') window.basculerLesBandes(); });
     await page.waitForTimeout(700);
-    const nu = await page.evaluate(VU);
-    r.egal('bandes rentrées : la barre du document n\'est plus amarrée, et elle se voit',
-        nu.barre && { vue: nu.barre.vue, amarree: nu.barre.amarree, aLEcran: !!nu.barre.boite && nu.barre.boite.b <= 800 },
-        { vue: true, amarree: false, aLEcran: true });
+    const rendu = await page.evaluate(VU);
+    r.egal('bandes rendues : elle s\'amarre dans la bande', rendu.barre && rendu.barre.amarree, true);
+    r.egal('et la bande du haut reste effacée', rendu.hautCache, true);
     await page.evaluate(() => { if (typeof window.basculerLesBandes === 'function') window.basculerLesBandes(); });
     await page.waitForTimeout(500);
-    const rendu = await page.evaluate(VU);
-    r.egal('bandes rendues : elle se ré-amarre', rendu.barre && rendu.barre.amarree, true);
+    const nu = await page.evaluate(VU);
+    r.egal('bandes rentrées de nouveau : elle reprend sa vie flottante', nu.barre && nu.barre.amarree, false);
     await page.evaluate(() => { if (typeof basculerLePleinEcranDuDocument === 'function') basculerLePleinEcranDuDocument(); });
     await page.waitForTimeout(800);
 

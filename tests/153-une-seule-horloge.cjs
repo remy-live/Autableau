@@ -425,15 +425,18 @@ module.exports = async function (browser) {
         if (typeof basculerLePleinEcranDuDocument === 'function') basculerLePleinEcranDuDocument();
     }, { octets: Array.from(polyDense()) });
     await page.waitForTimeout(1500);
-    const croix = await page.evaluate(HABIT, '#exit-focus-cross');
-    const pleinProjete = await page.evaluate(HABIT, '#btn-ecran-plein');
-    // LE FEUILLETEUR NE PARAÎT AU COIN QUE BANDES RENTRÉES : bandes rendues,
-    // les pages se tournent par la barre du document, amarrée en bas. On
-    // les rentre donc pour le regarder.
-    await page.evaluate(() => { if (typeof window.basculerLesBandes === 'function') window.basculerLesBandes(); });
-    await page.waitForTimeout(700);
+    // LA PROJECTION PART BANDES RENTRÉES (« tout l'écran, comme Acrobat ») :
+    // c'est là que le feuilleteur paraît au coin, avec le plein écran, dans
+    // leur pastille flottante. On les regarde d'abord.
     const feuilleteur = await page.evaluate(HABIT, '#ecran-pages');
     const pleinFlottant = await page.evaluate(HABIT, '#btn-ecran-plein');
+    const fleche = await page.evaluate(HABIT, '#ecran-pages button');
+    // Puis la poignée rend les bandes : la croix et le plein écran reprennent
+    // l'habit des boutons de la bande du haut.
+    await page.evaluate(() => { if (typeof window.basculerLesBandes === 'function') window.basculerLesBandes(); });
+    await page.waitForTimeout(700);
+    const croix = await page.evaluate(HABIT, '#exit-focus-cross');
+    const pleinProjete = await page.evaluate(HABIT, '#btn-ecran-plein');
     r.verifie('en projection, la croix du coin est là', !!croix, JSON.stringify(croix));
     r.egal('et elle porte le même habit', croix && { bord: croix.bord, trait: croix.trait, fond: croix.fond, arrondi: croix.arrondi },
         modele && { bord: modele.bord, trait: modele.trait, fond: modele.fond, arrondi: modele.arrondi });
@@ -447,7 +450,6 @@ module.exports = async function (browser) {
     r.egal('et le feuilleteur du coin porte la même',
         feuilleteur && { trait: feuilleteur.trait, fond: feuilleteur.fond, ombre: feuilleteur.ombre },
         pleinFlottant && { trait: pleinFlottant.trait, fond: pleinFlottant.fond, ombre: pleinFlottant.ombre });
-    const fleche = await page.evaluate(HABIT, '#ecran-pages button');
     r.egal('le feuilleteur est UNE pastille : ses flèches n\'ont pas de cerne à elles',
         fleche && { trait: fleche.trait, ombre: fleche.ombre, fond: fleche.fond },
         { trait: '0px', ombre: 'none', fond: 'rgba(0, 0, 0, 0)' });

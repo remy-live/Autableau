@@ -12,8 +12,10 @@
 //   2. qu'« annuler », la pagination, la loupe et le document restent à la
 //      même place, quoi qu'on réduise ;
 //   3. que les barres réduites tiennent dans UN bouton « Barres », avec leur
-//      nombre, au bout des épingles, et seulement s'il y en a ;
-//   4. qu'il prend sur la place des épingles et ne fait rien déborder ;
+//      nombre, juste à droite de celui de la colonne — « les barres, tu les
+//      mets à droite de rouvrir la barre d'outils » —, toujours là, grisé
+//      quand il n'y en a pas, pour ne jamais pousser « annuler » ;
+//   4. qu'il ne fait rien déborder, et ne coûte rien aux épingles ;
 //   5. qu'un appui ouvre la liste au-dessus de la bande — même pour une seule
 //      barre —, qu'une ligne rouvre sa barre et referme la liste ;
 //   6. qu'Échap et un clic ailleurs la referment, et qu'elle n'est pas
@@ -54,14 +56,16 @@ module.exports = async function (browser) {
             pages: g(document.querySelector('#bande-bas .bb-page')),
             loupe: g(document.getElementById('bb-chercher')),
             document: g(document.querySelector('#bande-bas .bb-document')),
-            // ce qu'on VOIT, et non l'attribut : un bouton vide affiché resterait « hidden »
+            // ce qu'on VOIT, et non l'attribut
             barres: !!b && b.getClientRects().length > 0,
-            filet: z ? getComputedStyle(z, '::before').display : null,
+            grise: b ? b.disabled : null,
             nombre: b ? b.querySelector('.bb-barres-nombre').textContent : null,
+            nombreVu: b ? b.querySelector('.bb-barres-nombre').getClientRects().length > 0 : null,
+            barresG: g(b),
             unParBarre: document.querySelectorAll('#bande-bas .bb-barre-rangee').length,
-            // la zone des barres suit les épingles, et précède le document
-            ordre: z ? [z.previousElementSibling?.classList.contains('bb-epingles'),
-                z.nextElementSibling?.classList.contains('bb-document')] : null
+            // la zone des barres suit le bouton de la colonne, et précède « annuler »
+            ordre: z ? [z.previousElementSibling?.id === 'bb-colonne',
+                z.nextElementSibling?.classList.contains('bb-defaire-btn')] : null
         };
     }); };
     const reduire = (id) => page.evaluate((id) => minimizeFloatingToolbar(document.getElementById(id)), id);
@@ -73,7 +77,8 @@ module.exports = async function (browser) {
     r.egal('colonne ouverte, son bouton est là, en tête, teinté, et dit qu’il la réduit',
         { vue: zero.colonne !== null && zero.colonne < zero.annuler, presse: zero.presse, dit: zero.dit },
         { vue: true, presse: 'true', dit: 'Réduire la colonne des outils' });
-    r.egal('aucune barre réduite : pas de bouton « Barres »', zero.barres, false);
+    r.egal('aucune barre réduite : « Barres » est là, grisé, sans nombre',
+        { vue: zero.barres, grise: zero.grise, nombre: zero.nombreVu }, { vue: true, grise: true, nombre: false });
 
     await reduire('tb-maths');
     await page.waitForTimeout(300);
@@ -84,7 +89,7 @@ module.exports = async function (browser) {
     await page.click('#bb-colonne');
     await page.waitForTimeout(400);
     const toutes = await OU();
-    const REPERES = (o) => ({ colonne: o.colonne, annuler: o.annuler, pages: o.pages, loupe: o.loupe, document: o.document });
+    const REPERES = (o) => ({ colonne: o.colonne, barres: o.barresG, annuler: o.annuler, pages: o.pages, loupe: o.loupe, document: o.document });
     r.egal('une barre réduite : rien ne bouge, d’« annuler » au document', REPERES(une), REPERES(zero));
     r.egal('deux barres réduites : rien ne bouge non plus', REPERES(deux), REPERES(zero));
     r.egal('et la colonne réduite par son bouton : toujours rien', REPERES(toutes), REPERES(zero));
@@ -97,13 +102,14 @@ module.exports = async function (browser) {
         JSON.stringify({ ouverte: zero.fond, reduite: toutes.fond }));
 
     // =====================================================================
-    // 3. UN SEUL BOUTON, AU BOUT DES ÉPINGLES
+    // 3. UN SEUL BOUTON, À DROITE DE CELUI DE LA COLONNE
     // =====================================================================
-    r.egal('les barres réduites tiennent dans un seul bouton, qui les compte',
-        { une: [une.barres, une.nombre], deux: [deux.barres, deux.nombre], unParBarre: deux.unParBarre },
-        { une: [true, '1'], deux: [true, '2'], unParBarre: 0 });
-    r.egal('il suit les épingles et précède le document', deux.ordre, [true, true]);
-    r.egal('sans filet entre les épingles et lui : il prend sur leur place', deux.filet, 'none');
+    r.egal('les barres réduites tiennent dans un seul bouton, allumé, qui les compte',
+        { une: [une.barres, une.grise, une.nombre], deux: [deux.barres, deux.grise, deux.nombre], unParBarre: deux.unParBarre },
+        { une: [true, false, '1'], deux: [true, false, '2'], unParBarre: 0 });
+    r.egal('il suit le bouton de la colonne et précède « annuler »', deux.ordre, [true, true]);
+    r.verifie('juste à sa droite', zero.barresG > zero.colonne && zero.barresG < zero.annuler,
+        JSON.stringify({ colonne: zero.colonne, barres: zero.barresG, annuler: zero.annuler }));
 
     // =====================================================================
     // 5. LA LISTE, AU-DESSUS DE LA BANDE
@@ -243,8 +249,8 @@ module.exports = async function (browser) {
     await reduire('tb-francais');
     await page.waitForTimeout(400);
     const avec = await PLACE();
-    r.verifie('à 1024 pixels, « Barres » prend sur la place des épingles',
-        avec.epingles <= sans.epingles && avec.epingles < 9, JSON.stringify({ sans, avec }));
+    r.egal('à 1024 pixels, ranger des barres ne coûte aucune épingle : « Barres » était déjà là',
+        avec.epingles, sans.epingles);
     r.egal('et rien ne déborde : ni les épingles, ni les portes hors de l’écran, ni « annuler » déplacé',
         { deborde: avec.deborde, dansLEcran: avec.dansLEcran, annuler: avec.annuler },
         { deborde: false, dansLEcran: true, annuler: sans.annuler });

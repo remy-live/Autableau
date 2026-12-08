@@ -37,15 +37,15 @@ const ROUTES = {
     // --- le tiroir du bas : vingt derrière « Séance » ---
     'btn-import-menu': { sansObjet: 'en-tête de menu : le panneau a ses cloisons nommées' },
     'btn-export-menu': { sansObjet: 'en-tête de menu : le panneau a ses cloisons nommées' },
-    // LES TROIS QUE L'AIGUILLEUR A ABSORBÉS.
+    // CEUX QUE L'AIGUILLEUR A ABSORBÉS.
     //
     // « Ouvrir un fichier… » a réuni quatre entrées qui répondaient à la
-    // même question. Ces trois boutons n'ont donc plus d'entrée à leur nom —
+    // même question. Ces boutons n'ont donc plus d'entrée à leur nom —
     // et ce n'est PAS une dérogation : leur route est l'aiguilleur, et elle
     // ne vaut qu'à deux conditions, toutes deux mesurées.
     //
     //   1. L'ENTRÉE DE L'AIGUILLEUR EXISTE. Vérifié ici : si
-    //      « ouvrir-un-fichier » disparaît du panneau, les trois tombent
+    //      « ouvrir-un-fichier » disparaît du panneau, ils tombent
     //      d'un coup, nommément. On ne croit pas la déclaration : on
     //      regarde si la porte est là.
     //
@@ -54,7 +54,9 @@ const ROUTES = {
     //      trois formes du .json. Une porte unique qui trie mal ne
     //      simplifie rien : elle efface l'année en demandant moins de
     //      clics.
-    'btn-import-pdf': { parUneAutreEntree: 'ouvrir-un-fichier' },
+    // Le document a retrouvé une entrée à son nom (« Un document : PDF,
+    // image… ») : il a quitté la bande du bas pour Séance › Importer.
+    'btn-import-pdf': { ou: 'Séance' },
     'btn-import-doc': { parUneAutreEntree: 'ouvrir-un-fichier' },
     'btn-load': { parUneAutreEntree: 'ouvrir-un-fichier' },
     'btn-drive': { ou: 'Séance' },

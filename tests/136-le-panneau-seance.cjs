@@ -54,6 +54,10 @@ const DEMENAGEES = [
     // d'origine — il n'y en a pas un, il y en a quatre. C'est le sélecteur
     // de l'aiguilleur qui en tient lieu, et la table de routage plus bas
     // vérifie que chaque format part bien au bon endroit.
+    // LE DOCUMENT, NOMMÉ PAR SON MOT. « Mets le document de la barre du bas
+    // dans le menu Séance, Importer. » « Ouvrir un fichier… » sait aussi
+    // ouvrir un PDF : c'est un doublon voulu — c'est ce mot-là qu'on cherche.
+    { nom: 'Un document : PDF, image, son, vidéo, texte', source: 'btn-import-pdf' },
     { nom: 'Ouvrir un fichier…', source: 'ouvrir-loader' },
     { nom: 'Depuis l’ordinateur ou le nuage', source: 'btn-drive' },
     { nom: 'Retrouver les images manquantes', source: 'btn-retrouver-images' },
@@ -254,7 +258,8 @@ module.exports = async function (browser) {
     // QUINZE, et non plus seize : « Une partie seulement » est devenue la
     // première question de la fenêtre d'« En image ou en PDF… ». Aucune
     // fonction perdue — le contrôle juste en dessous le prouve en traçant.
-    r.egal('le panneau porte les quinze fonctions déménagées', vitrine.avant, 15);
+    // SEIZE : le document a quitté la bande du bas pour « Importer ».
+    r.egal('le panneau porte les seize fonctions déménagées', vitrine.avant, 16);
     r.egal('un bouton d\'origine disparu emporte son entrée avec lui',
         vitrine.apres, vitrine.avant - 1);
     r.egal('et elle revient quand il revient', vitrine.remis, vitrine.avant);

@@ -382,7 +382,7 @@ module.exports = async function (browser) {
         await page.evaluate((a) => document.querySelectorAll(`#${a} .cbar-onglet`).length, A), 0);
 
     // =====================================================================
-    // 4. RÉDUITE, UNE BARRE PASSE DANS « BARRES », AU BOUT DES ÉPINGLES
+    // 4. RÉDUITE, UNE BARRE PASSE DANS « BARRES », À CÔTÉ DE LA COLONNE
     // (le bouton lui-même est éprouvé au chapitre 161)
     // =====================================================================
     await page.evaluate(([a, b]) => reunirLesBarres(b, a), [A, B]);
@@ -392,12 +392,12 @@ module.exports = async function (browser) {
     await page.click(`#${A} .c-action.min`);
     await page.waitForTimeout(250);
     const BANDE = (a) => {
-        const z = document.querySelector('#bande-bas .bb-rangees');
         const btn = document.getElementById('bb-barres');
         if (typeof ouvrirLaListeDesBarres === 'function') ouvrirLaListeDesBarres();
         const ligne = document.querySelector(`#bb-liste-barres .bb-lb-barre[data-barre="${a}"]`);
         const res = {
-            montre: !!z && !z.hidden && !!btn && btn.getClientRects().length > 0,
+            // « Barres » est toujours là : il se MONTRE allumé, ou grisé.
+            montre: !!btn && !btn.disabled && btn.getClientRects().length > 0,
             nombre: btn ? btn.querySelector('.bb-barres-nombre').textContent : null,
             dit: ligne ? ligne.getAttribute('aria-label') : null,
             onglets: ligne?.querySelector('.bb-lb-onglets')?.textContent || null,
@@ -422,7 +422,7 @@ module.exports = async function (browser) {
     await page.click(`#bb-liste-barres .bb-lb-barre[data-barre="${A}"]`);
     await page.waitForTimeout(250);
     const rouverte = await page.evaluate(BANDE, A);
-    r.egal('un appui sur sa ligne rouvre la barre, et « Barres » s’en va',
+    r.egal('un appui sur sa ligne rouvre la barre, et « Barres » s’éteint',
         { montre: rouverte.montre, visible: rouverte.visible }, { montre: false, visible: true });
 
     // =====================================================================

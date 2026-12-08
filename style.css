@@ -15826,25 +15826,24 @@ body.disposition-nouvelle #bb-colonne[aria-pressed="true"] {
     color: var(--accent);
 }
 
-/* LES BARRES RÉDUITES : UN SEUL BOUTON, AU BOUT DES ÉPINGLES
-   (« majLesBarresRangeesDansLaBande »). Sa zone se colle aux épingles, sans
-   filet : elle prend sur leur place, et rien d'autre ne bouge. */
-body.disposition-nouvelle .bb-rangees[hidden] { display: none; }
-body.disposition-nouvelle .bb-rangees::before { display: none; }
+/* LES BARRES RÉDUITES : UN SEUL BOUTON, À CÔTÉ DE CELUI DE LA COLONNE
+   (« majLesBarresRangeesDansLaBande »). Toujours là, grisé sans barre
+   rangée : il ne pousse jamais « annuler ». Un carré de la rangée, son
+   nombre en exposant, comme le « +N » sur la loupe. */
+body.disposition-nouvelle .bb-rangees {
+    display: contents;
+}
 body.disposition-nouvelle .bb-barres {
-    width: auto;
-    gap: 6px;
-    padding: 0 10px;
-    font: inherit;
-    font-size: 14px;
-    font-weight: 600;
-    white-space: nowrap;
+    position: relative;
 }
 body.disposition-nouvelle .bb-barres.actif {
     background: var(--accent-soft);
     color: var(--accent);
 }
 body.disposition-nouvelle .bb-barres-nombre {
+    position: absolute;
+    top: -2px;
+    right: -6px;
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
@@ -15857,20 +15856,8 @@ body.disposition-nouvelle .bb-barres-nombre {
     line-height: 16px;
     text-align: center;
 }
-/* Les portes en icônes (la place manque) : le mot part avec elles, et le
-   nombre se pose en exposant, comme le « +N » sur la loupe. Le bouton
-   redevient un carré de la rangée : à 1024, un PDF en main et deux barres
-   rangées, ses soixante pixels faisaient sortir « Réglages » de l'écran. */
-body.disposition-nouvelle #bande-bas.portes-en-icones .bb-barres-mot { display: none; }
-body.disposition-nouvelle #bande-bas.portes-en-icones .bb-barres {
-    position: relative;
-    padding: 0;
-    gap: 0;
-}
-body.disposition-nouvelle #bande-bas.portes-en-icones .bb-barres-nombre {
-    position: absolute;
-    top: -2px;
-    right: -6px;
+body.disposition-nouvelle .bb-barres-nombre:empty {
+    display: none;
 }
 
 /* LA LISTE, AU-DESSUS DE SON BOUTON — même habit que celle de la loupe. */
@@ -16124,7 +16111,6 @@ body.disposition-nouvelle .bb-document.tenu .bb-doc-place {
     display: block;
 }
 
-body.disposition-nouvelle .bb-document.tenu .bb-doc-ouvrir,
 body.disposition-nouvelle .bb-document.tenu .bb-ecran-btn {
     display: none;
 }
@@ -16215,10 +16201,10 @@ body.disposition-nouvelle #bar-document.amarree .barre-nom::before {
     }
 }
 
-/* EN PROJECTION, LA BANDE DU HAUT S'EFFACE ET CELLE DU BAS RESTE.
-   On montre une page : son nom, la date et l'heure n'ont rien à y faire.
-   Les commandes du document, elles, sont en bas, et c'est pour elles que la
-   bande du bas ne se rentre plus toute seule. */
+/* EN PROJECTION, LA BANDE DU HAUT RESTE EFFACÉE, MÊME RAPPELÉE.
+   La projection rentre les deux bandes (« il prend TOUT l'écran ») ; la
+   poignée les rend à qui les demande — mais on montre une page : son nom,
+   la date et l'heure n'ont rien à y faire, seule celle du bas revient. */
 body.disposition-nouvelle.colonne-en-projection #bande-haut {
     transform: translateY(-100%);
 }
@@ -17066,6 +17052,25 @@ body.disposition-nouvelle:not(.bandes-rentrees) #dock {
     font: inherit;
     font-size: 15px;
 }
+/* « Tous les outils », au bout du champ : un lien, pas un second champ. */
+#bb-recherche .bb-r-tous {
+    flex: none;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+#bb-recherche .bb-r-tous:hover,
+#bb-recherche .bb-r-tous:focus-visible {
+    background: var(--accent-soft);
+}
 
 #panneau-seance,
 #panneau-reglages {
@@ -17394,16 +17399,16 @@ body.disposition-nouvelle #toast-container {
 }
 
 /* =========================================================================
-   LA COLONNE RESTE PENDANT QU'ON PROJETTE
+   LA COLONNE RAPPELÉE SE VOIT PENDANT QU'ON PROJETTE
 
-   « Quand je projette un PDF, j'ai besoin d'écrire et tracer. Serait-ce
-     choquant si on avait une barre fixe d'outils à gauche — ou à droite ? »
+   « Quand je projette un PDF, j'ai besoin d'écrire et tracer. »
 
    Le mode Focus efface toutes les barres : c'est sa définition. La
-   projection s'en sert pour vider l'écran, et elle emportait la colonne
-   avec le reste. Dans la nouvelle disposition, la projection la garde — la
-   page s'écarte d'elle au lieu de passer dessous (voir « reserveDeLaColonne »
-   dans le script).
+   projection s'en sert pour vider l'écran. Elle range la colonne (« il
+   prend TOUT l'écran, comme Acrobat ») ; le bouton « Outils » de la barre
+   du document la rend par-dessus la page, et cette règle-ci fait qu'on la
+   voit sans quitter l'écran nu (voir « LA PAGE PREND TOUT L'ÉCRAN » dans le
+   script).
 
    ET LES BARRES COMPOSÉES RESTENT AUSSI. C'est la même machinerie et la même
    raison : un outil qu'on a choisi à la main et posé à un endroit précis est

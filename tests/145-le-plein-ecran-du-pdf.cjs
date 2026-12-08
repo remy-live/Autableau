@@ -251,24 +251,24 @@ module.exports = async function (browser) {
         projo.cadre.L, projo.ecran.L);
 
     // =====================================================================
-    // LA BANDE DU BAS RESTE — ELLE PORTE LE PDF. CELLE DU HAUT S'EFFACE.
+    // LA PAGE PREND TOUT L'ÉCRAN, COMME ACROBAT
     // =====================================================================
     //
-    //   « La barre de pdf, j'aimerais bien qu'on laisse toujours un espace
-    //     dans la barre du bas pour mettre les fonctions du pdf. »
-    //   « Quand on met un pdf en plein écran, on retrouve les anciens
-    //     boutons en haut à droite. »
+    //   « Quand un pdf s'ouvre et qu'on le met en plein écran, il prend TOUT
+    //     l'écran comme le fait Acrobat. »
     //
-    // Les bandes se retiraient d'elles-mêmes à l'entrée en projection, et la
-    // barre du document repartait flotter sur la page. Elles ne se retirent
-    // plus : la bande du bas reste, avec la barre du document amarrée dans
-    // sa place, et seule la bande du haut — le nom, la date — s'efface. Les
-    // retirer reste possible, d'un geste : c'est la bascule, plus bas.
-    r.egal('les bandes ne se retirent plus d\'elles-mêmes', projo.rentrees, false);
-    r.egal('la barre du document est amarrée dans la bande du bas', projo.docAmarree, true);
+    // HISTOIRE D'UN ALLER-RETOUR. Les bandes se retiraient d'elles-mêmes à
+    // l'entrée en projection ; on les avait ensuite gardées, la barre du
+    // document amarrée dans celle du bas (« qu'on laisse toujours un espace
+    // dans la barre du bas pour les fonctions du pdf »). La demande d'Acrobat
+    // tranche dans l'autre sens : tout rentre, la barre du document flotte
+    // par-dessus la page, et la poignée rend la bande d'un appui — où la
+    // barre s'amarre de nouveau, plus bas.
+    r.egal('les bandes rentrent d\'elles-mêmes : la page a tout l\'écran', projo.rentrees, true);
+    r.egal('la barre du document flotte, hors de la bande', projo.docAmarree, false);
     r.egal('la bande du haut, elle, s\'est effacée', projo.hautALEcran, false);
-    r.egal('le tableau s\'arrête au-dessus de la bande du bas',
-        projo.board.H, projo.ecran.H - 52);
+    r.egal('le tableau prend toute la hauteur de l\'écran',
+        projo.board.H, projo.ecran.H);
     r.verifie('et la page n\'y a rien perdu',
         projo.zoom >= avant.zoom, avant.zoom + ' → ' + projo.zoom);
 
@@ -319,20 +319,31 @@ module.exports = async function (browser) {
         avant.etirementDeLaToile, 0);
     r.egal('EN PROJECTION AUSSI : la page n\'est pas étirée',
         projo.etirementDeLaToile, 0);
-    r.egal('et la toile a bien la hauteur que lui laisse la bande',
-        projo.toile, [projo.ecran.L, projo.ecran.H - 52]);
+    r.egal('et la toile a bien toute la hauteur de l\'écran',
+        projo.toile, [projo.ecran.L, projo.ecran.H]);
 
     // =====================================================================
-    // LA BASCULE LES RETIRE, ET LA PAGE PREND TOUTE LA HAUTEUR
+    // LA BASCULE LES REND, PUIS LES RETIRE — LA TOILE SUIT CHAQUE FOIS
     // =====================================================================
     //
-    // « Les barres du bas et du haut peuvent s'enlever. » Elles le peuvent
-    // toujours : la bascule les rentre, et tout ce qui suit — le bord qui se
-    // tait sous le crayon, la poignée — porte sur cet état-là.
+    // La bascule rend la bande du bas : la barre du document s'y amarre, et
+    // le tableau s'arrête au-dessus d'elle. Un second appui la retire, et
+    // tout ce qui suit — le bord qui se tait sous le crayon, la poignée —
+    // porte sur cet état-là.
+    await page.evaluate(() => basculerLesBandes());
+    await page.waitForTimeout(700);
+    const rendues = await page.evaluate(VU);
+    r.egal('la bascule rend les bandes en projection', rendues.rentrees, false);
+    r.egal('la barre du document s\'amarre alors dans la bande du bas', rendues.docAmarree, true);
+    r.egal('la bande du haut reste effacée', rendues.hautALEcran, false);
+    r.egal('le tableau s\'arrête au-dessus de la bande du bas',
+        rendues.board.H, rendues.ecran.H - 52);
+    r.egal('et la toile la suit, sans étirer la page',
+        [rendues.toile, rendues.etirementDeLaToile], [[rendues.ecran.L, rendues.ecran.H - 52], 0]);
     await page.evaluate(() => basculerLesBandes());
     await page.waitForTimeout(700);
     const rentrees = await page.evaluate(VU);
-    r.egal('la bascule retire les bandes en projection', rentrees.rentrees, true);
+    r.egal('un second appui les retire', rentrees.rentrees, true);
     r.egal('le tableau reprend alors toute la hauteur',
         rentrees.board.H, rentrees.ecran.H);
     r.egal('et la toile la suit, sans étirer la page',
@@ -533,10 +544,8 @@ module.exports = async function (browser) {
     // Le cacher aurait enfermé l'enseignant devant sa classe, sans moyen de
     // sortir ni de tourner la page, et aucun contrôle ne l'aurait dit. Le
     // coin ne se vide donc qu'AU REPOS, et ce contrôle garde la sortie.
-    // ON LE MESURE DANS LES DEUX ÉTATS : bandes rendues (l'entrée en
-    // projection) et bandes rentrées (après la bascule). Dans le premier, la
-    // page se tourne par la barre du document, amarrée dans la bande ; dans
-    // le second, par les flèches du coin.
+    // ON LE MESURE DANS LES DEUX ÉTATS : bandes rentrées (l'entrée en
+    // projection) et bandes rendues (après la bascule).
     await page.goto(APP_URL + '?disposition=nouvelle');
     await poserLePdf(page, pdfA4);
     await page.evaluate(() => basculerLePleinEcranDuDocument());
@@ -566,8 +575,8 @@ module.exports = async function (browser) {
             poignee: visible(document.getElementById('bandes-poignee'))
         };
     };
-    for (const etat of ['rendues', 'rentrées']) {
-        if (etat === 'rentrées') {
+    for (const etat of ['rentrées', 'rendues']) {
+        if (etat === 'rendues') {
             await page.evaluate(() => basculerLesBandes());
             await page.waitForTimeout(700);
         }
