@@ -21,7 +21,7 @@
 // 4. LE DOCUMENT A SA PLACE. Sans document : un bouton pour en ouvrir un. Avec :
 //    la vraie barre du document, amarrée dans la bande — son bord droit ne
 //    bouge pas, ce sont les épingles qui cèdent, et elles reviennent.
-// 5. EN PROJECTION, les bandes rentrent et la barre du document flotte ; la
+// 5. EN PROJECTION, la bande du bas reste avec les fonctions du document ; la
 //    bande du haut s'efface, le coin garde la sortie. La poignée rend toujours
 //    l'écran entier, et la barre du document reprend alors sa vie flottante.
 // 6. Drapeau baissé, rien de tout cela.
@@ -376,26 +376,26 @@ module.exports = async function (browser) {
     });
     await page.waitForTimeout(1500);
     const projete = await page.evaluate(VU);
-    // « IL PREND TOUT L'ÉCRAN, COMME ACROBAT » : les bandes rentrent, et la
-    // barre du document se gare en bas, par-dessus la page.
-    r.egal('en projection, les bandes rentrent', projete.rentrees, true);
-    r.egal('la barre du document flotte, et elle se voit',
-        projete.barre && { vue: projete.barre.vue, amarree: projete.barre.amarree,
-            aLEcran: !!projete.barre.boite && projete.barre.boite.b <= 800 },
-        { vue: true, amarree: false, aLEcran: true });
+    // ON A ESSAYÉ « TOUT L'ÉCRAN, COMME ACROBAT » : les bandes rentraient et la
+    // barre du document flottait seule en bas, par-dessus la page. Vu à
+    // l'écran, le maître a gardé la bande du bas — la barre y est amarrée, à
+    // sa place de tous les jours.
+    r.egal('en projection, la bande du bas reste', { rentrees: projete.rentrees, bande: !!projete.bande }, { rentrees: false, bande: true });
+    r.egal('avec la barre du document amarrée', projete.barre && projete.barre.amarree, true);
     r.egal('la bande du haut s\'est effacée', projete.hautCache, true);
     r.egal('et le coin garde la sortie', projete.croix, true);
 
-    // La poignée rend la bande du bas : la barre s'y amarre.
+    // La poignée rend l'écran entier : la barre reprend sa vie flottante.
     await page.evaluate(() => { if (typeof window.basculerLesBandes === 'function') window.basculerLesBandes(); });
     await page.waitForTimeout(700);
-    const rendu = await page.evaluate(VU);
-    r.egal('bandes rendues : elle s\'amarre dans la bande', rendu.barre && rendu.barre.amarree, true);
-    r.egal('et la bande du haut reste effacée', rendu.hautCache, true);
+    const nu = await page.evaluate(VU);
+    r.egal('bandes rentrées : la barre du document n\'est plus amarrée, et elle se voit',
+        nu.barre && { vue: nu.barre.vue, amarree: nu.barre.amarree, aLEcran: !!nu.barre.boite && nu.barre.boite.b <= 800 },
+        { vue: true, amarree: false, aLEcran: true });
     await page.evaluate(() => { if (typeof window.basculerLesBandes === 'function') window.basculerLesBandes(); });
     await page.waitForTimeout(500);
-    const nu = await page.evaluate(VU);
-    r.egal('bandes rentrées de nouveau : elle reprend sa vie flottante', nu.barre && nu.barre.amarree, false);
+    const rendu = await page.evaluate(VU);
+    r.egal('bandes rendues : elle se ré-amarre', rendu.barre && rendu.barre.amarree, true);
     await page.evaluate(() => { if (typeof basculerLePleinEcranDuDocument === 'function') basculerLePleinEcranDuDocument(); });
     await page.waitForTimeout(800);
 

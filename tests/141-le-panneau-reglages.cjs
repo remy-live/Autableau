@@ -279,7 +279,8 @@ module.exports = async function (browser) {
     // ET « LE NOM SOUS CHAQUE OUTIL » EN SORT, QUI FAIT SEIZE : il nommait les
     // boutons d'un tiroir absent, allumé sans rien changer. Un réglage qui ne
     // fait rien n'est pas offert.
-    r.egal('il porte les seize entrées', ouverture.entrees.length, 16);
+    // ET « REVENIR À L'ANCIENNE INTERFACE », QUI FAIT DIX-SEPT (chapitre 177).
+    r.egal('il porte les dix-sept entrées', ouverture.entrees.length, 17);
     r.verifie('« Le nom sous chaque outil » n\'y est plus : il ne faisait rien ici',
         !ouverture.entrees.includes('Le nom sous chaque outil'), JSON.stringify(ouverture.entrees));
 

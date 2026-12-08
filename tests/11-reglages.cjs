@@ -903,22 +903,30 @@ module.exports = async function (browser) {
     // menu, elle surveille la machine. On garde donc les DEUX moitiés de son
     // intention : le nombre d'entrées, qui augmente d'un quand on ajoute un
     // réglage, et la hauteur à quelques pixels de métrique près.
-    r.egal('LE MENU N\'A PAS GAGNÉ D\'ENTRÉE : c\'est par là qu\'il grandit, une ligne à la fois',
-        grand.nChoix, 10, JSON.stringify(grand));
+    //
+    // ET IL A GAGNÉ UNE LIGNE, EN CONNAISSANCE DE CAUSE : « mets dans les
+    // réglages, d'un mode comme dans l'autre, la possibilité de switcher entre
+    // l'ancienne et la nouvelle interface » (chapitre 177). Onze entrées, et
+    // une trentaine de pixels de plus.
+    r.egal('LE MENU N\'A PAS GAGNÉ D\'AUTRE ENTRÉE : c\'est par là qu\'il grandit, une ligne à la fois',
+        grand.nChoix, 11, JSON.stringify(grand));
     r.verifie('et il fait la hauteur qu\'on lui connaît, aux métriques de police près',
-        grand.hauteur >= 360 && grand.hauteur <= 400,
-        grand.hauteur + ' px, attendu entre 360 et 400 — 377 sur la machine d\'origine');
+        grand.hauteur >= 390 && grand.hauteur <= 440,
+        grand.hauteur + ' px, attendu entre 390 et 440 — 406 sur la machine d\'origine, plus la ligne de l\'interface');
     r.verifie('sur un écran de six cents, il tient désormais sans défiler',
         moyen.deborde < 0 && !moyen.defile, JSON.stringify(moyen));
     r.verifie('sur un écran court, il ne dépasse plus le bord bas',
         petit.deborde < 0, JSON.stringify(petit));
-    r.verifie('sur un écran court, il tient maintenant sans même défiler',
-        !petit.defile && petit.derniereAtteignable, JSON.stringify(petit));
+    // Sur cinq cents pixels, la ligne de l'interface le fait de nouveau
+    // défiler — c'est le mécanisme d'en dessous, et la dernière entrée
+    // s'atteint toujours.
+    r.verifie('sur un écran court, sa dernière entrée s\'atteint, au besoin en défilant',
+        petit.derniereAtteignable, JSON.stringify(petit));
     r.verifie('et là où il déborde pour de bon, il se fait défiler et la dernière entrée s\'atteint',
         minuscule.deborde < 0 && minuscule.defile && minuscule.derniereAtteignable,
         JSON.stringify(minuscule));
     r.egal('et le menu offre partout les mêmes choix',
-        [grand.nChoix, moyen.nChoix, petit.nChoix, minuscule.nChoix], [10, 10, 10, 10]);
+        [grand.nChoix, moyen.nChoix, petit.nChoix, minuscule.nChoix], [11, 11, 11, 11]);
 
     // ON N'A RIEN PERDU : les deux entrées retirées du menu vivaient DÉJÀ dans
     // l'Aide. C'est ce qui autorisait à les retirer — et c'est donc cela qu'il

@@ -106,7 +106,8 @@ module.exports = async function (browser) {
         p.classList.remove('visible');
         return { n, resteDuTrait };
     });
-    r.egal('le menu offre toujours dix entrées, pas onze', menu.n, 10, JSON.stringify(menu));
+    // ONZE DEPUIS LE CHAPITRE 177 : la ligne qui passe à l'autre interface.
+    r.egal('le menu offre onze entrées — dix, plus l\'autre interface — et pas douze', menu.n, 11, JSON.stringify(menu));
     r.egal('et il ne garde rien de la rangée du trait', menu.resteDuTrait, 0, JSON.stringify(menu));
 
     // ------------------------------------------------------------------

@@ -114,6 +114,57 @@ function choisirLaDisposition(d) {
     poserLaDisposition();
 }
 
+// PASSER À L'AUTRE INTERFACE, DEPUIS LES RÉGLAGES DE L'UNE OU DE L'AUTRE.
+//
+// ON RECHARGE, ON NE BASCULE PAS SUR PLACE. Les deux dispositions ne
+// diffèrent pas d'une classe sur la page : la bande, la colonne, le quai,
+// les tiroirs se construisent au démarrage selon le drapeau. Basculer la
+// classe seule donnerait un écran à moitié l'un, à moitié l'autre. On
+// enregistre donc le tableau — c'est la séance de l'enseignant, elle doit
+// l'attendre de l'autre côté —, puis on recharge par l'adresse, qui prime et
+// enregistre le choix, exactement comme « index1.html » et « index2.html ».
+const CLE_REPRISE_DIRECTE = 'au_tableau_reprise_directe';
+function laRepriseEstDirecte() {
+    try {
+        const oui = sessionStorage.getItem(CLE_REPRISE_DIRECTE) === '1';
+        sessionStorage.removeItem(CLE_REPRISE_DIRECTE);
+        return oui;
+    } catch (e) { return false; }
+}
+function changerDInterface() {
+    const vers = lireLaDisposition() === 'nouvelle' ? 'ancienne' : 'nouvelle';
+    const partir = () => {
+        try {
+            const u = new URL(location.href);
+            u.searchParams.set('disposition', vers);
+            location.replace(u.href);
+        } catch (e) {
+            location.replace('index.html?disposition=' + vers);
+        }
+    };
+    let ecriture = null;
+    // DE L'AUTRE CÔTÉ, ON NE REDEMANDE PAS « SAUVEGARDE TROUVÉE ». La question
+    // a son sens après une fermeture : ici, on vient de la poser soi-même en
+    // changeant d'écran, et la séance doit simplement continuer. La marque vit
+    // dans le stockage de l'ONGLET : elle ne sert qu'au rechargement qui suit.
+    try { sessionStorage.setItem(CLE_REPRISE_DIRECTE, '1'); } catch (e) { /* on demandera */ }
+    // LE CHOIX S'ÉCRIT AUSSI D'ICI, avant de partir. L'adresse l'écrira de
+    // l'autre côté ; mais le navigateur range ses écritures avec retard d'une
+    // page à l'autre, et un rechargement fait dans les deux secondes relisait
+    // parfois l'ancien choix. Deux écritures de la même valeur ne coûtent rien.
+    try { localStorage.setItem(CLE_DISPOSITION, vers); } catch (e) { /* l'adresse suffira */ }
+    try {
+        if (typeof ecrireLaCopieDUrgence === 'function') ecrireLaCopieDUrgence();
+        if (typeof saveAppLocal === 'function') ecriture = saveAppLocal(true);
+    } catch (e) { /* on part quand même : la copie d'urgence est écrite */ }
+    // Une écriture qui ne répond pas ne doit pas retenir l'enseignant : au
+    // bout d'une seconde et demie, on part, et la copie d'urgence suffit.
+    Promise.race([Promise.resolve(ecriture), new Promise(k => setTimeout(k, 1500))])
+        .catch(() => { }).then(partir);
+    return vers;
+}
+window.changerDInterface = changerDInterface;
+
 window.dispositionNouvelle = () => lireLaDisposition() === 'nouvelle';
 window.choisirLaDisposition = choisirLaDisposition;
 window.poserLaDisposition = poserLaDisposition;
@@ -2524,7 +2575,11 @@ window.addEventListener('load', () => {
         if (saved) {
             try {
                 const hasContent = sauvegardeAvecDuContenu(saved);
-                if (hasContent) {
+                // ON VIENT DE CHANGER D'INTERFACE : la séance continue, sans
+                // question (voir « changerDInterface »).
+                if (hasContent && laRepriseEstDirecte()) {
+                    confirmRestore();
+                } else if (hasContent) {
                     // La fenêtre de reprise dit D'OÙ vient ce qu'elle propose,
                     // et de quand : « une session précédente » ne disait ni
                     // l'un ni l'autre.
@@ -11018,9 +11073,19 @@ function placerLaBarreDuDocument() {
     // poser sur la page projetée, c'est-à-dire exactement ce qu'on répare ; sa
     // place à la main l'attend intacte pour l'écran ordinaire.
     const dansLeRail = (typeof leRailEstEnPlace === 'function') && leRailEstEnPlace();
+    // EN PROJECTION, ELLE NE SE MET PAS DEBOUT. « En gros, la barre de droite
+    // disparaît. » Le choix « debout, au bord droit » se garde d'une séance à
+    // l'autre ; il était caché tant que la barre restait amarrée dans la bande,
+    // et il reparaissait dès qu'on rentrait les bandes pendant la projection :
+    // une colonne de cinq cents pixels plantée au bord droit de la page, celle
+    // même que la nouvelle disposition avait retirée. Devant la classe, elle
+    // reste couchée ; le réglage vaut toujours hors projection.
+    const enProjectionNouvelle = typeof laColonneResteEnProjection === 'function'
+        && laColonneResteEnProjection() && etatDuPleinEcran() > 0;
+    const debout = barreDebout && !enProjectionNouvelle;
     barre.classList.toggle('dans-le-rail', dansLeRail);
-    barre.classList.toggle('vertical', barreDebout || dansLeRail);
-    tournerLesFlechesDePage(barreDebout || dansLeRail);
+    barre.classList.toggle('vertical', debout || dansLeRail);
+    tournerLesFlechesDePage(debout || dansLeRail);
     if (barre.parentNode !== document.body) document.body.appendChild(barre);
 
     if (dansLeRail) {
@@ -11052,7 +11117,7 @@ function placerLaBarreDuDocument() {
         return;
     }
     barre.removeAttribute('data-dragged');
-    if (barreDebout) {
+    if (debout) {
         barre.style.left = 'auto';
         barre.style.right = '20px';
         barre.style.top = '50%';
@@ -36940,14 +37005,16 @@ function presenterLeDocument(cadrageVoulu, options) {
     // nouvelle disposition, le bouton « Outils » de la barre du document —
     // les rend d'un appui (voir « LA PAGE PREND TOUT L'ÉCRAN »).
     rangerLesOutilsPourProjeter();
-    // ET LES BANDES RENTRENT : « il prend TOUT l'écran, comme le fait
-    // Acrobat ». La barre du document se gare alors en bas, par-dessus la
-    // page ; la poignée rend les bandes à qui les demande. On ne les rendra à
-    // la sortie que si c'est nous qui les avons rentrées.
-    if (laColonneResteEnProjection() && typeof window.rentrerLesBandes === 'function'
-        && !(typeof window.lesBandesSontRentrees === 'function' && window.lesBandesSontRentrees())) {
-        window.rentrerLesBandes(true);
-        bandesRentreesParLaProjection = true;
+    // LES BANDES, ELLES, NE RENTRENT PAS. Essayé : tout rentrait, « comme
+    // Acrobat », et la barre du document flottait seule par-dessus la page.
+    // Vu à l'écran, le maître a choisi de garder la bande du bas — la barre du
+    // document y est amarrée, à sa place de tous les jours — plutôt qu'une
+    // barre qui flotte au même endroit. Seule la bande du haut s'efface.
+    // On note seulement comment on les a trouvées : la sortie les rendra
+    // telles, quoi qu'on en ait fait pendant la projection.
+    if (bandesAvantLaProjection === null && laColonneResteEnProjection()
+        && typeof window.lesBandesSontRentrees === 'function') {
+        bandesAvantLaProjection = window.lesBandesSontRentrees();
     }
     // Le rail prend sa place AVANT qu'on cadre : la page se posera dans ce qui
     // reste, et non l'inverse.
@@ -37037,7 +37104,7 @@ function presenterLeDocument(cadrageVoulu, options) {
 // rangé un meuble déjà rangé, et laissé la vraie barre en place : le genre de
 // correctif qui passe tous les tests et ne fait rien du tout.
 let outilsRangesParLaProjection = false;
-let bandesRentreesParLaProjection = false;
+let bandesAvantLaProjection = null;
 
 function laBarreDesOutils() {
     return document.getElementById('system-toolbar-main');
@@ -37265,8 +37332,10 @@ window.reserveDuRail = reserveDuRail;
 // Ce qui manquait n'était pas la colonne À L'ÉCRAN, c'était la colonne À UN
 // APPUI. Elle se range donc, comme dans l'ancienne disposition, et le bouton
 // « Outils » de la barre du document la rend PAR-DESSUS la page : la page ne
-// s'écarte plus, elle garde tout l'écran, et la colonne flotte au bord comme
-// une barre qu'on a posée là. Le crayon et le texte restent dans la barre du
+// s'écarte plus, elle garde toute la largeur, et la colonne flotte au bord
+// comme une barre qu'on a posée là. (La bande du bas, elle, reste : la barre
+// du document y est amarrée. Sans elle, cette barre flottait au même endroit
+// — vu à l'écran, le maître a gardé la bande.) Le crayon et le texte restent dans la barre du
 // document quoi qu'il arrive (voir « majBarreDocument ») : on ne laisse
 // jamais une page projetée sans crayon.
 //
@@ -37819,11 +37888,13 @@ function quitterLaPresentation() {
     // au quai pour cette projection : qui les avait rangés lui-même les
     // retrouve rangés.
     rendreLesOutilsApresProjection();
-    // Les bandes reviennent si c'est la projection qui les avait rentrées.
-    if (bandesRentreesParLaProjection) {
-        bandesRentreesParLaProjection = false;
-        if (typeof window.rentrerLesBandes === 'function') window.rentrerLesBandes(false);
+    // LES BANDES REVIENNENT COMME ON LES AVAIT LAISSÉES EN ENTRANT. Rentrées à
+    // la poignée pendant la projection, elles reviennent ; cachées avant,
+    // elles restent cachées — la règle de la colonne.
+    if (bandesAvantLaProjection !== null && typeof window.rentrerLesBandes === 'function') {
+        window.rentrerLesBandes(bandesAvantLaProjection);
     }
+    bandesAvantLaProjection = null;
     // Le rail s'en va avec la projection, et l'effacement ne lui survit pas.
     if (typeof oublierLEffacementDuRail === 'function') oublierLEffacementDuRail();
     if (typeof poserLeRail === 'function') poserLeRail();
@@ -58522,6 +58593,13 @@ document.addEventListener('DOMContentLoaded', () => {
         majReglagesBarre();
     });
 
+    const bDisposition = document.getElementById('rp-disposition');
+    if (bDisposition) {
+        bDisposition.textContent = window.dispositionNouvelle()
+            ? 'Revenir à l’ancienne interface' : 'Passer à la nouvelle interface';
+        bDisposition.addEventListener('click', changerDInterface);
+    }
+
     majAffichageDate();
 });
 
@@ -64476,10 +64554,8 @@ function equilibrerLesCloisons(corps) {
         // (feuille de style) ; et la poignée rend toujours l'écran entier à
         // qui le demande.
         document.addEventListener('fullscreenchange', () => {
-            // PENDANT UNE PROJECTION, ON N'Y TOUCHE PAS : c'est la projection
-            // qui les a rentrées (« il prend TOUT l'écran ») et c'est sa
-            // sortie qui les rend. La barre du document, elle, se gare en bas
-            // par-dessus la page : ses flèches restent sous la main.
+            // PENDANT UNE PROJECTION, ON N'Y TOUCHE PAS : la bande du bas y
+            // porte la barre du document (voir plus haut).
             const enProjection = typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0;
             if (enProjection) return;
             // ET SA SORTIE NE REND QUE CE QU'IL A PRIS. Qui avait caché ses
@@ -64712,6 +64788,10 @@ function equilibrerLesCloisons(corps) {
         },
         {
             titre: 'L’écran', icone: 'ecran', entrees: [
+                // « D'un mode comme dans l'autre » : le même bouton que dans
+                // les réglages de l'ancienne interface (voir
+                // « changerDInterface »).
+                { id: 'rp-disposition', nom: 'Revenir à l’ancienne interface' },
                 { id: 'rp-nuit', nom: 'Tableau sombre, craie claire' },
                 { id: 'rp-apparence', nom: 'Apparence des fenêtres…' },
                 // « LE NOM SOUS CHAQUE OUTIL » N'EST PLUS ICI. Il nommait les

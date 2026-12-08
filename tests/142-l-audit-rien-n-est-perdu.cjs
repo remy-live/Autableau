@@ -99,6 +99,7 @@ const ROUTES = {
     'rp-date': { ou: 'Réglages' },
     'rp-barre-courte': { ou: 'Réglages' }, 'rp-encre-accrochee': { ou: 'Réglages' },
     'rp-pdf-en-grand': { ou: 'Réglages' }, 'rp-astuces': { ou: 'Réglages' },
+    'rp-disposition': { ou: 'Réglages' },
     'btn-reglages-barre': { sansObjet: 'c’était la porte du panneau : la porte « Réglages » la remplace' },
     // IL N'ÉTAIT PAS SANS OBJET. Les tiroirs sont partis, mais ce qui mange
     // l'écran ici, ce sont les bandes : le réglage les rentre.

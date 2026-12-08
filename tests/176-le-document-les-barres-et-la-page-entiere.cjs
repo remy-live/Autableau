@@ -19,9 +19,16 @@
 //      quand il s'allume ;
 //   3. que la loupe porte « Tous les outils », qui ouvre le catalogue avec
 //      ce qu'on avait tapé ;
-//   4. qu'à 1024 × 768 une projection donne TOUT l'écran à la page, que le
-//      crayon et le texte sont à côté du cache blanc, et qu'un appui sur
-//      « Outils » rend la colonne par-dessus la page sans la faire bouger.
+//   4. qu'à 1024 × 768 une projection donne à la page toute la largeur et
+//      tout ce que la bande du bas laisse en hauteur — la bande reste, la
+//      barre du document y est amarrée : « le 2 », choisi sur captures contre
+//      une barre qui flottait seule —, que le crayon et le texte sont à côté
+//      du cache blanc, et qu'un appui sur « Outils » rend la colonne
+//      par-dessus la page sans la faire bouger ;
+//   5. qu'en projection la barre du document ne se met jamais debout au bord
+//      droit, même réglée « debout » et bandes rentrées — « en gros, la barre
+//      de droite disparaît » —, et que le réglage vaut toujours hors
+//      projection.
 // Les détails de la projection (à droite, détachée, sortie) sont au 148.
 const { creerRapport, ouvrirApp, APP_URL, pdfA4 } = require('./harness.cjs');
 
@@ -176,9 +183,9 @@ module.exports = async function (browser) {
         };
     });
     const projo = await VU();
-    r.egal('en projection, la page a TOUT l\'écran : ni bord pris, ni bande',
+    r.egal('en projection, la page a toute la largeur, et la hauteur que laisse la bande du bas',
         { projection: projo.projection, cadre: [projo.cadre.x, projo.cadre.L, projo.cadre.H] },
-        { projection: true, cadre: [0, projo.ecran[0], projo.ecran[1]] });
+        { projection: true, cadre: [0, projo.ecran[0], projo.ecran[1] - 52] });
     r.egal('la colonne s\'est rangée', [projo.rangee, projo.colonneVue], [true, false]);
     r.egal('À CÔTÉ DU CACHE BLANC : LE CRAYON ET LE TEXTE', projo.voisins,
         ['doc-outil-crayon', 'doc-outil-texte', 'doc-outil-cache']);
@@ -193,6 +200,40 @@ module.exports = async function (browser) {
         ['doc-outil-crayon', 'doc-outil-texte', 'doc-outil-cache']);
     await page.evaluate(() => presenterCeQuOnRegarde());
     await page.waitForTimeout(600);
+
+    // =====================================================================
+    // 5. PAS DE BARRE DEBOUT AU BORD DROIT PENDANT LA PROJECTION
+    // =====================================================================
+    const DEBOUT = () => page.evaluate(() => {
+        const b = document.getElementById('bar-document');
+        const r = b.getBoundingClientRect();
+        return { vue: b.classList.contains('visible') && r.width > 2,
+            debout: b.classList.contains('vertical'), amarree: b.classList.contains('amarree'),
+            auBordDroit: r.width > 2 && innerWidth - r.right < 40 && r.height > r.width };
+    });
+    await page.evaluate(() => {
+        basculerLOrientationDeLaBarre(true);
+        if (typeof setMode === 'function') setMode('pointer');
+        selectedItems = [{ type: 'image', id: images[images.length - 1].id }];
+        rentrerLesBandes(true);
+        if (typeof majBarreDocument === 'function') majBarreDocument();
+    });
+    await page.waitForTimeout(500);
+    const horsProjo = await DEBOUT();
+    r.egal('hors projection, le réglage « debout » vaut toujours : au bord droit',
+        { debout: horsProjo.debout, auBordDroit: horsProjo.auBordDroit }, { debout: true, auBordDroit: true });
+    await page.evaluate(() => presenterCeQuOnRegarde());
+    await page.waitForTimeout(1200);
+    const enProjo = await DEBOUT();
+    r.egal('EN PROJECTION, BANDES RENTRÉES : elle se couche, rien au bord droit',
+        { vue: enProjo.vue, debout: enProjo.debout, auBordDroit: enProjo.auBordDroit },
+        { vue: true, debout: false, auBordDroit: false });
+    await page.evaluate(() => presenterCeQuOnRegarde());
+    await page.waitForTimeout(800);
+    const apres = await page.evaluate(() => document.body.classList.contains('bandes-rentrees'));
+    r.egal('sortie : les bandes cachées avant le restent', apres, true);
+    r.egal('et la barre reprend le réglage « debout »', (await DEBOUT()).debout, true);
+    await page.evaluate(() => { basculerLOrientationDeLaBarre(false); rentrerLesBandes(false); });
 
     r.verifie('aucune erreur JS', erreurs.length === 0, erreurs.join(' | '));
     await context.close();

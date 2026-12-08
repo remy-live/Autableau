@@ -16201,10 +16201,11 @@ body.disposition-nouvelle #bar-document.amarree .barre-nom::before {
     }
 }
 
-/* EN PROJECTION, LA BANDE DU HAUT RESTE EFFACÉE, MÊME RAPPELÉE.
-   La projection rentre les deux bandes (« il prend TOUT l'écran ») ; la
-   poignée les rend à qui les demande — mais on montre une page : son nom,
-   la date et l'heure n'ont rien à y faire, seule celle du bas revient. */
+/* EN PROJECTION, LA BANDE DU HAUT S'EFFACE ET CELLE DU BAS RESTE.
+   On montre une page : son nom, la date et l'heure n'ont rien à y faire.
+   Les commandes du document, elles, sont amarrées en bas — essayé sans
+   bande, la barre du document flottait au même endroit, et le maître a
+   préféré la bande. */
 body.disposition-nouvelle.colonne-en-projection #bande-haut {
     transform: translateY(-100%);
 }

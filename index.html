@@ -6,8 +6,8 @@
     <!-- CETTE PAGE-CI NE SE GARDE PAS EN CACHE.
          « Le lecteur de dictée a deux étages » — il ne les avait plus depuis
          des heures, mais le navigateur servait une page d'avant. Tout le
-         dépôt est protégé par des numéros de version — « style.css?v=307 »,
-         « script.js?v=520 » — et ces numéros sont écrits DANS CETTE PAGE.
+         dépôt est protégé par des numéros de version — « style.css?v=308 »,
+         « script.js?v=521 » — et ces numéros sont écrits DANS CETTE PAGE.
          Gardée en cache, elle réclame les anciens fichiers : le mécanisme
          entier ne sert alors à rien, et l'on croit un correctif absent quand
          il est simplement pas encore reçu. La page se revalide donc à chaque
@@ -43,7 +43,7 @@
     <script src="./lib/localforage/localforage.min.js?v=1"></script>
     <script src="./lib/qrcode/qrcode.min.js?v=1"></script>
     <script src="./lib/fonts/nunito-base64.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=307">
+    <link rel="stylesheet" href="style.css?v=308">
 
     <!-- S'INSTALLER, POUR OUVRIR LES PDF DEPUIS WINDOWS.
          « Comment faire pour ouvrir un PDF par défaut avec Au Tableau, ou le
@@ -2790,6 +2790,16 @@
                      tient en trois familles, plus ce qui sert à découvrir. -->
                 <div id="reglages-barre" class="reglages-popup">
                     <div class="rp-titre">Apparence</div>
+                    <!-- L'AUTRE INTERFACE, À UN APPUI. « Mets dans les réglages,
+                         d'un mode comme dans l'autre, la possibilité de
+                         switcher entre l'ancienne et la nouvelle interface. »
+                         On n'y arrivait que par une adresse — « index2.html »
+                         ou « index1.html » — qu'il fallait connaître. Le
+                         tableau s'enregistre, puis la page se recharge dans
+                         l'autre interface. Son mot suit l'interface où l'on
+                         est : « nouvelle » d'ici, « ancienne » de là-bas. -->
+                    <button class="rp-choix" id="rp-disposition" type="button"
+                        title="Le tableau s'enregistre, puis la page se recharge dans l'autre interface">Passer à la nouvelle interface</button>
                     <!-- UN SEUL INTERRUPTEUR POUR LES NOMS. Trois entrées
                          répondaient à une seule question — écrit-on le nom des
                          outils ? — dont une variante, « Noms et couleurs ».
@@ -4576,7 +4586,7 @@
     <!-- Le fond de carte du monde (Natural Earth, domaine public) est livré
          avec l'application : la géographie doit marcher sans connexion. -->
     <script src="./lib/maps/monde.js?v=1"></script>
-    <script src="script.js?v=520"></script>
+    <script src="script.js?v=521"></script>
     <script src="pc-figures.js?v=1"></script>
     <script src="plugin.js?v=145"></script>
     <script src="./lib/documents/documents.js?v=3"></script>
