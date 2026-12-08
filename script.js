@@ -11079,9 +11079,10 @@ function placerLaBarreDuDocument() {
     // et il reparaissait dès qu'on rentrait les bandes pendant la projection :
     // une colonne de cinq cents pixels plantée au bord droit de la page, celle
     // même que la nouvelle disposition avait retirée. Devant la classe, elle
-    // reste couchée ; le réglage vaut toujours hors projection.
-    const enProjectionNouvelle = typeof laColonneResteEnProjection === 'function'
-        && laColonneResteEnProjection() && etatDuPleinEcran() > 0;
+    // reste couchée ; le réglage vaut toujours hors projection. ET LE PLEIN
+    // ÉCRAN DU NAVIGATEUR EST LE MÊME ÉCRAN (voir « lEcranEstEntier ») : la
+    // barre y restait debout, c'est la capture qui l'a montré.
+    const enProjectionNouvelle = typeof lEcranEstEntier === 'function' && lEcranEstEntier();
     const debout = barreDebout && !enProjectionNouvelle;
     barre.classList.toggle('dans-le-rail', dansLeRail);
     barre.classList.toggle('vertical', debout || dansLeRail);
@@ -37645,6 +37646,28 @@ function etatDuPleinEcran() {
     if (typeof presentationEnCours === 'undefined' || !presentationEnCours) return 0;
     return presentationAvecBarres ? 2 : 1;
 }
+
+// L'ÉCRAN ENTIER, PAR L'UNE OU L'AUTRE PORTE.
+//
+// « La barre à droite y est toujours !!! Et idem pour les boutons en haut à
+//   droite. »
+//
+// On avait réglé la PROJECTION : la bande du bas reste et porte la barre du
+// document, la bande du haut s'efface, rien ne se dresse au bord droit. Mais
+// la capture montrait l'AUTRE plein écran — celui du navigateur, le ⛶ du
+// coin — et lui suivait encore l'ancienne règle : il rentrait les DEUX
+// bandes. Sans bande du bas, la barre du document n'avait plus où
+// s'amarrer : elle se dressait au bord droit, et le coin reprenait pages,
+// projection et plein écran pour que rien ne se perde. Exactement l'écran
+// dont on avait dit « en gros, la barre de droite disparaît ».
+//
+// Pour l'enseignant, ce sont deux boutons pour UNE chose : « l'écran
+// entier ». Une seule règle les gouverne donc, dans la nouvelle disposition.
+function lEcranEstEntier() {
+    if (!document.body.classList.contains('disposition-nouvelle')) return false;
+    return etatDuPleinEcran() > 0 || !!document.fullscreenElement;
+}
+window.lEcranEstEntier = lEcranEstEntier;
 
 // DEUX GESTES, DEUX BOUTONS. « Rajoute pour la barre du pdf la sortie ou non
 // du plein écran (enlève le cycle) et une icône pour l'affichage ou non des
@@ -64462,7 +64485,6 @@ function equilibrerLesCloisons(corps) {
 // =========================================================================
 (function () {
     const CLASSE = 'bandes-rentrees';
-    let rentreesParLePleinEcran = false;
 
     function rentrer(oui) {
         if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
@@ -64545,29 +64567,25 @@ function equilibrerLesCloisons(corps) {
     function lever() {
         if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
 
-        // LE PLEIN ÉCRAN DU NAVIGATEUR LES RENTRE, ET SA SORTIE LES REND.
+        // LE PLEIN ÉCRAN DU NAVIGATEUR FAIT COMME LA PROJECTION : la bande du
+        // haut s'efface, celle du bas RESTE.
         //
-        // SAUF PENDANT UNE PROJECTION, ET C'EST LE DOCUMENT QUI LE VEUT. Ses
-        // fonctions sont amarrées dans la bande du bas : la rentrer, ce
-        // serait reprendre à l'enseignant la flèche qui tourne la page au
-        // moment où il la montre. La bande du haut, elle, s'efface seule
-        // (feuille de style) ; et la poignée rend toujours l'écran entier à
-        // qui le demande.
+        // Il rentrait les deux bandes, et sa sortie les rendait. C'était la
+        // règle d'avant la projection « comme Acrobat » ; quand on a choisi
+        // de garder la bande du bas pendant la projection — « autant laisser
+        // la barre du bas » —, le plein écran du navigateur est resté à
+        // l'ancienne. La capture l'a montré : bandes rentrées, la barre du
+        // document debout au bord droit, le coin chargé de pages et de
+        // boutons. « La barre à droite y est toujours !!! »
+        //
+        // On n'y touche donc plus aux bandes : une classe dit que l'écran est
+        // entier, la feuille de style efface la bande du haut, et la bande du
+        // bas garde la barre du document comme pendant une projection. Qui
+        // avait rentré ses bandes avant les garde rentrées — on ne décide
+        // pas à sa place —, et la poignée rend toujours tout.
         document.addEventListener('fullscreenchange', () => {
-            // PENDANT UNE PROJECTION, ON N'Y TOUCHE PAS : la bande du bas y
-            // porte la barre du document (voir plus haut).
-            const enProjection = typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0;
-            if (enProjection) return;
-            // ET SA SORTIE NE REND QUE CE QU'IL A PRIS. Qui avait caché ses
-            // bandes avant les retrouve cachées — la règle de la projection.
-            if (document.fullscreenElement) {
-                if (document.body.classList.contains(CLASSE)) return;
-                rentrer(true);
-                rentreesParLePleinEcran = true;
-            } else if (rentreesParLePleinEcran) {
-                rentreesParLePleinEcran = false;
-                rentrer(false);
-            }
+            document.body.classList.toggle('ecran-entier', !!document.fullscreenElement);
+            if (typeof majBarreDocument === 'function') majBarreDocument();
         });
 
         // LES BANDES SE RENTRENT TOUTES SEULES, SI ON L'A DEMANDÉ.
@@ -64603,7 +64621,9 @@ function equilibrerLesCloisons(corps) {
             gesteAuTableau = false;
             if (typeof tiroirsAuto === 'undefined' || !tiroirsAuto) return;
             if (document.body.classList.contains(CLASSE)) return;
-            if (typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0) return;
+            // Ni pendant le plein écran du navigateur : c'est le même écran
+            // entier, et la bande du bas y porte les mêmes flèches.
+            if (typeof lEcranEstEntier === 'function' && lEcranEstEntier()) return;
             // Un rectangle d'export qu'on vient de tracer ouvre sa fenêtre :
             // ce n'est pas un retour au tableau.
             if (typeof isCropMode !== 'undefined' && isCropMode) return;

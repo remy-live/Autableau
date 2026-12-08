@@ -7988,7 +7988,7 @@ body.focus-mode #edt-bandeau { display: none; }
 /* LE VOLET COMMENCE SOUS LA BANDE DU HAUT. Posé à partir du bord, il cachait
    le nom de la séance et la moitié de la pastille de classe. Bandes
    rentrées, il reprend le bord. */
-body.disposition-nouvelle:not(.bandes-rentrees):not(.colonne-en-projection) #doc-volet {
+body.disposition-nouvelle:not(.bandes-rentrees):not(.colonne-en-projection):not(.ecran-entier) #doc-volet {
     top: 38px;
 }
 
@@ -16206,7 +16206,8 @@ body.disposition-nouvelle #bar-document.amarree .barre-nom::before {
    Les commandes du document, elles, sont amarrées en bas — essayé sans
    bande, la barre du document flottait au même endroit, et le maître a
    préféré la bande. */
-body.disposition-nouvelle.colonne-en-projection #bande-haut {
+body.disposition-nouvelle.colonne-en-projection #bande-haut,
+body.disposition-nouvelle.ecran-entier #bande-haut {
     transform: translateY(-100%);
 }
 
@@ -16606,8 +16607,10 @@ body.disposition-nouvelle #classe-boite * {
    La bonne condition était déjà là, dans la passation que ce chapitre garde :
    le coin se cache quand les BANDES SONT LÀ, et il reprend la main dès
    qu'elles partent, pour quelque raison que ce soit — poignée, bord, Échap,
-   plein écran du navigateur ou projection. Une seule classe, un seul
-   basculement, et aucun état où personne ne porte les pages.
+   rétraction automatique. Une seule classe, un seul basculement, et aucun
+   état où personne ne porte les pages. (Le plein écran du navigateur et la
+   projection ne les rentrent plus : la bande du bas y reste, et c'est elle
+   qui porte les pages.)
    ========================================================================= */
 body.disposition-nouvelle:not(.bandes-rentrees) #barre-ecran > :not(#btn-ecran-plein):not(#btn-ecran-morceaux) {
     display: none !important;
@@ -17491,7 +17494,8 @@ body.disposition-nouvelle.colonne-en-projection #barre-ecran #btn-ecran-presente
    de l'écran, eux restaient, deux pastilles rondes flottant seules au coin
    d'une page projetée. */
 body.disposition-nouvelle.bandes-rentrees #classe-boite,
-body.disposition-nouvelle.colonne-en-projection #classe-boite {
+body.disposition-nouvelle.colonne-en-projection #classe-boite,
+body.disposition-nouvelle.ecran-entier #classe-boite {
     display: none !important;
 }
 
