@@ -7850,8 +7850,8 @@ async function exportAllPagesPdf() {
 // DU MINIMUM, ET SEULEMENT SI ÇA TOUCHE : déplacer la vue à chaque ouverture
 // serait pire que le mal. Et l'on préfère dégager par le HAUT quand le bloc est
 // plus grand que l'espace libre : c'est la première ligne qu'on regarde.
-function plafondQuiGeneLaSaisie() {
-    let bas = (typeof plancherDesBarresDuHaut === 'function') ? plancherDesBarresDuHaut() : 0;
+function plafondQuiGeneLaSaisie(auDessusDe) {
+    let bas = (typeof plancherDesBarresDuHaut === 'function') ? plancherDesBarresDuHaut(auDessusDe) : 0;
     // Le tiroir du haut compte aussi : la barre du document se range dessous,
     // mais elle n'est pas toujours là.
     const tiroir = document.getElementById('bar-plugins');
@@ -7994,7 +7994,17 @@ function degagerLaSaisie() {
     // Or le bord de l'écran cache tout aussi bien qu'une barre. On garde donc
     // le plafond des barres quand il y en a, et zéro sinon — ce qui revient à
     // dire « ne sors pas par le haut », et c'est la même phrase.
-    const haut = plafondQuiGeneLaSaisie();
+    // Une barre posée tout entière SOUS la saisie n'est pas son plafond
+    // (voir « plancherDesBarresDuHaut ») : on ne compte que celles dont le
+    // haut est au-dessus du bas du bloc — celles qui le cachent. Et l'on
+    // recommence là où il atterrirait : dégagé d'une barre, il peut en
+    // toucher une autre juste dessous, qui le cacherait à son tour.
+    let haut = plafondQuiGeneLaSaisie(r.bottom);
+    for (let i = 0; i < 6; i++) {
+        const plusBas = plafondQuiGeneLaSaisie(Math.max(r.top, haut + MARGE) + r.height);
+        if (plusBas <= haut) break;
+        haut = plusBas;
+    }
     const bas = (typeof plafondDesBarresDuBas === 'function') ? plafondDesBarresDuBas() : window.innerHeight;
     let dy = 0;
     if (r.top < haut + MARGE) dy = (haut + MARGE) - r.top;
@@ -10583,6 +10593,35 @@ document.getElementById('stamp-opacity')?.addEventListener('change', (e) => {
 // leurs depuis longtemps, et les renommer aurait touché une feuille de style
 // que rien ne demandait de toucher.
 // ==================================================================
+// OÙ L'ÉCRAN EST LIBRE POUR UN VOLET
+//
+// « Quand je clique sur l'icône texte (quand la barre n'est pas développée)
+//   et que j'appuie sur la taille, ça ouvre en dessous. »
+//
+// Le volet ne regardait que les bords de la fenêtre. Dans la nouvelle
+// disposition, la bande du bas est posée par-dessus le bas de l'écran : un
+// volet qui « tient » jusqu'à 8 px du bord passe dessous et l'on ne le voit
+// pas (mesuré : volet 797→838, bande à 838). Les bandes visibles sont donc
+// des bords comme les autres. Une bande rentrée, ou chassée par l'écran
+// entier, ne compte plus : son rectangle est hors de l'écran.
+function lesBordsLibresPourUnVolet() {
+    let haut = 8, bas = window.innerHeight - 8;
+    if (!document.body.classList.contains('disposition-nouvelle')) return { haut, bas };
+    const bande = (id) => {
+        const el = document.getElementById(id);
+        if (!el || getComputedStyle(el).display === 'none') return null;
+        const r = el.getBoundingClientRect();
+        if (r.height <= 0 || r.bottom <= 0 || r.top >= window.innerHeight) return null;
+        return r;
+    };
+    const h = bande('bande-haut');
+    if (h && h.top <= 1) haut = Math.max(haut, h.bottom + 8);
+    const b = bande('bande-bas');
+    if (b && b.bottom >= window.innerHeight - 1) bas = Math.min(bas, b.top - 8);
+    return { haut, bas };
+}
+window.lesBordsLibresPourUnVolet = lesBordsLibresPourUnVolet;
+
 function poserUnVolet(volet, bouton, options) {
     const o = Object.assign({ cote: 'a-cote', haut: 'vers-le-haut', prefererLeHaut: false },
         options || {});
@@ -10627,7 +10666,8 @@ function poserUnVolet(volet, bouton, options) {
         let x = c.left - 8 - v0.width;
         if (x < 8) x = c.right + 8;
         x = Math.max(8, Math.min(window.innerWidth - 8 - v0.width, x));
-        const y = Math.max(8, Math.min(window.innerHeight - 8 - v0.height,
+        const libre = lesBordsLibresPourUnVolet();
+        const y = Math.max(libre.haut, Math.min(libre.bas - v0.height,
             b.top + b.height / 2 - v0.height / 2));
         volet.style.left = Math.round(x - v0.left) + 'px';
         volet.style.top = Math.round(y - v0.top) + 'px';
@@ -10642,13 +10682,14 @@ function poserUnVolet(volet, bouton, options) {
     volet.style.left = Math.round(voulu - v0.left) + 'px';
     // Et il ne sort ni par le haut ni par le bas : on choisit le côté qui a la
     // place, et non pas seulement celui qu'on aurait préféré.
+    const libre = lesBordsLibresPourUnVolet();
     let r = volet.getBoundingClientRect();
-    if (r.top < 8 && volet.classList.contains(o.haut)) {
+    if (r.top < libre.haut && volet.classList.contains(o.haut)) {
         volet.classList.remove(o.haut);
         r = volet.getBoundingClientRect();
     }
-    if (r.bottom > window.innerHeight - 8 && !volet.classList.contains(o.haut)
-        && b.top - r.height - 8 > 0) {
+    if (r.bottom > libre.bas && !volet.classList.contains(o.haut)
+        && b.top - r.height - 8 > libre.haut - 8) {
         volet.classList.add(o.haut);
     }
 }
@@ -16091,7 +16132,10 @@ function ouvrirLaSaisie(vise, pos, cadre) {
     // surprenant que de poser la ligne un demi-interligne plus bas, contre le
     // bord. Au bord, la ligne ne peut plus enfourcher : elle s'y appuie.
     {
-        const plafond = (typeof plafondQuiGeneLaSaisie === 'function' ? plafondQuiGeneLaSaisie() : 0) + 8;
+        // Le plafond se lit AU-DESSUS DE L'APPUI : une barre posée plus bas
+        // ne cache rien de la ligne (voir « plancherDesBarresDuHaut »).
+        const appui = pos ? pos.y * zoom + panY : undefined;
+        const plafond = (typeof plafondQuiGeneLaSaisie === 'function' ? plafondQuiGeneLaSaisie(appui) : 0) + 8;
         if (tempTextLogicalPos.y * zoom + panY < plafond)
             tempTextLogicalPos.y = (plafond - panY) / zoom;
     }
@@ -26710,6 +26754,59 @@ if (textToolbar) {
         e.preventDefault();
     });
 
+    // LES RÉGLETTES SE TIRENT À LA MAIN.
+    //
+    // « Le slide de la taille ne fonctionne pas. »
+    //
+    // Le mousedown ci-dessus, qui garde le curseur dans le texte, empêche du
+    // même coup la réglette native de suivre le doigt : son pouce ne bouge
+    // plus. On ne peut pas la laisser prendre le focus — le texte se
+    // fermerait au premier geste. On la tire donc nous-mêmes : le
+    // pointerdown est retenu (ce qui garde le focus et supprime le mousedown
+    // de compatibilité), la valeur suit l'abscisse du pointeur, et la
+    // réglette reçoit les mêmes « input » puis « change » que si elle avait
+    // glissé seule : tout ce qui l'écoute déjà travaille sans rien changer.
+    const POUCE_REGLETTE = 14;
+    const valeurSousLePointeur = (r, x) => {
+        const b = r.getBoundingClientRect();
+        const min = parseFloat(r.min) || 0;
+        const max = r.max === '' ? 100 : parseFloat(r.max);
+        const pas = parseFloat(r.step) || 1;
+        const utile = Math.max(1, b.width - POUCE_REGLETTE);
+        const f = Math.min(1, Math.max(0, (x - b.left - POUCE_REGLETTE / 2) / utile));
+        const brute = min + f * (max - min);
+        const v = Math.min(max, Math.max(min, min + Math.round((brute - min) / pas) * pas));
+        return String(Math.round(v * 1000) / 1000);
+    };
+    const pousserLaReglette = (r, x) => {
+        const v = valeurSousLePointeur(r, x);
+        if (r.value === v) return;
+        r.value = v;
+        r.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    textToolbar.addEventListener('pointerdown', (e) => {
+        const r = e.target;
+        if (!(r instanceof HTMLInputElement) || r.type !== 'range' || r.disabled) return;
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const id = e.pointerId;
+        try { r.setPointerCapture(id); } catch (_) { /* pointeur déjà parti */ }
+        const avant = r.value;
+        pousserLaReglette(r, e.clientX);
+        const suivre = (ev) => { if (ev.pointerId === id) pousserLaReglette(r, ev.clientX); };
+        const lacher = (ev) => {
+            if (ev.pointerId !== id) return;
+            r.removeEventListener('pointermove', suivre);
+            r.removeEventListener('pointerup', lacher);
+            r.removeEventListener('pointercancel', lacher);
+            try { r.releasePointerCapture(id); } catch (_) { /* déjà relâché */ }
+            if (r.value !== avant) r.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        r.addEventListener('pointermove', suivre);
+        r.addEventListener('pointerup', lacher);
+        r.addEventListener('pointercancel', lacher);
+    });
+
     // Le bouton qui décide où vit cette barre : dans celle du haut, ou
     // au-dessus du texte. Il est branché avant les autres, et s'arrête là :
     // il ne règle rien du texte lui-même.
@@ -33025,7 +33122,7 @@ function unMenuEstOuvert() {
 // les barres à plat se rangent en haut, l'une sous l'autre, et ce qui vient
 // ensuite s'y ajoute plutôt que de se poser dessus. Rend le bas de la
 // dernière barre du haut, ou zéro si le haut est libre.
-function plancherDesBarresDuHaut() {
+function plancherDesBarresDuHaut(auDessusDe) {
     let bas = 0;
     ['bar-document', 'bar-style'].forEach(id => {
         const e = document.getElementById(id);
@@ -33035,7 +33132,21 @@ function plancherDesBarresDuHaut() {
         const r = e.getBoundingClientRect();
         if (r.height < 4) return;
         // Seules celles qui sont vraiment dans le haut font plancher.
-        if (r.top < window.innerHeight / 3) bas = Math.max(bas, Math.round(r.bottom));
+        if (r.top >= window.innerHeight / 3) return;
+        // ET SEULEMENT CELLES QUI SONT AU-DESSUS DE CE QU'ON POSE.
+        //
+        // « Quand j'ai voulu écrire, j'ai cliqué au niveau de la croix et ça
+        //   a mis mon curseur au niveau du trait rouge. »
+        //
+        // Mesuré : outil texte, la barre de style flotte de 142 à 196 — elle
+        // ne part pas du bord, elle est posée là. Un appui à 60, AU-DESSUS
+        // d'elle, ouvrait la ligne à 204, sous elle : « le tiers du haut »
+        // la comptait comme si elle descendait depuis le bord. Un plafond
+        // est ce qui est AU-DESSUS ; une barre posée plus bas que l'appui ne
+        // cache rien de la ligne qu'on ouvre. Sans point de référence, la
+        // règle d'avant vaut toujours.
+        if (typeof auDessusDe === 'number' && isFinite(auDessusDe) && r.top > auDessusDe) return;
+        bas = Math.max(bas, Math.round(r.bottom));
     });
     return bas;
 }
@@ -64585,6 +64696,8 @@ function equilibrerLesCloisons(corps) {
         // pas à sa place —, et la poignée rend toujours tout.
         document.addEventListener('fullscreenchange', () => {
             document.body.classList.toggle('ecran-entier', !!document.fullscreenElement);
+            // Un rappel ne survit pas à l'écran qui l'a demandé.
+            document.body.classList.remove('bande-haut-rappelee');
             if (typeof majBarreDocument === 'function') majBarreDocument();
         });
 
@@ -64684,6 +64797,44 @@ function equilibrerLesCloisons(corps) {
             const r = p.getBoundingClientRect();
             return r.width > 0 && x >= r.left - 8 && x <= r.right + 8;
         };
+        // EN ÉCRAN ENTIER, LE BORD DU HAUT RAPPELLE LA BANDE DU HAUT.
+        //
+        // « Et la barre du haut ne réapparaît pas quand on est dans le PDF
+        //   plein écran et qu'on est tout en haut. »
+        //
+        // Elle n'est pas « rentrée » : c'est l'écran entier qui l'efface (le
+        // plein écran du navigateur, ou la projection), et le rappel par le
+        // bord ne regardait que les bandes rentrées. Elle revient donc au
+        // bord : la main qui n'écrit pas à 16 px, comme les bandes rentrées ;
+        // un outil d'écriture tenu à la souris à l'extrême bord seulement.
+        // Un stylet qui survole le haut pour y écrire ne doit pas y trouver
+        // une bande qui lui prend son trait. Elle repart quand on redescend
+        // franchement sous elle : on l'a appelée pour s'en servir, pas pour
+        // qu'elle s'enfuie au premier pixel.
+        const RAPPELEE = 'bande-haut-rappelee';
+        const lEcranLEfface = () => document.body.classList.contains('ecran-entier')
+            || document.body.classList.contains('colonne-en-projection');
+        document.addEventListener('pointermove', (e) => {
+            const corps = document.body;
+            if (!lEcranLEfface() || corps.classList.contains(CLASSE)) {
+                corps.classList.remove(RAPPELEE);
+                return;
+            }
+            if (corps.classList.contains(RAPPELEE)) {
+                const h = document.getElementById('bande-haut');
+                const hauteur = h ? h.offsetHeight : 38;
+                if (e.clientY > hauteur + 40) corps.classList.remove(RAPPELEE);
+                return;
+            }
+            if (e.buttons !== 0) return;
+            // La main qui n'écrit pas : la marge habituelle. Un outil
+            // d'écriture à la SOURIS : l'extrême bord seulement, comme le
+            // plein écran du navigateur lui-même — on n'y écrit pas, on y
+            // va exprès. Le stylet qui survole reste muet.
+            const seuil = !laMainEcrit() ? 16 : (e.pointerType === 'mouse' ? 3 : -1);
+            if (e.clientY <= seuil) corps.classList.add(RAPPELEE);
+        }, { passive: true });
+
         document.addEventListener('pointermove', (e) => {
             if (!document.body.classList.contains(CLASSE)) return;
             if (laMainEcrit()) return;

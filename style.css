@@ -16211,6 +16211,13 @@ body.disposition-nouvelle.ecran-entier #bande-haut {
     transform: translateY(-100%);
 }
 
+/* ET LE BORD DU HAUT LA RAPPELLE (« bande-haut-rappelee », posée par le
+   script quand la main qui n'écrit pas touche le bord). */
+body.disposition-nouvelle.colonne-en-projection.bande-haut-rappelee #bande-haut,
+body.disposition-nouvelle.ecran-entier.bande-haut-rappelee #bande-haut {
+    transform: none;
+}
+
 /* ET LA CROIX RESTE AU COIN. Bandes rendues, le coin ne montre d'ordinaire
    que le plein écran ; pendant une projection il garde aussi la sortie — on
    doit pouvoir quitter par le coin où l'on regarde. */
@@ -17494,8 +17501,8 @@ body.disposition-nouvelle.colonne-en-projection #barre-ecran #btn-ecran-presente
    de l'écran, eux restaient, deux pastilles rondes flottant seules au coin
    d'une page projetée. */
 body.disposition-nouvelle.bandes-rentrees #classe-boite,
-body.disposition-nouvelle.colonne-en-projection #classe-boite,
-body.disposition-nouvelle.ecran-entier #classe-boite {
+body.disposition-nouvelle.colonne-en-projection:not(.bande-haut-rappelee) #classe-boite,
+body.disposition-nouvelle.ecran-entier:not(.bande-haut-rappelee) #classe-boite {
     display: none !important;
 }
 

@@ -26,7 +26,7 @@
 
 // Le nom change à chaque version de l'application : l'ancien cache est jeté au
 // lieu de traîner. Ce numéro suit ceux de « index.html ».
-const CACHE = 'au-tableau-v531';
+const CACHE = 'au-tableau-v532';
 
 // CE QU'ON MET DE CÔTÉ DÈS L'INSTALLATION — AUX ADRESSES EXACTES.
 //
