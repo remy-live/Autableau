@@ -64783,15 +64783,16 @@ function equilibrerLesCloisons(corps) {
                     if (typeof toggleRightDrawer === 'function') toggleRightDrawer();
                 }, besoin: 'right-drawer' },
                 { id: 'btn-explorer-save', nom: 'Enregistrer cette interface' },
-                { id: 'btn-composer-barre', nom: 'Composer une barre' }
+                { id: 'btn-composer-barre', nom: 'Composer une barre' },
+                // « D'un mode comme dans l'autre » : le même bouton que dans
+                // les réglages de l'ancienne interface (voir
+                // « changerDInterface »). Il vit sous « Les interfaces » :
+                // c'est le mot qu'il porte, et c'est là qu'on le cherche.
+                { id: 'rp-disposition', nom: 'Revenir à l’ancienne interface' }
             ]
         },
         {
             titre: 'L’écran', icone: 'ecran', entrees: [
-                // « D'un mode comme dans l'autre » : le même bouton que dans
-                // les réglages de l'ancienne interface (voir
-                // « changerDInterface »).
-                { id: 'rp-disposition', nom: 'Revenir à l’ancienne interface' },
                 { id: 'rp-nuit', nom: 'Tableau sombre, craie claire' },
                 { id: 'rp-apparence', nom: 'Apparence des fenêtres…' },
                 // « LE NOM SOUS CHAQUE OUTIL » N'EST PLUS ICI. Il nommait les
@@ -64811,7 +64812,20 @@ function equilibrerLesCloisons(corps) {
                 // plus ». C'était lire le mot et non la demande. Ce qui mange
                 // l'écran ici, ce sont les deux bandes ; ce sont elles qui se
                 // rentrent quand on revient écrire.
-                { id: 'rp-tiroirs-auto', nom: 'Les bandes se rentrent quand on écrit' }
+                { id: 'rp-tiroirs-auto', nom: 'Les bandes se rentrent quand on écrit' },
+                // L'ASTUCE DU DÉMARRAGE N'A PLUS SA CLOISON À ELLE.
+                //
+                // « Démarrage est mal placé, et pourquoi autant d'espace vide
+                // entre "Composer une barre" et le tableau ? »
+                //
+                // Une cinquième cloison d'une seule entrée cassait la rangée :
+                // la grille en posait trois, puis deux dessous, alignées sur la
+                // plus haute — « L'écran » creusait un trou sous « Les
+                // interfaces », et « Au démarrage » tombait sous « L'écran »,
+                // sans rapport avec lui. Ce qu'elle règle, c'est ce qui PARAÎT
+                // à l'ouverture : c'est de l'écran. Quatre cloisons tiennent
+                // sur une rangée, comme celles de la séance.
+                { id: 'rp-astuces', nom: 'Une astuce à l’ouverture' }
             ]
         },
         {
@@ -64862,11 +64876,6 @@ function equilibrerLesCloisons(corps) {
                 // pas comment il y entre. C'est un réglage, et il vit avec
                 // les réglages.
                 { id: 'btn-reglages-media', nom: 'Qualit\u00e9 des m\u00e9dias, mode PDF, marge\u2026' }
-            ]
-        },
-        {
-            titre: 'Au démarrage', icone: 'demarrage', entrees: [
-                { id: 'rp-astuces', nom: 'Une astuce à l’ouverture' }
             ]
         }
     ];
@@ -65075,11 +65084,81 @@ function equilibrerLesCloisons(corps) {
             });
     }
 
+    // LES NOMS ALLONGENT LA COLONNE, ET L'ÉCRAN NE S'ALLONGE PAS AVEC ELLE.
+    //
+    // « Quand on met les noms dans la colonne, on n'a pas accès aux éléments
+    //   du bas. »
+    //
+    // Mesuré : vingt-cinq instruments, une seule colonne de noms, 885 pixels
+    // de haut posés à 80 pixels du bord — la règle, le compas et la suite
+    // tombaient sous le bas de l'écran, sur un écran de 800 comme de 768.
+    // Rien ne bornait la hauteur : en icônes, deux colonnes tiennent ; en
+    // noms, il n'y en a plus qu'une, et c'est voulu (voir le CSS).
+    //
+    // ON NE REVIENT PAS À DEUX COLONNES, ON FAIT DÉFILER. Deux colonnes de
+    // noms font une barre plus large que le tableau n'est haut ; des noms
+    // plus petits ne se lisent plus de loin. La liste se borne à la place
+    // qu'elle a — jusqu'au bas de l'écran, ou jusqu'à la bande du bas si
+    // celle-ci passe sous elle — et défile dans cette place. L'en-tête de la
+    // barre, par où on la prend, reste où il est.
+    //
+    // On MESURE la place au lieu de la supposer : la barre peut avoir été
+    // tirée plus bas, la bande peut être rentrée, l'écran peut changer.
+    function bornerLaHauteurDesBarres() {
+        const MARGE = 8;
+        const depliee = document.body.classList.contains('colonne-depliee');
+        const bande = document.getElementById('bande-bas');
+        // « offsetParent » ne dit rien ici : la bande est fixée à l'écran, et
+        // un élément fixé n'en a jamais — elle passait pour absente, et la
+        // colonne bornée au bas de l'écran finissait SOUS la bande, qui la
+        // recouvre de toute sa largeur même quand ses boutons s'en écartent.
+        const rb = bande && getComputedStyle(bande).display !== 'none'
+            ? bande.getBoundingClientRect() : null;
+        document.querySelectorAll('#custom-bars-container .custom-toolbar').forEach(barre => {
+            const w = barre.querySelector('.cwrap');
+            if (!w) return;
+            if (!depliee) {
+                w.style.removeProperty('max-height');
+                w.classList.remove('cwrap-defile', 'plus-haut', 'plus-bas');
+                return;
+            }
+            const rbar = barre.getBoundingClientRect();
+            const rw = w.getBoundingClientRect();
+            if (!rbar.height || !rw.height) return;
+            let bas = window.innerHeight;
+            // La bande ne compte que si elle passe SOUS la barre : à gauche,
+            // elle s'écarte de la colonne, et la colonne descend jusqu'au bord.
+            if (rb && rb.height && rb.left < rbar.right && rb.right > rbar.left) {
+                bas = Math.min(bas, rb.top);
+            }
+            const pied = Math.max(0, rbar.bottom - rw.bottom);
+            const place = Math.max(120, Math.floor(bas - MARGE - rw.top - pied));
+            w.style.maxHeight = place + 'px';
+            w.classList.toggle('cwrap-defile', w.scrollHeight > place + 1);
+            if (!w.dataset.bordsSuivis) {
+                w.dataset.bordsSuivis = '1';
+                w.addEventListener('scroll', () => marquerLesBords(w), { passive: true });
+            }
+            marquerLesBords(w);
+        });
+    }
+    // UNE LISTE QUI DÉFILE DOIT LE DIRE. Coupée net au ras du cadre, la
+    // colonne avait l'air complète : « Rectangle » en dernier, et rien pour
+    // laisser deviner le compas en dessous. Le bord qui cache encore des
+    // instruments s'estompe ; celui qui n'en cache plus reste net.
+    function marquerLesBords(w) {
+        const defile = w.classList.contains('cwrap-defile');
+        w.classList.toggle('plus-haut', defile && w.scrollTop > 1);
+        w.classList.toggle('plus-bas', defile && w.scrollTop + w.clientHeight < w.scrollHeight - 1);
+    }
+    window.bornerLaHauteurDesBarres = bornerLaHauteurDesBarres;
+
     function appliquer() {
         if (!window.dispositionNouvelle || !window.dispositionNouvelle()) return;
         document.body.classList.toggle('colonne-depliee', lire(CLE_DEPLIEE));
         document.body.classList.toggle('colonne-a-droite', lire(CLE_DROITE));
         poserLesNoms();
+        bornerLaHauteurDesBarres();
         // LA PLACE DE LA COLONNE EST POSÉE EN PIXELS PAR LA BARRE
         // ELLE-MÊME : une classe seule ne la déplacerait pas, puisque
         // « renderFloatingToolbar » écrit « left » dans son style. On la
@@ -65251,6 +65330,21 @@ function equilibrerLesCloisons(corps) {
         const bac = document.getElementById('custom-bars-container');
         if (bac) new MutationObserver(appliquer).observe(bac, { childList: true, subtree: true });
         window.addEventListener('resize', appliquer);
+        // LES BANDES QUI RENTRENT OU REVIENNENT changent la place : c'est
+        // une classe du corps, et rien d'autre ne le dit. Une famille qu'on
+        // déplie allonge la liste sans rien ajouter : son bouton change
+        // d'état. Une fois par image suffit, et une seconde fois quand les
+        // transitions sont finies — on ne mesure pas une géométrie pendant
+        // qu'elle bouge.
+        let prevue = 0;
+        const reborner = () => {
+            if (prevue) return;
+            prevue = requestAnimationFrame(() => { prevue = 0; bornerLaHauteurDesBarres(); });
+        };
+        new MutationObserver(() => { reborner(); setTimeout(reborner, 450); })
+            .observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        if (bac) new MutationObserver(reborner)
+            .observe(bac, { attributes: true, subtree: true, attributeFilter: ['aria-expanded'] });
     }
 
     if (document.readyState === 'loading') {

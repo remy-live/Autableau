@@ -434,7 +434,14 @@ module.exports = async function (browser) {
     r.egal('le panneau reste ouvert pour en essayer un autre', apresCahier.ouvert, true);
     r.egal('ET IL N\'A PAS BOUGÉ D\'UN PIXEL',
         [apresCahier.g, apresCahier.haut], [parReglages.g, parReglages.haut]);
-    await page.mouse.click(1100, 200);
+    // « AILLEURS » SE MESURE, IL NE SE SUPPOSE PAS. L'appui tombait en
+    // (1100, 200) : c'était le tableau tant que « Le tableau » ouvrait la
+    // seconde rangée des Réglages, à gauche. Les Réglages tiennent
+    // maintenant sur une rangée, « Le tableau » est la quatrième colonne, et
+    // le panneau du papier s'ouvre à droite — de 934 à 1272 : l'appui
+    // « ailleurs » tombait DEDANS, sur un papier. On appuie donc sur le
+    // tableau, à mi-chemin entre la colonne et le panneau.
+    await page.mouse.click(Math.round(apresCahier.g / 2) + 150, 200);
     await page.waitForTimeout(250);
     r.egal('un appui ailleurs le referme', (await panneau(page)).ouvert, false);
 

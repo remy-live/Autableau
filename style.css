@@ -17348,6 +17348,41 @@ body.disposition-nouvelle.colonne-depliee .custom-toolbar .cwrap {
     grid-template-columns: 1fr !important;
 }
 
+/* ET QUAND LES NOMS NE TIENENT PAS DANS LA HAUTEUR, LA LISTE DÉFILE.
+   « Quand on met les noms dans la colonne, on n'a pas accès aux éléments du
+   bas. » La hauteur est mesurée par le script (« bornerLaHauteurDesBarres ») ;
+   ici, seulement la manière de défiler. Au doigt, un glissé vertical fait
+   défiler : le corps interdit tout geste (« touch-action: none »), mais cette
+   interdiction s'arrête à la liste qui défile, et les boutons laissent passer
+   le geste vertical. */
+body.disposition-nouvelle.colonne-depliee .custom-toolbar .cwrap.cwrap-defile {
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+
+body.disposition-nouvelle.colonne-depliee .custom-toolbar .cwrap.cwrap-defile > * {
+    touch-action: pan-y;
+}
+
+/* Le bord qui cache encore des instruments s'estompe : sans lui, la liste
+   coupée net avait l'air complète. */
+body.disposition-nouvelle.colonne-depliee .custom-toolbar .cwrap.plus-bas {
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+}
+
+body.disposition-nouvelle.colonne-depliee .custom-toolbar .cwrap.plus-haut {
+    -webkit-mask-image: linear-gradient(transparent, #000 28px);
+    mask-image: linear-gradient(transparent, #000 28px);
+}
+
+body.disposition-nouvelle.colonne-depliee .custom-toolbar .cwrap.plus-haut.plus-bas {
+    -webkit-mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+
 body.disposition-nouvelle.colonne-depliee .custom-toolbar .cwrap > button {
     display: grid !important;
     grid-template-columns: 22px 1fr;

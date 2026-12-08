@@ -176,28 +176,42 @@ module.exports = async function (browser) {
         /^Réglages$/.test(ouverture.titre), ouverture.titre);
     // CLOISONNÉ COMME CELUI DE LA SÉANCE : on ne cherche pas « un réglage »,
     // on cherche « quelque chose qui a rapport à l'écran ».
-    r.egal('le panneau est cloisonné en cinq domaines nommés',
+    r.egal('le panneau est cloisonné en quatre domaines nommés',
         ouverture.groupes,
-        ['Les interfaces', 'L’écran', 'La colonne', 'Le tableau', 'Au démarrage']);
+        ['Les interfaces', 'L’écran', 'La colonne', 'Le tableau']);
 
-    // ET C'EST ICI QUE LE CONTRÔLE A CHANGÉ DE FORME.
+    // ET C'EST ICI QUE LE CONTRÔLE A CHANGÉ DE FORME — DEUX FOIS.
     //
-    // Il disait « les quatre tiennent sur une rangée », et c'était vrai tant
-    // qu'il y en avait quatre. La cinquième cloison l'a fait tomber — et en
-    // regardant POURQUOI, le défaut n'était pas le passage à la ligne : la
-    // grille posait quatre cloisons puis laissait « Au démarrage » SEULE
-    // sous les autres. Une rangée et un orphelin, qu'on lit comme un oubli.
+    // Il disait « les quatre tiennent sur une rangée ». Une cinquième
+    // cloison, « Au démarrage », l'a fait tomber, et l'on avait alors
+    // réparti en trois et deux pour qu'aucune rangée ne porte un orphelin.
+    // C'était garder la propriété qu'on savait mesurer, pas celle qu'on
+    // voyait :
     //
-    // « Une seule rangée » n'était donc qu'un raccourci vers la vraie
-    // propriété : des rangées ÉQUILIBRÉES, dont aucune ne porte un groupe
-    // isolé. À cinq, c'est trois et deux — et les colonnes y gagnent en
-    // largeur. On garde la propriété, pas le raccourci.
-    r.egal('les cloisons se r\u00e9partissent en rang\u00e9es \u00e9quilibr\u00e9es',
-        ouverture.parRangee, [3, 2]);
+    //   « Démarrage est mal placé, et pourquoi autant d'espace vide entre
+    //     "Composer une barre" et le tableau ? »
+    //
+    // Deux rangées d'une grille s'alignent sur la plus haute : sous les
+    // trois entrées des interfaces pendait la hauteur des sept de l'écran,
+    // et « Au démarrage », une entrée seule, tombait sous l'écran sans
+    // rapport avec lui. L'astuce est rentrée dans « L'écran » — c'est ce qui
+    // paraît à l'ouverture — et les quatre cloisons tiennent sur UNE rangée.
+    // Saboté en remettant la cinquième, ces trois contrôles tombent.
+    r.egal('les cloisons tiennent sur une seule rangée, sans trou dessous',
+        ouverture.parRangee, [4]);
     r.egal('aucune rangée ne porte un groupe tout seul',
         ouverture.parRangee.filter(n => n === 1), []);
     r.egal('la grille porte le nombre de colonnes que le script a choisi',
-        ouverture.colonnes, '3');
+        ouverture.colonnes, '4');
+    // Et l'on revient à l'ancienne interface par « Les interfaces » : c'est
+    // le mot que porte l'entrée, c'est là qu'on la cherche.
+    r.egal('« Revenir à l\'ancienne interface » vit sous « Les interfaces »',
+        await page.evaluate(() => {
+            const e = [...document.querySelectorAll('#panneau-reglages .ps-entree')]
+                .find(b => /ancienne interface/.test(b.textContent));
+            const h = e && e.closest('.ps-bloc') && e.closest('.ps-bloc').querySelector('h3');
+            return h ? h.textContent.trim() : null;
+        }), 'Les interfaces');
     r.egal('et aucun trait de cloison ne pend à gauche d\'un début de rangée',
         ouverture.traitsQuiPendent, []);
     r.egal('le panneau tient entièrement dans l\'écran', ouverture.deborde, false);
@@ -214,7 +228,7 @@ module.exports = async function (browser) {
     // quatorze taches alignées ralentissent le balayage au lieu de
     // l'accélérer. Sur les titres, oui : l'œil ne cherche pas « une
     // commande », il cherche un DOMAINE, et c'est le titre qui répond.
-    r.egal('chacune des cinq cloisons porte son icône',
+    r.egal('chacune des quatre cloisons porte son icône',
         ouverture.icones.filter(i => !i.la).map(i => i.titre), []);
     r.egal('et aucune n\'est vide de dessin',
         ouverture.icones.filter(i => i.dessins < 2).map(i => i.titre), []);

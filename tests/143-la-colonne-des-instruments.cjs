@@ -64,7 +64,10 @@ const VU = () => {
         premiers: btns.slice(0, 3).map(b => b.dataset.nomColonne || ''),
         // La bande du bas commence là où la colonne s'arrête : si la colonne
         // change de bord, la bande doit reprendre le sien.
-        bandeDepart: groupe ? Math.round(groupe.getBoundingClientRect().left) : null
+        bandeDepart: groupe ? Math.round(groupe.getBoundingClientRect().left) : null,
+        bas: Math.round(r.bottom),
+        bandeHaut: document.getElementById('bande-bas')
+            ? Math.round(document.getElementById('bande-bas').getBoundingClientRect().top) : null
     };
 };
 
@@ -161,9 +164,20 @@ module.exports = async function (browser) {
         'largeur=' + depliee.largeur);
     r.egal('elle n\'a perdu aucun instrument en se dépliant',
         depliee.boutons, depart.boutons);
-    r.verifie('et la bande du bas s\'écarte de la colonne élargie',
-        depliee.bandeDepart > depart.bandeDepart + 50,
-        depart.bandeDepart + ' → ' + depliee.bandeDepart);
+    // LA BANDE NE S'ÉCARTE PLUS : LA COLONNE S'ARRÊTE AU-DESSUS D'ELLE.
+    //
+    // Ce contrôle disait « la bande s'écarte de la colonne élargie ». C'était
+    // vrai parce que la colonne des noms descendait JUSQU'À la bande — et
+    // au-delà : « quand on met les noms dans la colonne, on n'a pas accès aux
+    // éléments du bas ». Elle se borne maintenant au-dessus de la bande et
+    // défile (chapitre 178). La bande, elle, ne s'écarte que d'une barre qui
+    // descend jusqu'à elle : la règle n'a pas changé, c'est la colonne qui ne
+    // la déclenche plus. On garde donc les deux moitiés de la vérité : la
+    // colonne ne passe pas sous la bande, et la bande garde sa largeur.
+    r.verifie('dépliée, la colonne s\'arrête au-dessus de la bande du bas',
+        depliee.bas <= depliee.bandeHaut, depliee.bas + ' / ' + depliee.bandeHaut);
+    r.egal('et la bande garde donc toute sa largeur',
+        depliee.bandeDepart, depart.bandeDepart);
 
     // Le nom RENDU, et non l'attribut : « content: attr(...) » peut être
     // écrit sans que rien ne s'affiche si la règle ne s'applique pas.
