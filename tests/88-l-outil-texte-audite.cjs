@@ -224,11 +224,17 @@ module.exports = async function (browser) {
         if (typeof basculerLAncrageDuTexte === 'function') basculerLAncrageDuTexte(false);
     });
     await tenirUnBloc(CONTENU);
+    // LE MEUBLE ENTIER SUIT LE BLOC. « Seule une partie de la barre le
+    // suit » : la barre du texte partait seule, la couleur et l'opacité
+    // restaient en haut. C'est maintenant la barre de style, la barre du texte
+    // rangée dedans, qui vient au bloc (voir le chapitre 181) — la règle du
+    // meuble l'atteint donc toujours, et c'est le meuble qu'on mesure.
     const rendue = await page.evaluate(() => {
         const tt = document.getElementById('text-toolbar');
+        const bs = document.getElementById('bar-style');
         const vu = (s) => { const e = document.querySelector(s); return !!e && e.offsetParent !== null; };
-        const r2 = tt.getBoundingClientRect();
-        return { horsDuMeuble: tt.parentNode.id !== 'bar-style',
+        const r2 = bs.getBoundingClientRect();
+        return { suitLeBloc: bs.dataset.suitLeTexte === '1' && tt.parentNode === bs,
                  montree: getComputedStyle(tt).display !== 'none',
                  dansLEcran: r2.top >= 0 && r2.left >= 0
                      && r2.bottom <= window.innerHeight && r2.right <= window.innerWidth,
@@ -237,7 +243,7 @@ module.exports = async function (browser) {
                  pastilleDuTexte: vu('#text-toolbar .tt-tab[data-panel="color"]') };
     });
     r.verifie('LA BARRE RENDUE AU TEXTE suit le bloc tenu, et reste à l\'écran',
-        rendue.horsDuMeuble && rendue.montree && rendue.dansLEcran && rendue.gras,
+        rendue.suitLeBloc && rendue.montree && rendue.dansLEcran && rendue.gras,
         JSON.stringify(rendue));
     r.verifie('et elle y perd les mêmes deux commandes',
         !rendue.symboles && !rendue.pastilleDuTexte, JSON.stringify(rendue));

@@ -275,42 +275,47 @@ module.exports = async function (browser) {
             avant,
             parent: tb.parentNode === document.body ? 'body' : tb.parentNode.id,
             ancree: tb.classList.contains('tt-ancree'),
-            position: getComputedStyle(tb).position,
-            // L'ancienne règle revient avec elle : deux barres pour le même
-            // mot ne valent rien, celle du haut se tait.
+            // ELLE NE PART PLUS SEULE. « Seule une partie de la barre le
+            // suit » : la barre du texte s'en allait, la couleur, l'opacité
+            // et la taille restaient en haut. C'est la barre de style entière,
+            // la barre du texte toujours rangée dedans, qui vient au texte —
+            // une seule barre, comme le voulait l'ancienne règle (« deux
+            // barres pour le même mot ne valent rien »), mais complète.
             barreVisible: bs.classList.contains('visible'),
+            suitLeTexte: bs.dataset.suitLeTexte === '1',
             temoin: document.getElementById('tt-ancrer').classList.contains('actif'),
             garde: localStorage.getItem('auTableau_barre_texte_en_haut')
         };
     });
     r.egal('le témoin du bouton disait qu\'elle était rangée en haut', rendue.avant, true);
-    r.egal('un appui la rend au texte, et la barre du haut se tait de nouveau',
-        { parent: rendue.parent, ancree: rendue.ancree, position: rendue.position,
-          barreVisible: rendue.barreVisible, temoin: rendue.temoin },
-        { parent: 'body', ancree: false, position: 'absolute',
-          barreVisible: false, temoin: false });
+    r.egal('un appui la rend au texte : la barre de style ENTIÈRE vient au texte, la barre du texte dedans',
+        { parent: rendue.parent, ancree: rendue.ancree,
+          barreVisible: rendue.barreVisible, suitLeTexte: rendue.suitLeTexte, temoin: rendue.temoin },
+        { parent: 'bar-style', ancree: true,
+          barreVisible: true, suitLeTexte: true, temoin: false });
     r.egal('et le choix est écrit pour la prochaine séance', rendue.garde, 'false');
 
     // Rendue au texte, elle le suit VRAIMENT : elle se replace au-dessus (ou
     // en dessous) du bloc, comme avant.
     const suit = await page.evaluate(() => {
-        const tb = document.getElementById('text-toolbar');
+        const bs = document.getElementById('bar-style');
         updateTextToolbarPosition();
-        const r1 = tb.getBoundingClientRect();
+        const r1 = bs.getBoundingClientRect();
         const s = wysiwygText.getBoundingClientRect();
         return { auDessus: r1.bottom <= s.top + 2, auDessous: r1.top >= s.bottom - 2,
-                 place: !!tb.style.top };
+                 place: bs.dataset.suitLeTexte === '1' };
     });
     r.verifie('rendue au texte, elle se replace contre le bloc',
         suit.place && (suit.auDessus || suit.auDessous), JSON.stringify(suit));
 
     // Le choix traverse le rechargement : c'est ce qu'on attend d'un réglage.
     await rechargerApp(page);
-    const apresRechargement = await page.evaluate(() => {
-        const tb = document.getElementById('text-toolbar');
-        return { parent: tb.parentNode === document.body ? 'body' : tb.parentNode.id,
-                 ancree: tb.classList.contains('tt-ancree') };
-    });
+    // Elle loge dans la barre de style dans les deux cas : c'est le réglage
+    // en mémoire et le témoin du bouton qui disent le choix.
+    const apresRechargement = await page.evaluate(() => ({
+        enMemoire: typeof barreDuTexteEnHaut !== 'undefined' ? barreDuTexteEnHaut : 'inconnu',
+        temoin: document.getElementById('tt-ancrer').classList.contains('actif')
+    }));
     // CE QUE LE PROCHAIN ÉCHEC DEVRA DIRE. Ce contrôle est tombé deux fois en
     // suite complète, jamais seul, et une première correction — attendre que
     // l'application soit là plutôt qu'une durée — ne l'a pas fait cesser. On
@@ -325,7 +330,7 @@ module.exports = async function (browser) {
                  pret: document.readyState };
     });
     r.egal('et il traverse le rechargement',
-        apresRechargement, { parent: 'body', ancree: false }, JSON.stringify(pourquoi));
+        apresRechargement, { enMemoire: false, temoin: false }, JSON.stringify(pourquoi));
 
     // On la remet en haut pour la suite, et l'on vérifie que le retour est
     // aussi propre que l'aller.

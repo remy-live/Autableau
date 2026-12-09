@@ -833,7 +833,10 @@ module.exports = async function (browser) {
             return s.display !== 'none' && parseFloat(s.opacity) > 0.05
                 && e.getBoundingClientRect().height > 4;
         };
-        return { texte: vu('text-toolbar'), style: vu('bar-style') };
+        return { texte: vu('text-toolbar'), style: vu('bar-style'),
+            // UNE SEULE BARRE : la barre du texte loge dans celle de style.
+            uneSeule: document.getElementById('text-toolbar').parentNode
+                === document.getElementById('bar-style') };
     });
     await page.mouse.click(420, 320);
     await page.waitForTimeout(300);
@@ -844,10 +847,17 @@ module.exports = async function (browser) {
     await page.waitForTimeout(350);
     const apresEcrit = await barresVues();
     await page.evaluate(() => { texts.length = 0; setMode('pointer'); draw(); });
-    r.egal('à la vraie souris, écrire ne laisse QUE la barre du texte',
-        enEcrivant, { texte: true, style: false });
+    // UNE SEULE BARRE, MAIS ENTIÈRE. « Quand on met "rendre la barre au
+    // texte", seule une partie de la barre le suit » : la barre du texte
+    // partait seule, la couleur, l'opacité et la taille restaient en haut —
+    // deux barres à deux endroits pour un seul mot. C'est maintenant la
+    // barre de style ENTIÈRE, la barre du texte rangée dedans, qui vient se
+    // poser au-dessus du mot. L'intention d'ici tient toujours : jamais deux
+    // barres qui disent la même chose (voir le chapitre 181).
+    r.egal('à la vraie souris, écrire ne montre qu\'UNE barre : celle de style, la barre du texte dedans',
+        enEcrivant, { texte: true, style: true, uneSeule: true });
     r.egal('et le bloc posé, la barre de style revient seule',
-        apresEcrit, { texte: false, style: true });
+        { texte: apresEcrit.texte, style: apresEcrit.style }, { texte: false, style: true });
     // La barre reste RENDUE AU TEXTE pour les deux blocs qui suivent : ils la
     // déplacent au pixel près pour éprouver ses tiroirs aux quatre bords de
     // l'écran, ce qu'un meuble rangé dans un autre ne saurait faire.

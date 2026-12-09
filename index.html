@@ -6,8 +6,8 @@
     <!-- CETTE PAGE-CI NE SE GARDE PAS EN CACHE.
          « Le lecteur de dictée a deux étages » — il ne les avait plus depuis
          des heures, mais le navigateur servait une page d'avant. Tout le
-         dépôt est protégé par des numéros de version — « style.css?v=311 »,
-         « script.js?v=524 » — et ces numéros sont écrits DANS CETTE PAGE.
+         dépôt est protégé par des numéros de version — « style.css?v=312 »,
+         « script.js?v=525 » — et ces numéros sont écrits DANS CETTE PAGE.
          Gardée en cache, elle réclame les anciens fichiers : le mécanisme
          entier ne sert alors à rien, et l'on croit un correctif absent quand
          il est simplement pas encore reçu. La page se revalide donc à chaque
@@ -43,7 +43,7 @@
     <script src="./lib/localforage/localforage.min.js?v=1"></script>
     <script src="./lib/qrcode/qrcode.min.js?v=1"></script>
     <script src="./lib/fonts/nunito-base64.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=311">
+    <link rel="stylesheet" href="style.css?v=312">
 
     <!-- S'INSTALLER, POUR OUVRIR LES PDF DEPUIS WINDOWS.
          « Comment faire pour ouvrir un PDF par défaut avec Au Tableau, ou le
@@ -117,6 +117,14 @@
                 <path d="M6 3v7a6 6 0 0 0 6 6 6 6 0 0 0 6-6V3"></path>
                 <line x1="4" y1="21" x2="20" y2="21"></line>
             </svg></button>
+        <!-- EXPOSANT ET INDICE. « J'aimerais pouvoir écrire en indice ou
+             exposant facilement. » m², x³, H₂O, u₍ₙ₎ : un clic avant de taper
+             le petit caractère, un clic après pour revenir à la ligne. Au
+             clavier : Ctrl + . et Ctrl + , -->
+        <button class="btn btn-format tt-decale" data-command="superscript"
+            title="Exposant (Ctrl + .)">x<sup>2</sup></button>
+        <button class="btn btn-format tt-decale" data-command="subscript"
+            title="Indice (Ctrl + ,)">x<sub>2</sub></button>
 
         <button class="btn tt-tab" data-panel="list" title="Listes"><svg xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"
@@ -255,6 +263,51 @@
                 <button class="btn tt-symb" data-symbole="ℝ" title="Nombres réels">ℝ</button>
                 <button class="btn tt-symb" data-symbole="→" title="Flèche">→</button>
                 <button class="btn tt-symb" data-symbole="⇒" title="Implique">⇒</button>
+                <!-- La réciproque, et ce qu'il fallait encore aller chercher :
+                     le « pour tout » et le « il existe », la somme, le
+                     pourcentage et le pour mille, et les flèches d'un
+                     tableau de variations. -->
+                <button class="btn tt-symb" data-symbole="⇔" title="Équivaut à">⇔</button>
+                <button class="btn tt-symb" data-symbole="∀" title="Pour tout">∀</button>
+                <button class="btn tt-symb" data-symbole="∃" title="Il existe">∃</button>
+                <button class="btn tt-symb" data-symbole="∑" title="Somme">∑</button>
+                <button class="btn tt-symb" data-symbole="%" title="Pour cent">%</button>
+                <button class="btn tt-symb" data-symbole="‰" title="Pour mille">‰</button>
+                <button class="btn tt-symb" data-symbole="↗" title="Croissante">↗</button>
+                <button class="btn tt-symb" data-symbole="↘" title="Décroissante">↘</button>
+            </div>
+            <!-- LA GÉOMÉTRIE. « Pour le texte dans les caractères spéciaux, il
+                 n'y a pas le symbole perpendiculaire. » Ni le parallèle, son
+                 voisin de chaque cours : (d) ⊥ (d′), (AB) ∥ (CD). Le prime
+                 sert à nommer l'image d'un point — A′ —, et l'apostrophe du
+                 clavier n'en est pas un. -->
+            <div class="tt-symb-titre">Géométrie</div>
+            <div class="tt-symb-grille">
+                <button class="btn tt-symb" data-symbole="⊥" title="Perpendiculaire à">⊥</button>
+                <button class="btn tt-symb" data-symbole="∥" title="Parallèle à">∥</button>
+                <button class="btn tt-symb" data-symbole="∦" title="N'est pas parallèle à">∦</button>
+                <button class="btn tt-symb" data-symbole="∠" title="Angle">∠</button>
+                <button class="btn tt-symb" data-symbole="△" title="Triangle">△</button>
+                <button class="btn tt-symb" data-symbole="′" title="Prime (A′)">′</button>
+                <button class="btn tt-symb" data-symbole="″" title="Seconde (A″)">″</button>
+                <button class="btn tt-symb" data-symbole="≡" title="Identique à">≡</button>
+            </div>
+            <!-- LES LETTRES GRECQUES qui reviennent : les angles (α, β, θ), la
+                 longueur d'onde, le micro, la variation, l'ohm. -->
+            <div class="tt-symb-titre">Grec</div>
+            <div class="tt-symb-grille">
+                <button class="btn tt-symb" data-symbole="α" title="Alpha">α</button>
+                <button class="btn tt-symb" data-symbole="β" title="Bêta">β</button>
+                <button class="btn tt-symb" data-symbole="γ" title="Gamma">γ</button>
+                <button class="btn tt-symb" data-symbole="δ" title="Delta minuscule">δ</button>
+                <button class="btn tt-symb" data-symbole="Δ" title="Delta majuscule">Δ</button>
+                <button class="btn tt-symb" data-symbole="θ" title="Thêta">θ</button>
+                <button class="btn tt-symb" data-symbole="λ" title="Lambda">λ</button>
+                <button class="btn tt-symb" data-symbole="μ" title="Mu (micro)">μ</button>
+                <button class="btn tt-symb" data-symbole="σ" title="Sigma">σ</button>
+                <button class="btn tt-symb" data-symbole="φ" title="Phi">φ</button>
+                <button class="btn tt-symb" data-symbole="ω" title="Oméga minuscule">ω</button>
+                <button class="btn tt-symb" data-symbole="Ω" title="Oméga majuscule (ohm)">Ω</button>
             </div>
             <div class="tt-symb-titre">Français</div>
             <div class="tt-symb-grille">
@@ -4586,7 +4639,7 @@
     <!-- Le fond de carte du monde (Natural Earth, domaine public) est livré
          avec l'application : la géographie doit marcher sans connexion. -->
     <script src="./lib/maps/monde.js?v=1"></script>
-    <script src="script.js?v=524"></script>
+    <script src="script.js?v=525"></script>
     <script src="pc-figures.js?v=1"></script>
     <script src="plugin.js?v=145"></script>
     <script src="./lib/documents/documents.js?v=3"></script>

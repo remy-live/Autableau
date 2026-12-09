@@ -759,13 +759,15 @@ module.exports = async function (browser) {
     // On mesure avec la couleur de réglage en cours (un bleu franc) : le noir
     // par défaut se confondrait avec un trait simplement resté noir.
     const surfaces = await page.evaluate(() => {
-        // LA BARRE DU TEXTE EST AUDITÉE COMME BARRE, donc rendue au texte le
-        // temps de la mesure : rangée dans la barre de style — sa place par
-        // défaut désormais —, elle n'est plus un meuble mais un groupe, et un
-        // groupe qui porterait son propre contour dessinerait un cadre au
-        // milieu de la barre qui l'accueille.
+        // LA BARRE DU TEXTE N'EST PLUS UN MEUBLE À PART, même rendue au
+        // texte. « Seule une partie de la barre le suit » : c'est désormais la
+        // barre de style entière qui vient au texte, la barre du texte rangée
+        // dedans (chapitre 181). Elle reste donc un groupe, sans contour
+        // propre — un cadre au milieu de la barre qui l'accueille ferait deux
+        // meubles là où il n'y en a qu'un —, et c'est « #bar-style » qui porte
+        // le trait pour elle. Ses tiroirs, eux, sortent du meuble et le portent.
         if (typeof basculerLAncrageDuTexte === 'function') basculerLAncrageDuTexte(false);
-        const sels = ['#bar-style', '#bar-document', '#text-toolbar', '#text-toolbar .tt-panel',
+        const sels = ['#bar-style', '#bar-document', '#text-toolbar .tt-panel',
             '#color-popover', '#export-popover', '#quick-edit-menu', '#bottom-drawer',
             '#bar-plugins', '#right-drawer', '.toolbar-menu', '#bande-morceaux', '.custom-toolbar'];
         const teinte = getComputedStyle(document.body).getPropertyValue('--contour').trim();

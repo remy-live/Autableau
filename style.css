@@ -3240,6 +3240,24 @@ input[type=range]::-moz-range-thumb {
 #wysiwyg-text h1:first-child,
 #wysiwyg-text h2:first-child,
 #wysiwyg-text h3:first-child { margin-top: 0; }
+
+/* EXPOSANT ET INDICE : 0,65 de la taille, le même nombre que le canevas
+   (« TAILLE_DES_PETITS_CARACTERES » dans script.js). Le décalage reste celui
+   du navigateur — Chrome lit ce « vertical-align » pour savoir si le curseur
+   est en exposant —, et le canevas le reproduit. « line-height: 0 » : la
+   ligne ne s'ouvre pas pour eux (mesuré : 58 px avec ou sans m²) — sinon un
+   m² écarterait sa ligne de la suivante pendant la frappe, et la
+   rapprocherait à la validation. */
+#wysiwyg-text sup,
+#wysiwyg-text sub {
+    font-size: 0.65em;
+    line-height: 0;
+}
+
+/* Le bouton dit ce qu'il fait : un petit 2 en haut, un petit 2 en bas. */
+#text-toolbar .tt-decale { font-size: 15px; font-weight: 600; line-height: 1; }
+#text-toolbar .tt-decale sup,
+#text-toolbar .tt-decale sub { font-size: 10px; }
 /* Le cran de retrait vient du script (« --tt-retrait »), comme l'interligne :
    il vivait en double, ici et dans le moteur du canvas, recopié à la main.
    C'est l'une des sept constantes que les deux moteurs de mise en page se
@@ -6290,7 +6308,8 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
     position: relative;
 }
 
-#text-toolbar .tt-tab.tt-open {
+#text-toolbar .tt-tab.tt-open,
+#text-toolbar .btn-format.active {
     background: #6c5ce7;
     color: #fff;
 }
@@ -6418,6 +6437,10 @@ body.disposition-nouvelle #popup-zoom.bulle-de-la-bande::after {
 #text-toolbar .tt-panel.tt-symboles {
     max-width: min(420px, calc(100vw - 24px));
     gap: 2px;
+    /* Quatre familles maintenant (calcul, géométrie, grec, français) : sur
+       un petit écran, le tiroir défile plutôt que de sortir de l'écran. */
+    max-height: min(460px, calc(100vh - 140px));
+    overflow-y: auto;
 }
 
 #text-toolbar .tt-symb-titre {

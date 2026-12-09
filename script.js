@@ -6148,6 +6148,20 @@ function encrePourLePapier(couleur, surPapier) {
 }
 window.encrePourLePapier = encrePourLePapier;
 
+// LE TEXTE S'EXPORTE TOURNÉ PUIS RETOURNÉ, dans l'ordre même du dessin : un
+// mot mis en miroir au tableau ne doit pas revenir à l'endroit dans le PDF
+// distribué aux élèves.
+function transformeDuTexte(obj, angle, angleDeg, cx, cy) {
+    const morceaux = [];
+    if (angle !== 0) morceaux.push(`rotate(${angleDeg}, ${cx}, ${cy})`);
+    if (obj.retourneH || obj.retourneV) {
+        morceaux.push(`translate(${cx}, ${cy})`);
+        morceaux.push(`scale(${obj.retourneH ? -1 : 1}, ${obj.retourneV ? -1 : 1})`);
+        morceaux.push(`translate(${-cx}, ${-cy})`);
+    }
+    return morceaux.length ? ` transform="${morceaux.join(' ')}"` : '';
+}
+
 function generateSVGString(rect, keepBg) {
     let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${rect.w} ${rect.h}" width="${rect.w}" height="${rect.h}">`;
 
@@ -6412,12 +6426,8 @@ function generateSVGString(rect, keepBg) {
         } else if (item.type === 'text') {
             if (obj.id !== editingTextId) {
                 if (aUneImageDeFormule(obj)) {
-                    let transformAttr = "";
-                    if (angle !== 0) {
-                        const cx = obj.x + (obj._mathW / 2);
-                        const cy = obj.y + (obj._mathH / 2);
-                        transformAttr = ` transform="rotate(${angleDeg}, ${cx}, ${cy})"`;
-                    }
+                    const transformAttr = transformeDuTexte(obj, angle, angleDeg,
+                        obj.x + (obj._mathW / 2), obj.y + (obj._mathH / 2));
                     svg += `<image href="${obj._mathImg.src}" x="${obj.x}" y="${obj.y}" width="${obj._mathW}" height="${obj._mathH}"${transformAttr} />`;
                 } else {
                     const align = obj.align || 'left';
@@ -6441,9 +6451,9 @@ function generateSVGString(rect, keepBg) {
                     const cx = exX + (maxW / 2);
                     const blockH = Math.max(layout.height, obj.minHeight || 0);
                     const cy = obj.y + (blockH / 2);
-                    if (angle !== 0) {
-                        transformAttr = ` transform="rotate(${angleDeg}, ${cx}, ${cy})"`;
-                    }
+                    // Le groupe ne fait que tourner : comme à l'écran, le miroir
+                    // ne prend que les lettres, pas la bulle ni l'étiquette.
+                    transformAttr = transformeDuTexte({}, angle, angleDeg, cx, cy);
 
                     if (transformAttr !== "") svg += `<g${transformAttr}>`;
 
@@ -6549,6 +6559,8 @@ function generateSVGString(rect, keepBg) {
                     }
 
                     // Export du texte
+                    const miroirDesLettres = transformeDuTexte(obj, 0, 0, cx, cy);
+                    if (miroirDesLettres) svg += `<g${miroirDesLettres}>`;
                     lines.forEach((L) => {
                         // Même raison qu'à l'écran : la mise en page le pose
                         // toujours, et ce repli recopiait sa formule pour rien.
@@ -6568,6 +6580,9 @@ function generateSVGString(rect, keepBg) {
                         // les décalages d'un « text » SVG se cumulant.
                         const ecart = resteAJustifier(L, alignL, maxW);
                         let apresUnEspace = false;
+                        // Le décalage vertical en cours : « dy » se cumule
+                        // dans un « text » SVG, on n'en donne que l'écart.
+                        let decaleCourant = 0;
 
                         // La même convention qu'à l'écran : la puce dans la
                         // gouttière, le texte au cran.
@@ -6585,11 +6600,15 @@ function generateSVGString(rect, keepBg) {
                             const sz = seg.style.fontSize ? ` font-size="${seg.style.fontSize * (L.size / (obj.fontSize || 24))}px"` : '';
                             const escapedText = seg.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
                             const dx = (ecart && apresUnEspace) ? ` dx="${ecart}"` : '';
-                            svg += `<tspan font-weight="${fw}" font-style="${fs}" text-decoration="${td}" fill="${fc}"${ff}${sz}${dx}>${escapedText}</tspan>`;
+                            const decale = (seg.style.decale || 0) * (L.size / (obj.fontSize || 24));
+                            const dy = (decale !== decaleCourant) ? ` dy="${decale - decaleCourant}"` : '';
+                            decaleCourant = decale;
+                            svg += `<tspan font-weight="${fw}" font-style="${fs}" text-decoration="${td}" fill="${fc}"${ff}${sz}${dx}${dy}>${escapedText}</tspan>`;
                             apresUnEspace = /^\s+$/.test(seg.text);
                         });
                         svg += `</text>`;
                     });
+                    if (miroirDesLettres) svg += `</g>`;
 
                     if (transformAttr !== "") svg += `</g>`;
                 }
@@ -11622,9 +11641,74 @@ window.curseurDuCrayon = curseurDuCrayon;
 // ELLE NE TOUCHE PAS À LA VISIBILITÉ : on la replace, on ne la montre pas.
 // C'est « updateStyleBarContext » qui décide si elle paraît.
 // ===================================================
+// CE QUE LA BARRE SUIT QUAND ON L'A RENDUE AU TEXTE : la boîte qu'on écrit,
+// ou le bloc qu'on tient. Rien d'autre — un trait tenu garde sa barre en haut.
+function rectDuTexteQueLaBarreSuit() {
+    if (typeof barreDuTexteEnHaut === 'undefined' || barreDuTexteEnHaut) return null;
+    if (typeof wysiwygText !== 'undefined' && wysiwygText && wysiwygText.style.display === 'block') {
+        return wysiwygText.getBoundingClientRect();
+    }
+    const tenus = (typeof blocsDeTexteTenus === 'function') ? blocsDeTexteTenus() : [];
+    if (!tenus.length || typeof boiteDuTexte !== 'function') return null;
+    const b = boiteDuTexte(tenus[0]);
+    if (!b) return null;
+    const x = b.x * zoom + panX, y = b.y * zoom + panY;
+    return { left: x, top: y, right: x + b.w * zoom, bottom: y + b.h * zoom };
+}
+
+// LA BARRE RENDUE AU TEXTE LE SUIT TOUT ENTIÈRE.
+//
+// « Quand on met "rendre la barre au texte" (et donc qu'elle suit le texte),
+//   seule une partie de la barre le suit. »
+//
+// Seule la barre du TEXTE partait : le gras, l'italique, les puces. La
+// couleur, l'opacité, la taille et l'ordre des plans restaient dans la barre
+// du haut — mesuré sur un bloc tenu : la moitié des réglages au-dessus du
+// bloc, l'autre à trois cents pixels de là. C'est donc la barre de style, avec
+// la barre du texte rangée dedans comme d'habitude, qui vient se poser
+// au-dessus du texte — ou dessous s'il n'y a pas la place —, et repart à sa
+// place dès qu'on lâche le bloc. Une seule barre pour un seul texte, où
+// qu'elle soit.
+function poserLaBarreStyleSurLeTexte(barStyle, rect) {
+    const l = barStyle.offsetWidth || 480, h = barStyle.offsetHeight || 44;
+    // Un bloc TENU porte sa poignée de rotation une trentaine de pixels
+    // au-dessus de lui : la barre lui laisse la place, sans quoi on ne
+    // pourrait plus le tourner. En saisie, il n'y a pas de poignée.
+    const enSaisie = typeof wysiwygText !== 'undefined' && wysiwygText
+        && wysiwygText.style.display === 'block';
+    // Quatorze pixels au-dessus de la saisie : plus que les huit en deçà
+    // desquels « degagerLaSaisie » écarte le texte d'une barre. Elle ne le
+    // repousse donc jamais (vérifié au chapitre 181, texte en haut d'écran).
+    const marge = enSaisie ? 14 : 44;
+    const haut = (typeof lesBordsLibresPourUnVolet === 'function')
+        ? lesBordsLibresPourUnVolet() : { haut: 8, bas: window.innerHeight - 8 };
+    let x, y;
+    if (barStyle.classList.contains('vertical')) {
+        // Debout : à côté du texte, à droite s'il y a la place.
+        x = (rect.right + marge + l <= window.innerWidth - 8) ? rect.right + marge : rect.left - marge - l;
+        y = rect.top;
+    } else {
+        x = rect.left;
+        y = rect.top - marge - h;
+        if (y < haut.haut) y = rect.bottom + marge;
+        if (y + h > haut.bas) y = Math.max(haut.haut, rect.top - marge - h);
+    }
+    x = Math.max(8, Math.min(window.innerWidth - l - 8, x));
+    y = Math.max(haut.haut, Math.min(haut.bas - h, y));
+    barStyle.dataset.suitLeTexte = '1';
+    barStyle.style.transform = 'none';
+    barStyle.style.right = 'auto';
+    barStyle.style.bottom = 'auto';
+    barStyle.style.left = Math.round(x) + 'px';
+    barStyle.style.top = Math.round(y) + 'px';
+}
+
 function placerLaBarreStyle() {
     const barStyle = document.getElementById('bar-style');
     if (!barStyle) return;
+    const texteSuivi = rectDuTexteQueLaBarreSuit();
+    if (texteSuivi) { poserLaBarreStyleSurLeTexte(barStyle, texteSuivi); return; }
+    delete barStyle.dataset.suitLeTexte;
     // LA BARRE DE STYLE N'A PAS BESOIN DE LA MÊME GARDE que celle du document,
     // et on a vérifié pourquoi plutôt que de la recopier par symétrie : cette
     // fonction n'est appelée qu'aux changements de CONTEXTE — sélection,
@@ -11767,18 +11851,15 @@ function updateStyleBarContext() {
     // temps de la saisie, et revient dès que le bloc est posé.
     if (typeof wysiwygText !== 'undefined' && wysiwygText
         && wysiwygText.style.display === 'block') {
-        if (typeof barreDuTexteEnHaut !== 'undefined' && barreDuTexteEnHaut) {
-            barStyle.classList.add('ctx-text', 'ctx-saisie');
-            // SA PASTILLE S'EN VA, SA FENÊTRE AUSSI. La feuille de style
-            // retire « Couleur et Opacité » le temps de la saisie — le doublon
-            // de pastilles —, mais une fenêtre déjà ouverte serait restée
-            // pendue à un bouton devenu invisible. Même geste qu'à
-            // « syncTextStyleControls », pour la même raison.
-            document.getElementById('color-popover')?.classList.remove('visible');
-        } else {
-            barStyle.classList.remove('visible');
-            barStyle.removeAttribute('data-dragged');
-        }
+        // Rendue au texte, elle ne se tait plus : elle vient avec lui (voir
+        // « poserLaBarreStyleSurLeTexte »), et c'est la même barre.
+        barStyle.classList.add('ctx-text', 'ctx-saisie');
+        // SA PASTILLE S'EN VA, SA FENÊTRE AUSSI. La feuille de style
+        // retire « Couleur et Opacité » le temps de la saisie — le doublon
+        // de pastilles —, mais une fenêtre déjà ouverte serait restée
+        // pendue à un bouton devenu invisible. Même geste qu'à
+        // « syncTextStyleControls », pour la même raison.
+        document.getElementById('color-popover')?.classList.remove('visible');
     }
     // LA FORME DES POINTS SE RÈGLE PARTOUT OÙ L'ON EN POSE — voir
     // « OUTILS_QUI_POSENT_DES_POINTS », juste au-dessus de cette fonction.
@@ -12099,6 +12180,17 @@ function syncStampStyleControls() {
     }
 }
 
+// LA COLONNE SUIT LA POLICE. Une colonne tirée à la poignée sur un texte
+// écrit gros restait large quand on réduisait la police : le petit mot se
+// retrouvait seul dans un grand cadre — « le cadre de sélection ne diminue
+// pas ». La colonne garde son rapport au corps du texte, donc les mêmes mots
+// par ligne, comme lorsqu'on agrandit par un coin.
+function suivreLaColonne(obj, nouvelleTaille) {
+    const avant = obj && obj.fontSize;
+    if (!obj || !obj.colWidth || !avant || !nouvelleTaille || avant === nouvelleTaille) return;
+    obj.colWidth = Math.max(20, obj.colWidth * nouvelleTaille / avant);
+}
+
 function pushStyleToObject() {
     if (window.isEditingProjectTitle) {
         const projInput = document.getElementById('project-name-input');
@@ -12190,6 +12282,7 @@ function pushStyleToObject() {
                     obj.lineHeight = interlignePour(activeStyle.fontSize,
                         rapportInterligne(obj.fontSize, obj.lineHeight));
                 }
+                suivreLaColonne(obj, activeStyle.fontSize);
                 obj.fontSize = activeStyle.fontSize;
                 if (obj.type === 'text' && obj.content.includes('$')) {
                     createMathImage(obj.content, obj.color || obj.strokeColor, obj.fontSize, (img, w, h) => {
@@ -13208,6 +13301,11 @@ function lienSousLePoint(pos) {
             const c = Math.cos(-t.angle), s = Math.sin(-t.angle);
             p = { x: t.__lienCentre.x + dx * c - dy * s, y: t.__lienCentre.y + dx * s + dy * c };
         }
+        // Puis on défait le miroir, qui se pose APRÈS la rotation au dessin.
+        if ((t.retourneH || t.retourneV) && t.__lienCentre) {
+            p = { x: t.retourneH ? 2 * t.__lienCentre.x - p.x : p.x,
+                  y: t.retourneV ? 2 * t.__lienCentre.y - p.y : p.y };
+        }
         for (const l of t.__liens) {
             if (p.x >= l.x && p.x <= l.x + l.w && p.y >= l.y && p.y <= l.y + l.h) {
                 return { texte: t, url: l.url, rect: l };
@@ -13350,6 +13448,18 @@ function poserUnLienSurLObjet(item) {
     return true;
 }
 window.poserUnLienSurLObjet = poserUnLienSurLObjet;
+
+// L'exposant et l'indice : leur taille, et de combien ils montent ou
+// descendent, en fraction de la taille du texte QUI LES PORTE. La taille est
+// celle de la feuille de style (« #wysiwyg-text sup, sub »). Les décalages
+// sont ceux du navigateur, MESURÉS dans la boîte de saisie — un tiers pour
+// « vertical-align: super », un cinquième pour « sub », à un pixel près sur
+// 24, 30 et 48 px, en trois polices. On ne les impose pas à la boîte : Chrome
+// lit justement ce « vertical-align » pour savoir si le curseur est en
+// exposant, et sans lui Ctrl + . ne savait plus en ressortir.
+const TAILLE_DES_PETITS_CARACTERES = 0.65;
+const MONTEE_DE_L_EXPOSANT = 1 / 3;
+const DESCENTE_DE_L_INDICE = 1 / 5;
 
 function layoutTextObject(obj, measureCtx) {
     const baseSize = obj.fontSize || 24;
@@ -13525,6 +13635,23 @@ function layoutTextObject(obj, measureCtx) {
         if (name === 'U' || (node.style && node.style.textDecoration && node.style.textDecoration.includes('underline'))) st.underline = true;
         if (node.style && node.style.color) st.color = node.style.color;
         if (node.hasAttribute && node.hasAttribute('color')) st.color = node.getAttribute('color');
+        // EXPOSANT ET INDICE. « J'aimerais pouvoir écrire en indice ou
+        // exposant facilement. » Le petit caractère fait 0,65 de son
+        // voisin, et il monte (ou descend) d'une fraction de la taille de ce
+        // voisin — les nombres de la boîte de saisie (voir
+        // « MONTEE_DE_L_EXPOSANT ») : ce qu'on tape est là où ça se pose. Le
+        // décalage est porté en unités du bloc, comme la taille, et suit
+        // donc un titre agrandi. Il s'ajoute : un exposant d'exposant
+        // monte encore.
+        const va = (node.style && node.style.verticalAlign) || '';
+        const genreDecale = (name === 'SUP' || va === 'super') ? 'sup'
+            : (name === 'SUB' || va === 'sub') ? 'sub' : null;
+        if (genreDecale) {
+            const herite = st.fontSize || style.fontSize || baseSize;
+            st.fontSize = herite * TAILLE_DES_PETITS_CARACTERES;
+            st.decale = (style.decale || 0)
+                + (genreDecale === 'sup' ? -MONTEE_DE_L_EXPOSANT : DESCENTE_DE_L_INDICE) * herite;
+        }
         Array.from(node.childNodes).forEach(c => walk(c, st, ctxBlock));
     }
 
@@ -13536,6 +13663,11 @@ function layoutTextObject(obj, measureCtx) {
     // Un paragraphe vide en fin d'analyse est un artefact, sauf s'il est seul
     while (paras.length > 1 && paras[paras.length - 1].segs.length === 0) paras.pop();
     if (paras.length === 0) openPara();
+
+    // LE PLUS LONG MOT, retrait compris : c'est la colonne la plus étroite qui
+    // ne coupe aucun mot en morceaux. La poignée de côté s'y arrête (voir
+    // « largeurMiniDeColonne »).
+    let plusLongMot = 0, retraitCourant = 0;
 
     // --- 2. Repli d'un paragraphe dans la largeur disponible ---
     const wrap = (p, avail, size) => {
@@ -13578,6 +13710,7 @@ function layoutTextObject(obj, measureCtx) {
                     line.push({ text: tok, style }); lineW += w;
                     return;
                 }
+                plusLongMot = Math.max(plusLongMot, retraitCourant + w);
                 if (avail !== Infinity && lineW + w > avail && line.length > 0) {
                     while (line.length && /^\s+$/.test(line[line.length - 1].text)) {
                         lineW -= measure(line[line.length - 1].text, line[line.length - 1].style, size);
@@ -13634,6 +13767,7 @@ function layoutTextObject(obj, measureCtx) {
         // la puce n'y participe pas davantage dans la boîte.
         const avail = col > 0 ? Math.max(size, col - indentPx) : Infinity;
 
+        retraitCourant = indentPx;
         const lignesDuPara = wrap(p, avail, size);
         lignesDuPara.forEach((segs, i) => {
             let segsW = 0;
@@ -13664,7 +13798,20 @@ function layoutTextObject(obj, measureCtx) {
         });
     });
 
-    return { lines, maxW, width: col > 0 ? col : maxW, height: y };
+    return { lines, maxW, width: col > 0 ? col : maxW, height: y, plusLongMot };
+}
+
+// LA COLONNE S'ARRÊTE AU BOUT DU PLUS LONG MOT. « Quand j'écris gros et tire
+// sur la poignée droite, un espace incompressible se crée entre la fin du mot
+// et la poignée. » La butée valait trois fois la police : 270 px pour un mot
+// de 170 en corps 90, soit cent pixels de vide qu'aucun geste ne reprenait.
+// Le plus long mot est la vraie limite — en deçà, les mots se couperaient
+// lettre à lettre. Un bloc vide garde une police de large, pour rester saisi.
+function largeurMiniDeColonne(obj, measureCtx) {
+    const taille = obj.fontSize || 24;
+    if (!obj.content || aUneImageDeFormule(obj)) return taille;
+    const L = layoutTextObject(Object.assign({}, obj, { colWidth: 0 }), measureCtx);
+    return Math.max(taille * 0.5, Math.ceil(L.plusLongMot || 0));
 }
 
 // JUSTIFIER, C'EST ÉCARTER LES MOTS. Le repli a déjà placé les coupures ; il
@@ -15108,6 +15255,16 @@ function applyBlockTag(tag) {
 wysiwygText.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); finalizeText(); canvas.focus(); }
 
+    // EXPOSANT ET INDICE AU CLAVIER : Ctrl + .  et  Ctrl + ,  — ceux des
+    // traitements de texte en ligne. « Facilement » : m² ou H₂O sans lâcher
+    // le clavier. Les mêmes touches ressortent du petit caractère.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === '.' || e.key === ',')) {
+        e.preventDefault();
+        document.execCommand(e.key === '.' ? 'superscript' : 'subscript', false, null);
+        if (typeof majLesBoutonsDuFormat === 'function') majLesBoutonsDuFormat();
+        return;
+    }
+
     // Tabulation : retrait / retrait négatif dans les listes, sans quitter la
     // saisie. MAIS quand on remplit un polycopié, elle fait ce qu'elle fait
     // dans tout formulaire — elle passe au trou suivant. On ne fait pas de
@@ -15187,7 +15344,7 @@ wysiwygText.addEventListener('keydown', (e) => {
 // Le petit HTML que le tableau sait rendre : b, i, u, listes, titres. Tout le
 // reste du collage (styles Word, tableaux, images de puces…) est jeté.
 function nettoyerHtmlColle(html) {
-    const KEEP = { B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', UL: 'ul', OL: 'ol', LI: 'li', BR: 'br', P: 'div', DIV: 'div', H1: 'h1', H2: 'h2', H3: 'h3', H4: 'h3' };
+    const KEEP = { B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', SUP: 'sup', SUB: 'sub', UL: 'ul', OL: 'ol', LI: 'li', BR: 'br', P: 'div', DIV: 'div', H1: 'h1', H2: 'h2', H3: 'h3', H4: 'h3' };
     // Word, Pages et LibreOffice envoient leur feuille de style avec le texte.
     // Sans cette liste, « p.p1 {margin: 0.0px…} » se collait tel quel sur le
     // tableau : ces balises et TOUT leur contenu partent à la poubelle.
@@ -16920,7 +17077,7 @@ canvas.addEventListener('pointermove', (e) => {
                 const prevRaw = getRawLogicalPos({ clientX: lastMouseX, clientY: lastMouseY });
                 const prev = unrot(prevRaw.x, prevRaw.y);
                 const isCorner = ['TL', 'TR', 'BL', 'BR'].includes(draggedHandle);
-                const minCol = (obj.fontSize || 24) * 3;
+                const minCol = largeurMiniDeColonne(obj, ctx);
 
                 if (!isCorner) {
                     const dx = now.x - prev.x;
@@ -19235,6 +19392,18 @@ function draw() {
                 // ==========================================
                 // 2. DESSIN DU TEXTE 
                 // ==========================================
+                // LE MIROIR NE PREND QUE LES LETTRES. Le cadre et les poignées
+                // se tracent plus bas, dans le repère seulement tourné : une
+                // poignée retournée resterait à sa place, mais l'étiquette de
+                // la flèche, la queue de la bulle et le cadre du survol n'ont
+                // pas à changer de côté parce qu'on a mis le mot en miroir.
+                const retourne = !!(obj.retourneH || obj.retourneV);
+                if (retourne) {
+                    ctx.save();
+                    ctx.translate(cx, cy);
+                    ctx.scale(obj.retourneH ? -1 : 1, obj.retourneV ? -1 : 1);
+                    ctx.translate(-cx, -cy);
+                }
                 if (obj.id !== editingTextId && !obj.isMinimized) {
                     if (aUneImageDeFormule(obj)) {
                         ctx.shadowBlur = (!isExportingTransparent && sc && !obj.isBubble) ? 10 * lw : 0;
@@ -19289,7 +19458,11 @@ function draw() {
                             // que l'approcher en alignant les hauts.
                             const asc = L.ascendante;   // posée sans condition par la mise en page
                             const baseLigne = lineY + asc;
-                            const basY = () => baseLigne;
+                            // Un exposant monte, un indice descend : de
+                            // leur décalage, mis à l'échelle de la ligne
+                            // comme leur taille.
+                            const basY = (st) => baseLigne
+                                + ((st && st.decale) ? st.decale * (L.size / (obj.fontSize || 24)) : 0);
                             // Le haut du segment, pour ce qui se mesure depuis
                             // le haut : la zone cliquable d'un lien.
                             const hautDe = (st) => baseLigne - asc * (tailleDe(st) / grande);
@@ -19364,6 +19537,8 @@ function draw() {
                         });
                     }
                 }
+
+                if (retourne) ctx.restore();
 
                 // ==========================================
                 // 3. SÉLECTION GLOBALE
@@ -26902,6 +27077,7 @@ if (textToolbar) {
                     return;
                 }
                 document.execCommand(command, false, null);
+                majLesBoutonsDuFormat();
             }
             // --- Listes à puces / numérotées ---
             else if (btn.classList.contains('btn-list')) {
@@ -27115,10 +27291,44 @@ function enveloppeAuDessus(noeud, balise, racine) {
 // Gras, italique, souligné sur un bloc entier — et c'est une BASCULE, comme
 // dans la boîte : un bloc déjà tout en gras redevient maigre. Sans cela le
 // bouton n'aurait qu'un sens sur deux et ne dirait pas lequel.
-const BALISE_DE_FORMAT = { bold: 'b', italic: 'i', underline: 'u' };
+// LE BOUTON DIT S'IL EST ENFONCÉ. Pour l'exposant surtout : après un clic,
+// rien ne montre qu'on écrit petit tant qu'on n'a pas tapé — et pour en
+// sortir, il faut savoir qu'on y est. Le navigateur sait ce que le curseur
+// porte ; on le lui demande à chaque déplacement du curseur.
+function majLesBoutonsDuFormat() {
+    const ouverte = typeof wysiwygText !== 'undefined' && wysiwygText
+        && wysiwygText.style.display === 'block';
+    document.querySelectorAll('#text-toolbar .btn-format[data-command]').forEach(b => {
+        let actif = false;
+        if (ouverte) {
+            try { actif = document.queryCommandState(b.dataset.command); } catch (e) { actif = false; }
+        }
+        b.classList.toggle('active', !!actif);
+        b.setAttribute('aria-pressed', actif ? 'true' : 'false');
+    });
+}
+window.majLesBoutonsDuFormat = majLesBoutonsDuFormat;
+document.addEventListener('selectionchange', () => {
+    if (typeof wysiwygText === 'undefined' || !wysiwygText) return;
+    const sel = window.getSelection();
+    if (!sel || !sel.anchorNode || !wysiwygText.contains(sel.anchorNode)) return;
+    majLesBoutonsDuFormat();
+});
+
+const BALISE_DE_FORMAT = { bold: 'b', italic: 'i', underline: 'u', superscript: 'sup', subscript: 'sub' };
+// Un mot n'est pas à la fois en haut et en bas : poser l'un retire l'autre,
+// comme le fait la boîte de saisie.
+const BALISE_CONTRAIRE = { sup: 'sub', sub: 'sup' };
 function basculerLaBaliseDuBloc(boite, balise) {
     const mots = noeudsEcritsDuBloc(boite);
     if (!mots.length) return;
+    const contraire = BALISE_CONTRAIRE[balise];
+    if (contraire && !mots.every(m => enveloppeAuDessus(m, balise, boite))) {
+        boite.querySelectorAll(contraire).forEach(e => {
+            while (e.firstChild) e.parentNode.insertBefore(e.firstChild, e);
+            e.remove();
+        });
+    }
     if (mots.every(m => enveloppeAuDessus(m, balise, boite))) {
         const enveloppes = new Set();
         mots.forEach(m => { const e = enveloppeAuDessus(m, balise, boite); if (e) enveloppes.add(e); });
@@ -27691,8 +27901,30 @@ function poserLaTailleDuTexte(px) {
     if (newSize < TAILLE_TEXTE_MIN) newSize = TAILLE_TEXTE_MIN;
     if (newSize > TAILLE_TEXTE_MAX) newSize = TAILLE_TEXTE_MAX;
 
-    // Sélection en cours : on ne touche qu'à elle
-    if (selectionDansSaisie() && appliquerTailleSelection(newSize)) {
+    // TOUT LE TEXTE SÉLECTIONNÉ, C'EST LE BLOC QU'ON RÈGLE. « Quand j'écris
+    // gros puis que je diminue la taille de la police, le cadre de sélection
+    // ne diminue pas. » Ctrl + A puis la réglette enveloppait chaque lettre
+    // dans une portion de 0,222 em : le mot rapetissait, mais le bloc restait
+    // en corps 90 — et la ligne, que le navigateur comme le tableau taillent
+    // d'après la police du bloc, gardait sa hauteur de 109 px, le petit mot
+    // posé tout en bas. On retire donc les tailles des portions, et la
+    // nouvelle taille va au bloc, avec son interligne.
+    const plage = selectionDansSaisie();
+    const toutLeTexte = (r) => {
+        const sans = (x) => (x || '').replace(/\s+/g, '');
+        const tout = sans(wysiwygText.textContent);
+        return !!tout && sans(r.toString()) === tout;
+    };
+    if (plage && toutLeTexte(plage)) {
+        wysiwygText.querySelectorAll('[style*="font-size"], font[size]').forEach(d => {
+            if (d.style) d.style.fontSize = '';
+            if (d.removeAttribute) {
+                d.removeAttribute('size');
+                if (d.getAttribute('style') === '') d.removeAttribute('style');
+            }
+        });
+    } else if (plage && appliquerTailleSelection(newSize)) {
+        // Une partie seulement : on ne touche qu'à elle
         if (typeof updateTextToolbarPosition === 'function') updateTextToolbarPosition();
         return;
     }
@@ -27711,7 +27943,15 @@ function poserLaTailleDuTexte(px) {
     activeStyle.fontSize = newSize;
     activeStyle.lineHeight = interlignePour(newSize, rapport);
 
-    if (bloc) { bloc.fontSize = newSize; bloc.lineHeight = activeStyle.lineHeight; }
+    if (bloc) {
+        suivreLaColonne(bloc, newSize);
+        bloc.fontSize = newSize; bloc.lineHeight = activeStyle.lineHeight;
+    } else if (typeof tempTextLogicalPos !== 'undefined' && tempTextLogicalPos
+        && tempTextLogicalPos.colWidth && currentSize && currentSize !== newSize) {
+        // Un bloc neuf n'a pas encore d'objet : sa colonne dessinée attend
+        // dans la position provisoire, et suit la police de la même façon.
+        tempTextLogicalPos.colWidth = Math.max(20, tempTextLogicalPos.colWidth * newSize / currentSize);
+    }
     if (typeof majLesReglettes === 'function') majLesReglettes();
     updateWysiwygPosition();
     draw();
@@ -27942,7 +28182,9 @@ function majBoutonDAncrageDuTexte() {
 function placerLaBarreDuTexte() {
     if (!textToolbar) return;
     const barStyle = document.getElementById('bar-style');
-    const ancree = barreDuTexteEnHaut && !!barStyle;
+    // Elle loge TOUJOURS dans la barre de style : rendue au texte, c'est la
+    // barre de style entière qui la suit (voir « poserLaBarreStyleSurLeTexte »).
+    const ancree = !!barStyle;
     textToolbar.classList.toggle('tt-ancree', ancree);
     if (ancree) {
         // Juste après les réglages de texte de la barre : les commandes du
@@ -27983,70 +28225,18 @@ window.basculerLAncrageDuTexte = basculerLAncrageDuTexte;
 function updateTextToolbarPosition() {
     if (!textToolbar || !wysiwygText) return;
 
-    // RANGÉE DANS LA BARRE DU HAUT, elle n'a plus de place à calculer : elle
-    // suit celle de son meuble, comme les autres réglages.
+    // RANGÉE DANS LA BARRE DE STYLE, elle n'a plus de place à calculer : elle
+    // suit celle de son meuble, comme les autres réglages — que ce meuble
+    // reste en haut ou vienne avec le texte.
     const tenus = (typeof blocsDeTexteTenus === 'function') ? blocsDeTexteTenus() : [];
-    if (barreDuTexteEnHaut) {
-        placerLaBarreDuTexte();
-        const enSaisie = wysiwygText.style.display === 'block';
-        const montrer = enSaisie || tenus.length > 0;
-        textToolbar.style.display = montrer ? 'flex' : 'none';
-        if (montrer) syncBadgesTexte();
-        return;
-    }
-
-    if (wysiwygText.style.display === 'block' || tenus.length) {
-        textToolbar.style.display = 'flex';
-
-        syncBadgesTexte();
-
-        // Rendue au texte, elle se pose au-dessus de ce dont elle parle : la
-        // boîte qu'on écrit, ou, à défaut, le bloc qu'on tient.
-        const rect = (wysiwygText.style.display === 'block')
-            ? wysiwygText.getBoundingClientRect()
-            : (() => {
-                const b = (typeof boiteDuTexte === 'function') ? boiteDuTexte(tenus[0]) : null;
-                if (!b) return wysiwygText.getBoundingClientRect();
-                const x = b.x * zoom + panX, y = b.y * zoom + panY;
-                return { left: x, top: y, right: x + b.w * zoom, bottom: y + b.h * zoom };
-            })();
-        const tbHeight = textToolbar.offsetHeight || 40;
-        const tbWidth = textToolbar.offsetWidth || 350; // On récupère la largeur réelle de la barre
-
-        // Positionnement vertical : au-dessus si la place existe, sinon en dessous
-        // du bloc. La barre ne doit jamais recouvrir le texte qu'on est en train
-        // d'écrire, ni sortir de l'écran.
-        const marge = 14;
-        const placeDessus = rect.top - tbHeight - marge;
-        const placeDessous = rect.bottom + marge;
-        let topPos;
-        if (placeDessus >= 10) topPos = placeDessus;
-        else if (placeDessous + tbHeight <= window.innerHeight - 10) topPos = placeDessous;
-        else {
-            // Ni au-dessus ni en dessous : on se colle au bord le plus dégagé
-            topPos = (rect.top > window.innerHeight - rect.bottom)
-                ? Math.max(10, rect.top - tbHeight - marge)
-                : Math.min(window.innerHeight - tbHeight - 10, rect.bottom + marge);
-        }
-
-        // Calcul du positionnement horizontal avec ANTI-DÉBORDEMENT
-        let leftPos = rect.left;
-
-        // Si la barre dépasse à droite de l'écran
-        if (leftPos + tbWidth > window.innerWidth - 15) {
-            leftPos = window.innerWidth - tbWidth - 15; // On la décale vers la gauche avec 15px de marge
-        }
-
-        // Sécurité supplémentaire : Si la barre dépasse à gauche
-        if (leftPos < 15) {
-            leftPos = 15;
-        }
-
-        textToolbar.style.left = leftPos + 'px';
-        textToolbar.style.top = topPos + 'px';
-    } else {
-        textToolbar.style.display = 'none';
-    }
+    placerLaBarreDuTexte();
+    const enSaisie = wysiwygText.style.display === 'block';
+    const montrer = enSaisie || tenus.length > 0;
+    textToolbar.style.display = montrer ? 'flex' : 'none';
+    if (montrer) syncBadgesTexte();
+    // Rendue au texte : la barre de style entière suit ce qu'on écrit, ligne
+    // après ligne, et le bloc qu'on déplace (voir « poserLaBarreStyleSurLeTexte »).
+    if (!barreDuTexteEnHaut && typeof placerLaBarreStyle === 'function') placerLaBarreStyle();
 }
 
 
@@ -32794,7 +32984,15 @@ function appliquerALaSelection(t) {
             }
         }
         if (t.dAngle) o.angle = (o.angle || 0) + t.dAngle;
-        if (miroir) o.angle = -(o.angle || 0);
+        // LE TEXTE SE RETOURNE COMME UNE IMAGE. « Le reflet vertical et
+        // horizontal du texte ne fait rien » : seul l'angle basculait, et un
+        // bloc droit restait donc tel quel. Or le symétrique d'un mot est
+        // justement ce qu'on montre en classe — la lettre en miroir.
+        if (miroir) {
+            o.angle = -(o.angle || 0);
+            if (t.miroirH) o.retourneH = !o.retourneH;
+            if (t.miroirV) o.retourneV = !o.retourneV;
+        }
     });
 
     // UNE ELLIPSE LIBRE N'A PAS DE POINTS À REFLÉTER : c'est son centre qui se

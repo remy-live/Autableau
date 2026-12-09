@@ -158,10 +158,17 @@ module.exports = async function (browser) {
     // tablette ». Une tablette fait 768 px ; 468 y tient avec trois cents
     // pixels de marge, et le plafond reste assez bas pour qu'un treizième
     // bouton ne puisse pas s'y glisser en silence.
-    r.verifie('barre d\'édition compacte', barre.largeur < 480, `${barre.largeur} px`);
-    // Onze À L'ÉCRAN. Neuf réglages, celui qui décide où la barre vit, et la
+    //
+    // CINQ CENT SOIXANTE, ET TREIZE BOUTONS. « J'aimerais pouvoir écrire en
+    // indice ou exposant facilement. » Deux boutons de plus, x² et x₂, achetés
+    // en connaissance de cause : dans un tiroir, l'exposant coûtait deux clics
+    // pour entrer et deux pour sortir, à chaque m². Mesuré : 468 px avant
+    // eux, 543 avec. Une tablette de 768 px les porte encore, et le plafond
+    // reste juste au-dessus : un quatorzième bouton ne passerait pas.
+    r.verifie('barre d\'édition compacte', barre.largeur < 560, `${barre.largeur} px`);
+    // Treize À L'ÉCRAN. Onze réglages, celui qui décide où la barre vit, et la
     // porte du moment — « Modifier » ou « Terminé », jamais les deux.
-    r.verifie('barre d\'édition : contrôles regroupés', barre.vus <= 11,
+    r.verifie('barre d\'édition : contrôles regroupés', barre.vus <= 13,
         `${barre.vus} boutons vus sur ${barre.boutons} déclarés`);
     r.verifie('barre d\'édition : tiroirs présents', barre.tiroirs === 6, `${barre.tiroirs} tiroirs`);
 
