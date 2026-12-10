@@ -18,31 +18,105 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Au Tableau</title>
 
-    <!-- MATHJAX N'EST PLUS CHARGÉ D'EMBLÉE. Il pèse 2,1 Mo à lui seul, sur les
-         8,2 Mo du démarrage, et la plupart des séances ne composent jamais la
-         moindre formule. Il se charge à la première formule rencontrée — voir
-         `chargerMathJax()` dans script.js. Les polices, elles, restent
-         déclarées ici : ouverte depuis un dossier, la page ne saurait pas les
-         retrouver toute seule. -->
-    <script src="./lib/jspdf/jspdf.umd.min.js?v=1"></script>
-    <script src="./lib/pdf-lib/pdf-lib.min.js?v=1"></script>
-    <script>window.jsPDF = window.jspdf.jsPDF;</script>
-    <script src="./lib/pdfjs/pdf.min.js?v=1"></script>
-    <script src="./lib/pdfjs/pdf.worker.embedded.js?v=1"></script>
-    <script>
-        window.getPdfWorkerUrl = function () {
-            if (!window._pdfWorkerBlobUrl && window.PDF_WORKER_SOURCE) {
-                const blob = new Blob([window.PDF_WORKER_SOURCE], { type: 'application/javascript' });
-                window._pdfWorkerBlobUrl = URL.createObjectURL(blob);
-            }
-            return window._pdfWorkerBlobUrl;
-        };
-        pdfjsLib.GlobalWorkerOptions.workerSrc = window.getPdfWorkerUrl();
-    </script>
-    <script src="./lib/svg2pdf/svg2pdf.umd.min.js?v=1"></script>
-    <script src="./lib/localforage/localforage.min.js?v=1"></script>
-    <script src="./lib/qrcode/qrcode.min.js?v=1"></script>
-    <script src="./lib/fonts/nunito-base64.js?v=1"></script>
+    <!-- L'ÉCRAN DE CHARGEMENT. « Même si c'est la nouvelle disposition, ça
+         affiche l'ancienne puis la nouvelle, et l'interface s'affiche au fur
+         et à mesure. » La page se construit en plusieurs temps : les barres,
+         puis la disposition choisie, puis les outils. Ce rideau couvre tout
+         jusqu'à ce que l'ensemble soit prêt, puis s'efface d'un coup.
+
+         SON STYLE EST ÉCRIT ICI, DANS LA PAGE : il doit valoir dès le premier
+         pixel. Et il ne bouge que par « transform » et « opacity », les seules
+         propriétés que le navigateur anime sans attendre les scripts — un
+         trait animé autrement se figerait justement pendant le chargement
+         qu'il est censé habiller. -->
+    <style>
+        #ecran-de-chargement {
+            --edc-fond: #6c5ce7;
+            --edc-fond-bord: #4b3fd0;
+            --edc-encre: #ffffff;
+            --edc-encre-douce: rgba(255, 255, 255, 0.78);
+            --edc-reglure: rgba(255, 255, 255, 0.07);
+            --edc-cadre: #2d3436;
+            --edc-tableau: #ffffff;
+            --edc-vague: #e74c3c;
+            position: fixed; inset: 0; z-index: 2147483000;
+            display: flex; align-items: center; justify-content: center;
+            background:
+                repeating-linear-gradient(to bottom, transparent 0 31px, var(--edc-reglure) 31px 32px),
+                radial-gradient(120% 90% at 50% 38%, var(--edc-fond) 0%, var(--edc-fond-bord) 100%);
+            color: var(--edc-encre);
+            font-family: 'Nunito', 'Roboto', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+            transition: opacity .45s ease;
+            -webkit-user-select: none; user-select: none;
+        }
+        @media (prefers-color-scheme: dark) {
+            #ecran-de-chargement { --edc-fond: #4b3fd0; --edc-fond-bord: #241c6b; --edc-reglure: rgba(255, 255, 255, 0.05); }
+        }
+        #ecran-de-chargement.edc-part { opacity: 0; pointer-events: none; }
+        #ecran-de-chargement.edc-part .edc-scene { transform: scale(1.04); }
+        #ecran-de-chargement .edc-scene {
+            display: flex; flex-direction: column; align-items: center; gap: 14px;
+            padding: 0 16px; text-align: center;
+            transition: transform .45s ease;
+        }
+        /* Le tableau de l'icône : un cadre sombre, son auget, et la vague rouge
+           qui se trace de gauche à droite. Un voile de la couleur du tableau
+           glisse pour la découvrir — c'est lui qui bouge, pas le trait. */
+        #ecran-de-chargement .edc-tableau {
+            position: relative; width: 168px; height: 118px;
+            background: var(--edc-tableau);
+            border: 7px solid var(--edc-cadre); border-radius: 12px;
+            box-shadow: 0 18px 40px rgba(20, 12, 80, 0.35);
+            overflow: hidden;
+        }
+        #ecran-de-chargement .edc-pied {
+            position: relative; padding-bottom: 16px; margin-bottom: 14px;
+            animation: edc-pose .6s cubic-bezier(.2, .8, .2, 1) both;
+        }
+        #ecran-de-chargement .edc-auget {
+            position: absolute; left: -14px; right: -14px; bottom: 0; height: 9px;
+            background: var(--edc-cadre); border-radius: 5px;
+        }
+        #ecran-de-chargement .edc-vague { position: absolute; inset: 0; width: 100%; height: 100%; }
+        #ecran-de-chargement .edc-voile {
+            position: absolute; inset: 0; background: var(--edc-tableau);
+            transform-origin: right center;
+            animation: edc-trace 1.1s .35s cubic-bezier(.45, 0, .2, 1) both;
+        }
+        #ecran-de-chargement .edc-titre {
+            margin: 0; font-size: 46px; line-height: 1.05; font-weight: 800; letter-spacing: .5px;
+            animation: edc-monte .6s .15s ease both;
+        }
+        #ecran-de-chargement .edc-auteur {
+            margin: 0; font-size: 17px; color: var(--edc-encre-douce); letter-spacing: .3px;
+            animation: edc-monte .6s .3s ease both;
+        }
+        #ecran-de-chargement .edc-auteur strong { color: var(--edc-encre); font-weight: 700; }
+        #ecran-de-chargement .edc-piste {
+            position: relative; width: 180px; height: 4px; margin-top: 22px;
+            border-radius: 2px; background: rgba(255, 255, 255, 0.22); overflow: hidden;
+            animation: edc-monte .6s .45s ease both;
+        }
+        #ecran-de-chargement .edc-lueur {
+            position: absolute; top: 0; bottom: 0; left: 0; width: 40%;
+            border-radius: 2px; background: var(--edc-encre);
+            animation: edc-glisse 1.15s ease-in-out infinite;
+        }
+        @keyframes edc-pose { from { opacity: 0; transform: translateY(10px) scale(.94); } to { opacity: 1; transform: none; } }
+        @keyframes edc-trace { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+        @keyframes edc-monte { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        @keyframes edc-glisse { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+        @media (max-width: 480px) {
+            #ecran-de-chargement .edc-titre { font-size: 36px; }
+            #ecran-de-chargement .edc-tableau { width: 140px; height: 98px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #ecran-de-chargement, #ecran-de-chargement * { animation: none !important; transition: none !important; }
+            #ecran-de-chargement .edc-voile { transform: scaleX(0); }
+            #ecran-de-chargement .edc-lueur { left: 30%; }
+        }
+    </style>
+
     <link rel="stylesheet" href="style.css?v=312">
 
     <!-- S'INSTALLER, POUR OUVRIR LES PDF DEPUIS WINDOWS.
@@ -59,6 +133,77 @@
 </head>
 
 <body>
+    <div id="ecran-de-chargement" role="status" aria-live="polite" aria-label="Au Tableau ! se prépare">
+        <div class="edc-scene">
+            <div class="edc-pied">
+                <div class="edc-tableau" aria-hidden="true">
+                    <svg class="edc-vague" viewBox="0 0 154 104">
+                        <path d="M 26 66 C 36 22, 56 18, 66 48 S 96 90, 112 58 S 124 30, 130 34"
+                              fill="none" stroke="#e74c3c" stroke-width="11" stroke-linecap="round" />
+                    </svg>
+                    <div class="edc-voile"></div>
+                </div>
+                <div class="edc-auget" aria-hidden="true"></div>
+            </div>
+            <h1 class="edc-titre">Au Tableau&nbsp;!</h1>
+            <p class="edc-auteur">par <strong>Devoddère Rémy</strong></p>
+            <div class="edc-piste" aria-hidden="true"><div class="edc-lueur"></div></div>
+        </div>
+    </div>
+    <script>
+        // LA DISPOSITION SE POSE AVANT QUE LA PAGE NE SE PEIGNE. « Même si
+        // c'est la nouvelle disposition, ça affiche l'ancienne puis la
+        // nouvelle » : la classe n'arrivait qu'avec « script.js », tout en bas
+        // de la page, après plusieurs mégaoctets de bibliothèques. On la lit
+        // ici de la même façon — l'adresse d'abord, la mémoire ensuite —, et
+        // « script.js » la confirme ensuite comme avant (« poserLaDisposition »).
+        (function () {
+            try {
+                var d = new URLSearchParams(location.search).get('disposition');
+                if (d !== 'nouvelle' && d !== 'ancienne') d = localStorage.getItem('au_tableau_disposition');
+                if (d === 'nouvelle') document.body.classList.add('disposition-nouvelle');
+            } catch (e) { /* stockage fermé : « script.js » tranchera */ }
+        })();
+
+        // LE RIDEAU TOMBE QUAND TOUT EST LÀ : à l'événement « load », qui
+        // attend chaque script et chaque image de la page, puis deux images
+        // d'écran — le temps que les barres construites au démarrage soient
+        // peintes. Il reste au moins le temps que la vague finisse de se
+        // tracer, pour ne pas clignoter sur un poste rapide.
+        //
+        // LES CONTRÔLES AUTOMATIQUES NE L'ONT PAS (« navigator.webdriver ») :
+        // ils cliquent et photographient dès que l'application répond, et un
+        // rideau en fondu se trouverait sur leurs captures. Le chapitre qui le
+        // vérifie le demande expressément.
+        (function () {
+            var ecran = document.getElementById('ecran-de-chargement');
+            if (!ecran) return;
+            if (navigator.webdriver && !window.__auTableauMontrerLeChargement) { ecran.remove(); return; }
+            var AU_MOINS = 1500;      // ms depuis l'ouverture : la vague tracée
+            var parti = false;
+            function partir() {
+                if (parti) return;
+                parti = true;
+                ecran.classList.add('edc-part');
+                ecran.setAttribute('aria-busy', 'false');
+                var enlever = function () { if (ecran.parentNode) ecran.remove(); };
+                ecran.addEventListener('transitionend', enlever, { once: true });
+                setTimeout(enlever, 700);   // si la transition ne finit jamais
+            }
+            window.__auTableauFinDuChargement = partir;
+            ecran.setAttribute('aria-busy', 'true');
+            window.addEventListener('load', function () {
+                requestAnimationFrame(function () {
+                    requestAnimationFrame(function () {
+                        setTimeout(partir, Math.max(0, AU_MOINS - performance.now()));
+                    });
+                });
+            });
+            // LE FILET : quoi qu'il arrive au chargement, le tableau finit
+            // toujours par se montrer.
+            setTimeout(partir, 20000);
+        })();
+    </script>
     <!-- CONTENEUR DES POST-ITS HTML FLOTTANTS -->
     <div id="html-postits-container"></div>
 
@@ -4634,6 +4779,38 @@
         </div>
     </div>
 
+    <!-- LES BIBLIOTHÈQUES SE CHARGENT ICI, ET NON PLUS DANS L'EN-TÊTE.
+         Rangées dans l'en-tête, elles empêchaient la page de se peindre :
+         plusieurs mégaoctets lus avant le premier pixel, donc une page
+         blanche, et l'écran de chargement lui-même ne pouvait pas paraître.
+         Ici, juste avant « script.js », elles gardent leur ordre et passent
+         toujours avant lui — rien ne s'en sert plus tôt.
+
+         MATHJAX N'EST PLUS CHARGÉ D'EMBLÉE. Il pèse 2,1 Mo à lui seul, sur les
+         8,2 Mo du démarrage, et la plupart des séances ne composent jamais la
+         moindre formule. Il se charge à la première formule rencontrée — voir
+         `chargerMathJax()` dans script.js. Les polices, elles, restent
+         déclarées ici : ouverte depuis un dossier, la page ne saurait pas les
+         retrouver toute seule. -->
+    <script src="./lib/jspdf/jspdf.umd.min.js?v=1"></script>
+    <script src="./lib/pdf-lib/pdf-lib.min.js?v=1"></script>
+    <script>window.jsPDF = window.jspdf.jsPDF;</script>
+    <script src="./lib/pdfjs/pdf.min.js?v=1"></script>
+    <script src="./lib/pdfjs/pdf.worker.embedded.js?v=1"></script>
+    <script>
+        window.getPdfWorkerUrl = function () {
+            if (!window._pdfWorkerBlobUrl && window.PDF_WORKER_SOURCE) {
+                const blob = new Blob([window.PDF_WORKER_SOURCE], { type: 'application/javascript' });
+                window._pdfWorkerBlobUrl = URL.createObjectURL(blob);
+            }
+            return window._pdfWorkerBlobUrl;
+        };
+        pdfjsLib.GlobalWorkerOptions.workerSrc = window.getPdfWorkerUrl();
+    </script>
+    <script src="./lib/svg2pdf/svg2pdf.umd.min.js?v=1"></script>
+    <script src="./lib/localforage/localforage.min.js?v=1"></script>
+    <script src="./lib/qrcode/qrcode.min.js?v=1"></script>
+    <script src="./lib/fonts/nunito-base64.js?v=1"></script>
     <script src="./lib/d3/d3.v7.min.js?v=1"></script>
     <script src="./lib/maps/maps.js?v=1"></script>
     <!-- Le fond de carte du monde (Natural Earth, domaine public) est livré
