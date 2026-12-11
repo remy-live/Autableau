@@ -2566,7 +2566,8 @@ window.addEventListener('load', () => {
         lireLEnregistrementAutomatique()
             .then(saved => (saved && sauvegardeAvecDuContenu(saved)) ? rangerLaSessionPrecedente(saved) : null)
             .catch(() => null)
-            .then(() => ouvrirLeLienDuDemarrage());
+            .then(() => ouvrirLeLienDuDemarrage())
+            .then(quandLaDecisionDuDemarrageEstPrise, quandLaDecisionDuDemarrageEstPrise);
         return;
     }
     // On essaie de charger la sauvegarde locale de manière asynchrone — avec
@@ -2609,19 +2610,28 @@ window.addEventListener('load', () => {
                 initPages();
             }
         }
+        quandLaDecisionDuDemarrageEstPrise();
     }).catch(err => {
         console.error("Erreur de chargement IndexedDB:", err);
         initPages();
+        quandLaDecisionDuDemarrageEstPrise();
     });
 });
 
 function confirmRestore() {
-    localforage.getItem(AUTO_SAVE_KEY).then((saved) => {
-        if (saved) { restoreState(saved); showToast("Session restaurée !"); }
+    // LA REPRISE ÉCRIT TOUT LE TABLEAU : un fichier posé avant la fin serait
+    // effacé par elle. Il attend donc qu'elle ait fini (voir « leDepotDoitAttendre »).
+    repriseEnCours = true;
+    const fin = () => {
+        repriseEnCours = false;
         document.getElementById('restore-modal').style.display = 'none';
         // Le fichier lâché pendant qu'on lisait la question se pose maintenant.
         if (typeof traiterLeDepotEnAttente === 'function') traiterLeDepotEnAttente();
-    });
+    };
+    localforage.getItem(AUTO_SAVE_KEY).then((saved) => {
+        if (saved) { restoreState(saved); showToast("Session restaurée !"); }
+        fin();
+    }, fin);
 }
 
 // « Nouveau tableau » : la session précédente n'est pas jetée, elle rejoint
@@ -9611,16 +9621,65 @@ function unEcranDeDepartEstLa() {
     });
 }
 
+// ET IL ATTEND AUSSI QUE LA QUESTION AIT ÉTÉ POSÉE.
+//
+// « Si j'ouvre un PDF et qu'il y a un ancien tableau, on me demande si je veux
+// le restaurer ; si je dis non, il ne charge pas mon PDF. » Un PDF ouvert
+// depuis Windows arrive par « launchQueue » PENDANT le démarrage — avant que
+// la sauvegarde d'hier ait été lue, donc avant que la question paraisse.
+// Il se posait tout de suite ; puis la question venait, et « Nouveau
+// tableau » repartait de pages vierges : le PDF partait avec l'ancien
+// tableau. « Restaurer » l'effaçait de même, en réécrivant tout.
+//
+// Tant que le démarrage n'a pas DÉCIDÉ ce qu'il montre — reprendre, demander,
+// accueillir, ou partir d'un tableau neuf —, le fichier attend donc, comme il
+// attend la réponse à la question. Et pendant qu'une reprise réécrit le
+// tableau, aussi.
+let decisionDuDemarragePrise = false;
+let repriseEnCours = false;
 let depotEnAttente = null;
 
+function leDepotDoitAttendre() {
+    return !decisionDuDemarragePrise || repriseEnCours || unEcranDeDepartEstLa();
+}
+window.leDepotDoitAttendre = leDepotDoitAttendre;
+
+function annoncerLeDepotEnAttente() {
+    if (!depotEnAttente || !unEcranDeDepartEstLa() || typeof showToast !== 'function') return;
+    const f = depotEnAttente.fichiers;
+    showToast(f.length > 1
+        ? 'Vos fichiers attendent : répondez d\'abord à la question du démarrage'
+        : `« ${f[0].name} » attend : répondez d'abord à la question du démarrage`);
+}
+
+// Deux arrivées se rejoignent : la seconde ne chasse pas la première.
+function mettreLeDepotEnAttente(fichiers, x, y, options) {
+    const liste = Array.from(fichiers || []);
+    if (depotEnAttente) depotEnAttente.fichiers = depotEnAttente.fichiers.concat(liste);
+    else depotEnAttente = { fichiers: liste, x, y, options };
+    annoncerLeDepotEnAttente();
+}
+window.mettreLeDepotEnAttente = mettreLeDepotEnAttente;
+
 function traiterLeDepotEnAttente() {
-    if (!depotEnAttente) return false;
+    if (!depotEnAttente || leDepotDoitAttendre()) return false;
     const garde = depotEnAttente;
     depotEnAttente = null;
-    deposerDesFichiers(garde.fichiers, garde.x, garde.y);
+    deposerDesFichiers(garde.fichiers, garde.x, garde.y, garde.options);
     return true;
 }
 window.traiterLeDepotEnAttente = traiterLeDepotEnAttente;
+
+function quandLaDecisionDuDemarrageEstPrise() {
+    decisionDuDemarragePrise = true;
+    if (!traiterLeDepotEnAttente()) annoncerLeDepotEnAttente();
+}
+window.quandLaDecisionDuDemarrageEstPrise = quandLaDecisionDuDemarrageEstPrise;
+
+// LE FILET : si le démarrage n'aboutissait jamais à une décision — une
+// sauvegarde illisible qui ne répond ni oui ni non —, le fichier finit
+// quand même par se poser.
+setTimeout(() => { if (!decisionDuDemarragePrise) quandLaDecisionDuDemarrageEstPrise(); }, 30000);
 
 document.addEventListener('drop', (e) => {
     e.preventDefault();
@@ -9639,13 +9698,8 @@ document.addEventListener('drop', (e) => {
     }
 
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        if (unEcranDeDepartEstLa()) {
-            depotEnAttente = { fichiers: Array.from(e.dataTransfer.files), x: e.clientX, y: e.clientY };
-            if (typeof showToast === 'function') {
-                showToast(depotEnAttente.fichiers.length > 1
-                    ? 'Vos fichiers attendent : répondez d\'abord à la question du démarrage'
-                    : `« ${depotEnAttente.fichiers[0].name} » attend : répondez d'abord à la question du démarrage`);
-            }
+        if (leDepotDoitAttendre()) {
+            mettreLeDepotEnAttente(e.dataTransfer.files, e.clientX, e.clientY);
             return;
         }
         deposerDesFichiers(e.dataTransfer.files, e.clientX, e.clientY);
@@ -61035,9 +61089,16 @@ function recevoirLesFichiersDuSysteme() {
             } catch (e) { /* le système n'ouvre pas celui-là */ }
         }
         if (!fichiers.length) return;
+        const options = { enGrand: true, sansPleinEcranDuNavigateur: true };
+        // IL ATTEND LA DÉCISION DU DÉMARRAGE, comme un fichier glissé : arrivé
+        // pendant qu'on lit encore la sauvegarde d'hier, il se faisait
+        // effacer par la réponse à la question (voir « leDepotDoitAttendre »).
+        if (typeof leDepotDoitAttendre === 'function' && leDepotDoitAttendre()) {
+            mettreLeDepotEnAttente(fichiers, window.innerWidth / 2, window.innerHeight / 2, options);
+            return;
+        }
         try {
-            deposerDesFichiers(fichiers, window.innerWidth / 2, window.innerHeight / 2,
-                { enGrand: true, sansPleinEcranDuNavigateur: true });
+            deposerDesFichiers(fichiers, window.innerWidth / 2, window.innerHeight / 2, options);
         } catch (e) {
             if (typeof showToast === 'function') {
                 showToast('Ce fichier ne s\'ouvre pas : ' + (fichiers[0].name || ''));
@@ -61048,9 +61109,56 @@ function recevoirLesFichiersDuSysteme() {
 }
 window.recevoirLesFichiersDuSysteme = recevoirLesFichiersDuSysteme;
 
+// L'APPLICATION INSTALLÉE PREND TOUT L'ÉCRAN, AU PREMIER GESTE.
+//
+// « Pour l'appli, on ne pourrait pas avoir directement le plein écran ? »
+// Le navigateur n'accorde le plein écran qu'à la suite d'un geste : à
+// l'ouverture, personne n'a encore touché l'écran, et la demande serait
+// refusée (c'est pourquoi un PDF ouvert depuis Windows ne la fait pas — voir
+// le chapitre 95). On la fait donc au PREMIER geste : le premier appui sur le
+// tableau, la réponse à la question du démarrage, la première touche.
+//
+// Le manifeste aurait pu demander « display: fullscreen ». Ce n'est pas le
+// chemin pris : selon le navigateur, la fenêtre s'ouvre sans rien pour en
+// sortir — ni Échap, ni le bouton du coin, qui ne connaît que le plein écran
+// du navigateur. Celui-ci se quitte comme d'habitude.
+//
+// UNE FOIS, ET SEULEMENT DANS L'APPLICATION INSTALLÉE. Dans un onglet, la
+// page reste une page. Et qui sort du plein écran n'y est pas renvoyé au
+// clic suivant : le souhait vaut pour l'ouverture, pas pour toute la séance.
+function lApplicationEstInstallee() {
+    try {
+        return ['standalone', 'window-controls-overlay']
+            .some(m => matchMedia('(display-mode: ' + m + ')').matches);
+    } catch (e) { return false; }
+}
+window.lApplicationEstInstallee = lApplicationEstInstallee;
+
+function pleinEcranAuPremierGeste() {
+    if (!lApplicationEstInstallee()) return false;
+    const retirer = () => {
+        window.removeEventListener('pointerup', geste, true);
+        window.removeEventListener('keydown', geste, true);
+    };
+    function geste(e) {
+        // Échap et F11 parlent eux-mêmes de plein écran : on ne les contredit pas.
+        if (e.type === 'keydown' && (e.repeat || e.key === 'Escape' || e.key === 'F11')) return;
+        retirer();
+        if (document.fullscreenElement || pleinEcranEnRoute) return;
+        const el = document.documentElement;
+        const p = el.requestFullscreen ? el.requestFullscreen() : null;
+        if (p && p.catch) p.catch(() => { /* refusé : la fenêtre reste telle quelle */ });
+    }
+    window.addEventListener('pointerup', geste, true);
+    window.addEventListener('keydown', geste, true);
+    return true;
+}
+window.pleinEcranAuPremierGeste = pleinEcranAuPremierGeste;
+
 document.addEventListener('DOMContentLoaded', () => {
     installerLeServiceWorker();
     recevoirLesFichiersDuSysteme();
+    pleinEcranAuPremierGeste();
 });
 
 // ==============================================================================
