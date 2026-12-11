@@ -1292,17 +1292,66 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 
 // --- GESTION DES PAGES ---
+//
+// CHAQUE PAGE A SON PAPIER ET SES INSTRUMENTS.
+//
+// « Quand on fait une page vierge, il ne faut pas qu'il y ait les outils
+//   dessus, et le papier utilisé doit être propre à la page du tableau. »
+//
+// Le papier (motif, teinte, axes, pas, épaisseur du quadrillage) et les
+// instruments posés (règle, équerre, rapporteur, compas) valaient pour tout
+// le tableau : on ajoutait une feuille, et elle arrivait avec le seyès de la
+// précédente et le compas planté au milieu. Une page vierge ne l'était pas.
+// Ils voyagent maintenant avec la page, comme ses traits : « syncPage » les
+// range, « loadPage » les rend, et une page neuve part d'un papier blanc et
+// d'une table vide.
+function papierVierge() {
+    let pas = 1;
+    try { pas = parseFloat(localStorage.getItem('board_pas_axes')) || 1; } catch (e) { pas = 1; }
+    return { fond: 0, teinte: '#ffffff', axes: 0, pas, epaisseur: 1 };
+}
+
+function papierDuMoment() {
+    return { fond: currentBgIndex, teinte: bgColors.default, axes: showAxes, pas: pasAxes, epaisseur: gridWeight };
+}
+
+function poserLePapier(papier) {
+    if (!papier || typeof papier !== 'object') return;
+    if (typeof papier.fond === 'number' && papier.fond >= 0 && papier.fond < backgrounds.length) currentBgIndex = papier.fond;
+    if (typeof papier.teinte === 'string' && papier.teinte) bgColors.default = papier.teinte;
+    if (typeof papier.axes === 'number') showAxes = papier.axes;
+    if (typeof papier.pas === 'number' && papier.pas > 0) pasAxes = papier.pas;
+    if (typeof papier.epaisseur === 'number' && papier.epaisseur > 0) gridWeight = papier.epaisseur;
+    // Les boutons disent l'état du papier : ils changent avec lui.
+    if (typeof majPastilleGrille === 'function') majPastilleGrille();
+    const curseur = document.getElementById('grid-weight-slider');
+    if (curseur) curseur.value = gridWeight;
+    const btnAxes = document.getElementById('btn-axes');
+    if (btnAxes) {
+        btnAxes.classList.remove('active', 'active-1', 'active-2');
+        if (showAxes > 0) btnAxes.classList.add('active', `active-${showAxes}`);
+    }
+}
+window.papierDuMoment = papierDuMoment;
+window.poserLePapier = poserLePapier;
+
 function createNewPage() {
     return {
         points: [], segments: [], circles: [], rectangles: [], texts: [], freehands: [], curves: [], polygons: [], images: [], arcs: [],
         htmlPostits: [],
-        history: [], historyIndex: -1, film: [], panX: window.innerWidth / 2, panY: window.innerHeight / 2, zoom: 1
+        history: [], historyIndex: -1, film: [], panX: window.innerWidth / 2, panY: window.innerHeight / 2, zoom: 1,
+        papier: papierVierge(), instruments: {}
     };
 }
 
 function syncPage() {
     if (currentPageIndex === -1 || !pages[currentPageIndex]) return;
-    pages[currentPageIndex] = { ...pages[currentPageIndex], points, segments, circles, rectangles, texts, freehands, curves, polygons, images, arcs, htmlPostits, history, historyIndex, film: filmPas, rythme: filmTemps, panX, panY, zoom, origineFeuille, origineAxes };
+    const ancienne = pages[currentPageIndex];
+    // PENDANT UN EXPORT SANS FOND, les axes sont éteints le temps de la
+    // photographie : ce n'est pas le papier de la page, et on ne l'y range pas.
+    const papier = isExportingTransparent && ancienne.papier ? ancienne.papier : papierDuMoment();
+    pages[currentPageIndex] = { ...ancienne, points, segments, circles, rectangles, texts, freehands, curves, polygons, images, arcs, htmlPostits, history, historyIndex, film: filmPas, rythme: filmTemps, panX, panY, zoom, origineFeuille, origineAxes,
+        papier, instruments: instrumentsPourEnregistrement() };
     partagerLaVueDuDocument(currentPageIndex);
 }
 
@@ -1587,6 +1636,13 @@ function loadPage(index) {
         replacerLaFeuilleSiBesoin();
         p.origineFeuille = { ...origineFeuille };
     }
+
+    // SON PAPIER ET SES INSTRUMENTS (voir « papierVierge »). Avant
+    // « clearSelection », qui range la barre de style si aucun compas n'est
+    // plus posé. Une page d'avant n'en porte pas : elle garde ce qui est en
+    // place, comme du temps où le papier valait pour tout le tableau.
+    if (p.papier) poserLePapier(p.papier);
+    if (p.instruments) reposerLesInstruments(p.instruments);
 
     majCurseurZoom();
     majPastilleZoom();
@@ -4676,6 +4732,16 @@ function restoreState(stateData) {
         if (showAxes > 0) btnAxes.classList.add('active', `active-${showAxes}`);
     }
     reposerLesInstruments(state.instruments);
+
+    // UN TABLEAU D'AVANT LE PAPIER PAR PAGE avait un seul papier pour toutes
+    // ses feuilles, et ses instruments sur celle qu'on ouvre : chaque page
+    // reçoit ce papier-là, la première ces instruments-là. Rien ne change à
+    // l'écran pour qui le rouvre.
+    const papierDuFichier = papierDuMoment();
+    pages.forEach((p, i) => {
+        if (!p.papier) p.papier = { ...papierDuFichier };
+        if (!p.instruments) p.instruments = (i === 0) ? instrumentsPourEnregistrement() : {};
+    });
 
     pages.forEach(p => {
         p.images = unpackImages(p.images);   // les anciens fichiers passent ici sans changement
@@ -11397,6 +11463,9 @@ document.addEventListener('DOMContentLoaded', () => {
             y: Math.max(4, Math.min(window.innerHeight - h - 4, r.top))
         };
         retenirLaPlaceDeLaBarreStyle();
+        // Lâchée sur une bande, elle remonte aussitôt dans la place libre
+        // (voir « placerLaBarreStyle ») — pas au prochain changement d'outil.
+        if (!barre.dataset.suitLeTexte && typeof placerLaBarreStyle === 'function') placerLaBarreStyle();
     });
     poignee.addEventListener('dblclick', (e) => { e.preventDefault(); replacerLaBarreDeStyle(); });
 });
@@ -11781,8 +11850,21 @@ function placerLaBarreStyle() {
         barStyle.style.bottom = 'auto';
         barStyle.style.left = Math.round(Math.max(4,
             Math.min(window.innerWidth - l - 4, placeDeLaBarreStyle.x))) + 'px';
-        barStyle.style.top = Math.round(Math.max(4,
-            Math.min(window.innerHeight - h - 4, placeDeLaBarreStyle.y))) + 'px';
+        // ENTRE LES DEUX BANDES, PAS ENTRE LES DEUX BORDS DE LA FENÊTRE.
+        //
+        // « Quand on prend le compas, la barre de style est cachée par la
+        //   barre du bas. »
+        //
+        // La place choisie à la main est retenue d'une séance à l'autre — et
+        // n'était bornée que par la fenêtre. Posée en bas dans l'ancienne
+        // disposition, ou sur un écran plus haut, elle revenait SOUS la bande
+        // du bas, qui passe devant elle : le compas allumé, ses réglages
+        // étaient là, invisibles. On la garde donc dans la place libre ; la
+        // place retenue, elle, ne change pas, et resservira où elle tient.
+        const bords = (typeof lesBordsLibresPourUnVolet === 'function')
+            ? lesBordsLibresPourUnVolet() : { haut: 4, bas: window.innerHeight - 4 };
+        barStyle.style.top = Math.round(Math.max(Math.max(4, bords.haut),
+            Math.min(Math.min(window.innerHeight - 4, bords.bas) - h, placeDeLaBarreStyle.y))) + 'px';
         return;
     }
     // EN HAUT d'ordinaire : le bas est la zone où l'on écrit, et une barre
