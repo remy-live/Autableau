@@ -9786,7 +9786,7 @@ function deposerDesFichiers(fichiers, clientX, clientY, options) {
             // Si c'est un PDF
             if (file.type === 'application/pdf') {
                 if (!pdfDropped) {
-                    if (importPdfFeuilletable) poserPdfFeuilletable(file, options); else loadPdf(file);
+                    poserUnPdfQuiArrive(file, options);
                     pdfDropped = true; // On limite à 1 PDF à la fois pour ne pas faire exploser la mémoire
                 } else {
                     if (typeof showToast === 'function') showToast("Veuillez importer un seul PDF à la fois.");
@@ -20909,6 +20909,214 @@ function basculerLePdfEnGrand() {
 window.basculerLePdfEnGrand = basculerLePdfEnGrand;
 
 // ==============================================================================
+// UN PDF QUI ARRIVE SUR UNE PAGE OCCUPÉE DEMANDE OÙ IL VA
+//
+// « Quand on glisse un PDF sur une page existante, il faut demander si on met
+//   à côté, ou sur une nouvelle page, ou tout effacer pour mettre le nouveau. »
+//
+// Il se posait toujours à côté de ce qui était écrit : c'est rarement ce qu'on
+// veut devant une classe, et l'on finissait par le déplacer, ou par créer une
+// page à la main pour l'y remettre. La question n'a lieu que si la page porte
+// déjà quelque chose — sur une page vierge, il n'y a rien à choisir.
+//
+// « TOUT EFFACER » N'EXISTE PAS COMME TEL. Effacer tout un tableau au détour
+// d'un glisser, c'est trop facile à faire sans le vouloir. Il devient deux
+// choses qui ne perdent rien : « Remplacer cette page », que Ctrl+Z rend, et
+// « Nouveau tableau », qui range celui-ci dans « Mes tableaux » avant de
+// repartir de blanc.
+//
+// La réponse peut se retenir (« Toujours faire ainsi ») — sans quoi la
+// question devient une gêne au dixième PDF de la journée —, et se reprend
+// dans les réglages des médias, à côté du mode d'arrivée du PDF.
+// ==============================================================================
+const CLE_PDF_PAGE_OCCUPEE = 'board_pdf_page_occupee';
+const CHOIX_PDF_PAGE_OCCUPEE = [
+    { cle: 'nouvelle-page', nom: 'Sur une nouvelle page', aide: 'Juste après celle-ci ; rien ne bouge ici' },
+    { cle: 'a-cote', nom: 'À côté, sur cette page', aide: 'Pour le comparer, ou l\'annoter près de ce qui est écrit' },
+    { cle: 'remplacer', nom: 'Remplacer cette page', aide: 'Ce qui y est s\'efface — Ctrl+Z le rend' },
+    { cle: 'nouveau-tableau', nom: 'Nouveau tableau', aide: 'Celui-ci est d\'abord rangé dans « Mes tableaux »' }
+];
+let pdfSurPageOccupee = 'demander';
+try {
+    const memoire = localStorage.getItem(CLE_PDF_PAGE_OCCUPEE);
+    if (memoire && CHOIX_PDF_PAGE_OCCUPEE.some(c => c.cle === memoire)) pdfSurPageOccupee = memoire;
+} catch (e) { /* stockage refusé */ }
+
+function reglerLePdfSurPageOccupee(cle) {
+    pdfSurPageOccupee = CHOIX_PDF_PAGE_OCCUPEE.some(c => c.cle === cle) ? cle : 'demander';
+    try {
+        if (pdfSurPageOccupee === 'demander') localStorage.removeItem(CLE_PDF_PAGE_OCCUPEE);
+        else localStorage.setItem(CLE_PDF_PAGE_OCCUPEE, pdfSurPageOccupee);
+    } catch (e) { /* stockage refusé */ }
+    const choix = document.getElementById('pdf-page-occupee-select');
+    if (choix) choix.value = pdfSurPageOccupee;
+    return pdfSurPageOccupee;
+}
+window.reglerLePdfSurPageOccupee = reglerLePdfSurPageOccupee;
+
+function nomDuChoixPdf(cle) {
+    const c = CHOIX_PDF_PAGE_OCCUPEE.find(x => x.cle === cle);
+    return c ? c.nom : 'Me demander';
+}
+window.nomDuChoixPdf = nomDuChoixPdf;
+
+function laPageEstOccupee() {
+    return [points, segments, circles, rectangles, texts, freehands, curves, polygons, images, arcs, htmlPostits]
+        .some(f => Array.isArray(f) && f.length > 0);
+}
+window.laPageEstOccupee = laPageEstOccupee;
+
+// La question. Rend la clé choisie, ou null si l'on renonce (Échap, la
+// croix, « Ne pas le poser ») : rien n'a bougé.
+// UNE SEULE QUESTION À LA FOIS. Un second PDF lâché pendant qu'on lit la
+// première la remplace — et la première renonce proprement, au lieu de rester
+// suspendue sans réponse.
+let renoncerALaQuestionDuPdf = null;
+function demanderOuPoserLePdf(nomDuFichier) {
+    if (renoncerALaQuestionDuPdf) renoncerALaQuestionDuPdf();
+    return new Promise(resolve => {
+        const ancienne = document.getElementById('pdf-ou-modal');
+        if (ancienne) ancienne.remove();
+        const fond = document.createElement('div');
+        fond.id = 'pdf-ou-modal';
+        fond.className = 'modal-backdrop';
+        fond.style.display = 'flex';
+        const boite = document.createElement('div');
+        boite.className = 'modal-box';
+        boite.setAttribute('role', 'dialog');
+        boite.setAttribute('aria-modal', 'true');
+        const titre = document.createElement('h3');
+        titre.className = 'modal-title';
+        titre.id = 'pdf-ou-titre';
+        titre.textContent = 'Où poser ce PDF ?';
+        boite.setAttribute('aria-labelledby', titre.id);
+        const texte = document.createElement('div');
+        texte.className = 'modal-text';
+        // Le nom du fichier vient du disque : il s'écrit en texte, jamais en HTML.
+        texte.textContent = '« ' + (nomDuFichier || 'Document') + ' » arrive sur une page qui n\'est pas vide.';
+        const liste = document.createElement('div');
+        liste.className = 'pdf-ou-choix';
+        let repondu = false;
+        const fin = (cle) => {
+            if (repondu) return;
+            repondu = true;
+            const toujours = boite.querySelector('#pdf-ou-toujours');
+            if (cle && toujours && toujours.checked) {
+                reglerLePdfSurPageOccupee(cle);
+                if (typeof showToast === 'function') {
+                    showToast('Retenu : « ' + nomDuChoixPdf(cle) + ' » — modifiable dans les Réglages, sous « mode PDF »');
+                }
+            }
+            window.removeEventListener('keydown', echap, true);
+            renoncerALaQuestionDuPdf = null;
+            fond.remove();
+            resolve(cle || null);
+        };
+        renoncerALaQuestionDuPdf = () => fin(null);
+        CHOIX_PDF_PAGE_OCCUPEE.forEach((c, i) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn-action ' + (i === 0 ? 'primary' : 'secondary');
+            b.dataset.choix = c.cle;
+            const nom = document.createElement('span');
+            nom.className = 'pdf-ou-nom';
+            nom.textContent = c.nom;
+            const aide = document.createElement('span');
+            aide.className = 'pdf-ou-aide';
+            aide.textContent = c.aide;
+            b.append(nom, aide);
+            b.addEventListener('click', () => fin(c.cle));
+            liste.appendChild(b);
+        });
+        const garder = document.createElement('label');
+        garder.className = 'pdf-ou-toujours';
+        const caseACocher = document.createElement('input');
+        caseACocher.type = 'checkbox';
+        caseACocher.id = 'pdf-ou-toujours';
+        garder.append(caseACocher, document.createTextNode(' Toujours faire ainsi (modifiable dans les Réglages, sous « mode PDF »)'));
+        const renoncer = document.createElement('button');
+        renoncer.type = 'button';
+        renoncer.className = 'btn-action secondary pdf-ou-renoncer';
+        renoncer.textContent = 'Ne pas le poser';
+        renoncer.addEventListener('click', () => fin(null));
+        boite.append(titre, texte, liste, garder, renoncer);
+        fond.appendChild(boite);
+        // LA CROIX RENONCE. L'habillage des fenêtres en pose une, qui ne
+        // ferait que cacher la boîte — et la question resterait sans réponse,
+        // le PDF ni posé ni rendu. Écoutée en capture, avant l'habillage.
+        // (Un clic à côté, lui, ne répond pas : une fenêtre n'a pas de voile,
+        // et le tableau reste à portée derrière elle.)
+        fond.addEventListener('click', (e) => {
+            if (e.target.closest && e.target.closest('.fen-fermer')) fin(null);
+        }, true);
+        // ÉCHAP RENONCE, et en capture : il ne doit ni désélectionner ni
+        // changer d'outil derrière la question (voir la boîte de confirmation).
+        const echap = (e) => {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            e.stopPropagation();
+            fin(null);
+        };
+        window.addEventListener('keydown', echap, true);
+        document.body.appendChild(fond);
+        const premier = liste.querySelector('button');
+        if (premier) premier.focus();
+    });
+}
+window.demanderOuPoserLePdf = demanderOuPoserLePdf;
+
+// LE SEUL CHEMIN PAR OÙ ENTRE UN PDF QU'ON APPORTE : glissé sur le tableau,
+// choisi par « Importer », ouvert depuis l'ordinateur. « options.ou » impose
+// la place sans question (l'ouverture depuis l'ordinateur : une question de
+// reprise vient peut-être d'être posée, on n'en pose pas une seconde).
+async function poserUnPdfQuiArrive(file, options) {
+    options = options || {};
+    // L'autre mode d'import ouvre déjà ses propres pages quand celle-ci est
+    // occupée : il n'a rien à demander.
+    if (!importPdfFeuilletable) return loadPdf(file);
+    if (!laPageEstOccupee()) return poserPdfFeuilletable(file, options);
+    let choix = options.ou || null;
+    let retenu = false;
+    if (!choix && pdfSurPageOccupee !== 'demander') { choix = pdfSurPageOccupee; retenu = true; }
+    if (!choix) choix = await demanderOuPoserLePdf(file && file.name);
+    if (!choix) {
+        if (typeof showToast === 'function') showToast('Le PDF n\'a pas été posé');
+        return null;
+    }
+    const { ou, ...reste } = options;
+    if (choix === 'nouvelle-page') {
+        ajouterUnePageVierge();
+    } else if (choix === 'remplacer') {
+        reste.remplacerLaPage = true;
+    } else if (choix === 'nouveau-tableau') {
+        // RANGÉ D'ABORD, ET VÉRIFIÉ. Si le disque refuse, on ne repart pas de
+        // blanc : ce qui est à l'écran serait perdu.
+        const range = (typeof saveCurrentBoard === 'function') ? await saveCurrentBoard(true) : false;
+        if (range === false) return null;
+        commencerUnDocumentVide();
+        if (typeof initProjectName === 'function') initProjectName();
+    }
+    const pose = await poserPdfFeuilletable(file, reste);
+    if (retenu && typeof showToast === 'function') {
+        setTimeout(() => showToast('📄 PDF posé — « ' + nomDuChoixPdf(choix) + ' », comme réglé dans les Réglages'), 0);
+    }
+    return pose;
+}
+window.poserUnPdfQuiArrive = poserUnPdfQuiArrive;
+
+// « Remplacer cette page » : son contenu s'en va, en un seul pas d'historique
+// avec le document qui arrive — le premier Ctrl+Z rend la page telle qu'elle
+// était. Son papier et ses instruments restent : ils sont à la page, pas à ce
+// qu'on y avait écrit.
+function viderLaPageCourante() {
+    if (typeof poserLaFrappeEnCours === 'function') poserLaFrappeEnCours();
+    points = []; segments = []; circles = []; rectangles = []; texts = [];
+    freehands = []; curves = []; polygons = []; images = []; arcs = []; htmlPostits = [];
+    selectedItems = [];
+    if (typeof renderHtmlPostits === 'function') renderHtmlPostits();
+}
+
+// ==============================================================================
 // UN DOCUMENT POSÉ MESURE CE QU'IL MESURE
 //
 // « J'ai fait un pdf sur un A4. Mais quand je pose la règle virtuelle dessus,
@@ -21983,6 +22191,9 @@ async function poserPdfFeuilletable(file, options) {
         // LA PAGE EST POSÉE À SA TAILLE RÉELLE : une A4 mesure 29,7 cm sous la
         // règle, quelle que soit la finesse de rendu choisie.
         const { l, h } = tailleReelleDuPdf(await doc.getPage(1));
+        // « Remplacer cette page » : vidée maintenant que le document est
+        // prêt — s'il n'avait pas pu s'ouvrir, la page serait intacte.
+        if (options && options.remplacerLaPage) viderLaPageCourante();
         const ou = ouPoserLeDocument(l, h);
 
         images.push(poserEnRognage({
@@ -26895,7 +27106,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (file.type === 'application/pdf') {
                     if (!pdfDropped) {
-                        if (importPdfFeuilletable) poserPdfFeuilletable(file); else loadPdf(file);
+                        poserUnPdfQuiArrive(file);
                         pdfDropped = true;
                     } else {
                         if (typeof showToast === 'function') showToast("Veuillez importer un seul PDF à la fois.");
@@ -26988,6 +27199,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         </select>
                     </div>
                     <div style="display:flex; align-items:center;">
+                        <label for="pdf-page-occupee-select" style="margin-right:5px; font-weight:bold; min-width: 65px;" title="Où va un PDF qui arrive sur une page qui n'est pas vide">Page occupée :</label>
+                        <select id="pdf-page-occupee-select" style="padding:4px; border-radius:4px; border:1px solid #ccc; outline:none; cursor:pointer; background:#f8f9fa;">
+                            <option value="demander">Me demander</option>
+                            ${CHOIX_PDF_PAGE_OCCUPEE.map(c => '<option value="' + c.cle + '">' + c.nom + '</option>').join('')}
+                        </select>
+                    </div>
+                    <div style="display:flex; align-items:center;">
                         <label style="margin-right:5px; font-weight:bold; min-width: 65px;" title="Marge de sécurité autour de la page">Marge :</label>
                         <input type="range" id="pdf-margin-slider" min="0" max="400" step="10" value="120" style="width:70px; margin-right:5px; cursor:pointer;">
                         <span id="pdf-margin-val" style="font-size:11px; min-width: 35px;">120px</span>
@@ -27025,6 +27243,22 @@ document.addEventListener('DOMContentLoaded', () => {
                     showToast(importPdfFeuilletable
                         ? 'Le PDF sera posé en un seul objet, feuilletable sur place'
                         : 'Le PDF remplira une page du tableau par page du document');
+                });
+            }
+
+            // OÙ VA UN PDF SUR UNE PAGE OCCUPÉE (voir « poserUnPdfQuiArrive »).
+            // « Toujours faire ainsi » le retient à la question ; on le reprend
+            // ici, à côté du mode d'arrivée du PDF — c'en est un aussi. Pas
+            // une ligne de plus au menu des réglages : c'est par là qu'il
+            // grandissait.
+            const choixPageOccupee = document.getElementById('pdf-page-occupee-select');
+            if (choixPageOccupee) {
+                choixPageOccupee.value = pdfSurPageOccupee;
+                choixPageOccupee.addEventListener('change', (e) => {
+                    reglerLePdfSurPageOccupee(e.target.value);
+                    showToast(pdfSurPageOccupee === 'demander'
+                        ? 'Un PDF sur une page occupée demandera où aller'
+                        : 'Un PDF sur une page occupée ira : « ' + nomDuChoixPdf(pdfSurPageOccupee) + ' »');
                 });
             }
 
@@ -61171,7 +61405,11 @@ function recevoirLesFichiersDuSysteme() {
             } catch (e) { /* le système n'ouvre pas celui-là */ }
         }
         if (!fichiers.length) return;
-        const options = { enGrand: true, sansPleinEcranDuNavigateur: true };
+        // OUVERT DEPUIS L'ORDINATEUR, IL VA SUR UNE PAGE À LUI quand celle-ci
+        // est occupée, sans question : on vient peut-être de répondre à celle
+        // de la reprise, et l'on a demandé à OUVRIR ce fichier, pas à le
+        // mêler à la séance (voir « poserUnPdfQuiArrive »).
+        const options = { enGrand: true, sansPleinEcranDuNavigateur: true, ou: 'nouvelle-page' };
         // IL ATTEND LA DÉCISION DU DÉMARRAGE, comme un fichier glissé : arrivé
         // pendant qu'on lit encore la sauvegarde d'hier, il se faisait
         // effacer par la réponse à la question (voir « leDepotDoitAttendre »).

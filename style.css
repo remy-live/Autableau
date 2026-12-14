@@ -17577,3 +17577,32 @@ body.disposition-nouvelle #drag-ghost {
 #catalogue .cat-carte {
     touch-action: pan-y;
 }
+
+/* OÙ POSER CE PDF ? Quatre choix empilés, chacun avec son nom et ce qu'il
+   fait : on lit la conséquence avant de toucher, devant la classe, sans
+   survoler. Le premier — une page à lui — est le plus sûr, il est plein. */
+#pdf-ou-modal .modal-box { text-align: left; }
+#pdf-ou-modal .modal-title { justify-content: flex-start; }
+#pdf-ou-modal .modal-text { margin-bottom: 16px; overflow-wrap: anywhere; }
+.pdf-ou-choix { display: flex; flex-direction: column; gap: 8px; }
+.pdf-ou-choix .btn-action {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-height: 52px;
+    padding: 10px 14px;
+    text-align: left;
+}
+.pdf-ou-nom { font-size: 15px; }
+.pdf-ou-aide { font-size: 12px; font-weight: 400; opacity: 0.85; }
+.pdf-ou-toujours {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 16px 0 12px;
+    font-size: 13px;
+    color: var(--ink);
+    cursor: pointer;
+}
+.pdf-ou-toujours input { width: 18px; height: 18px; margin: 0; }
+.pdf-ou-renoncer { width: 100%; }
