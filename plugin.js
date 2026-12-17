@@ -37395,14 +37395,82 @@ registerPlugin('quizBattleTool', 'Jeux', {
         }
     },
 
-    // Le visage et la série de l'élève qui joue.
-    montrerLeJoueur: function (nom, animer) {
-        const n = this.$('#qz-student');
-        n.textContent = nom;
-        this.$('#qz-visage').innerHTML = (this.eleves && this.eleves[nom]) ? this.visage(this.eleves[nom], 64) : '';
+    // LA PASTILLE DE L'ARÈNE : les initiales sur la couleur de l'élève.
+    // « Ils n'ont pas forcément d'avatar » : l'arène ne montre donc pas les
+    // monstres, mais ce que tous les élèves ont — un nom, donc des initiales,
+    // et la couleur qui est la leur partout ailleurs dans l'application.
+    pastilleDe: function (nom) {
+        if (!nom || typeof AvatarsEleves === 'undefined') return '';
+        return AvatarsEleves.pastille((this.eleves && this.eleves[nom]) || { name: nom }, 100);
+    },
+
+    // L'ÉLÈVE INTERROGÉ, ET LUI SEUL, EST APPELÉ PAR SON NOM ENTIER : sa
+    // grande pastille au milieu de l'anneau du chrono, son prénom et son nom
+    // dessous, sa série. Dans la bande, on ne voit que des initiales — et
+    // pendant la roulette aussi (« initialesSeules ») : les pastilles défilent,
+    // le nom ne s'écrit que pour celui sur qui elle s'arrête.
+    montrerLeJoueur: function (nom, animer, initialesSeules) {
+        const n = this.$('#qz-student'), v = this.$('#qz-visage');
+        n.textContent = initialesSeules ? '…' : nom;
+        v.innerHTML = this.pastilleDe(nom);
         const serie = (this.series && this.series[nom]) || 0;
         this.$('#qz-serie').textContent = serie >= 2 ? `🔥 ${serie}` : '';
-        if (animer && !this.mouvementReduit()) { n.classList.remove('qz-entree'); void n.offsetWidth; n.classList.add('qz-entree'); }
+        if (animer && !this.mouvementReduit()) [n, v].forEach(el => { el.classList.remove('qz-entree'); void el.offsetWidth; el.classList.add('qz-entree'); });
+    },
+
+    // ---------- Les jokers ----------
+    //
+    // Un de chaque par élève et par partie : passer (une autre question, le
+    // temps repart), un ami (dix secondes de plus, le temps de consulter
+    // un camarade), un indice. Ils ne servent que pendant la question ; un
+    // joker joué reste barré pour cet élève jusqu'à la partie suivante.
+    enTour: function () {
+        return !!this.started && !!this.current && !this.$('#qz-main-ctrl').classList.contains('qz-hide');
+    },
+    renderJokers: function () {
+        if (!this.widgetEl) return;
+        // Ceux de l'élève en jeu (question ou décision) ; entre deux tours,
+        // ceux de personne.
+        const tour = this.enTour(), actif = tour || this.$('#qz-dec').style.display === 'flex';
+        const j = (actif && this.jokers && this.jokers[this.current]) || null;
+        this.widgetEl.querySelectorAll('.qz-joker').forEach(b => {
+            const k = b.dataset.joker;
+            b.classList.toggle('pris', !!j && !j[k]);
+            // En sprint, une réponse fausse donne déjà une autre question.
+            b.disabled = !(tour && j && j[k] && !(k === 'passer' && this.modeDuTour === 'sprint'));
+        });
+    },
+    utiliserJoker: function (k) {
+        const j = this.jokers && this.jokers[this.current];
+        if (!j || !j[k] || !this.enTour()) return;
+        if (k === 'passer' && this.modeDuTour === 'sprint') return;
+        j[k] = false;
+        this.son('tic');
+        if (k === 'passer') {
+            this.timeLeft = this.modeDuTour === 'rafale' ? this.cfg.rTemps : this.cfg.cTemps;
+            this.loadQuestion();
+            this.startChrono();
+        } else if (k === 'ami') {
+            this.timeLeft += 10;
+            this.chronoTotal = (this.chronoTotal || 0) + 10;
+            this.startChrono(true);
+        } else if (k === 'indice') {
+            const i = this.$('#qz-indice');
+            i.textContent = '💡 ' + this.indiceDe(this.$('#qz-ans').textContent);
+            i.classList.remove('qz-hide');
+        }
+        this.renderJokers();
+    },
+    // Un indice qui aide sans donner la réponse : un encadrement pour un
+    // nombre (la réponse jamais sur une borne), le dénominateur pour une
+    // fraction, la première lettre pour un mot.
+    indiceDe: function (reponse) {
+        const s = String(reponse).trim();
+        let m = s.match(/^(-?\d+)(°?)$/);
+        if (m) { const lo = parseInt(m[1], 10) - 1 - Math.floor(Math.random() * 9); return `entre ${lo}${m[2]} et ${lo + 10}${m[2]}`; }
+        m = s.match(/^(\d+)\/(\d+)$/);
+        if (m) return `le dénominateur est ${m[2]}`;
+        return `ça commence par « ${s.slice(0, 1)} »`;
     },
 
     // ---------- Fenêtre ----------
@@ -37433,43 +37501,6 @@ registerPlugin('quizBattleTool', 'Jeux', {
             #qz-wrap .qz-mod b { font-size:13px; }
             #qz-wrap .qz-start { background:#2ed573; color:#fff; border:none; font-size:20px; padding:14px 34px; border-radius:14px; box-shadow:0 5px 0 #26b361; cursor:pointer; font-weight:900; }
             #qz-wrap .qz-start:active { transform:translateY(4px); box-shadow:none; }
-            #qz-wrap .qz-left { flex:3; padding:14px; display:flex; flex-direction:column; align-items:center; overflow:hidden; }
-            #qz-wrap .qz-right { flex:1; min-width:230px; background:#fff; border-left:2px solid #dfe4ea; padding:12px; display:flex; flex-direction:column; overflow:hidden; }
-            #qz-wrap .qz-bar { display:flex; justify-content:space-between; align-items:center; width:100%; max-width:820px; margin-bottom:8px; flex-shrink:0; }
-            #qz-wrap .qz-info { background:#fff; padding:7px 18px; border-radius:50px; font-weight:900; color:#ff6b81; font-size:13px; text-transform:uppercase; letter-spacing:1px; }
-            #qz-wrap .qz-card { background:#fff; border-radius:18px; text-align:center; box-shadow:0 10px 30px rgba(0,0,0,.1); width:100%; max-width:820px; flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:14px; box-sizing:border-box; margin-bottom:9px; overflow:auto; }
-            #qz-wrap .qz-name { font-size:min(6vh,42px); color:#ff6b81; font-weight:900; text-transform:uppercase; letter-spacing:2px; }
-            #qz-wrap .qz-ind { height:22px; color:#3742fa; font-weight:bold; font-size:17px; }
-            #qz-wrap .qz-timer { font-size:min(6vh,45px); font-weight:900; color:#ffa502; margin:4px 0 8px; }
-            /* LA FIGURE CÈDE LA PLACE. La carte empile le nom, le chrono, la
-               figure, la question, la réponse et VRAI / FAUX : sur un écran de
-               760 pixels, tout ne tenait pas, et la carte, centrée, rognait
-               les deux bouts — le nom en haut, les boutons en bas. C'est
-               maintenant la figure seule qui rétrécit (« contain » la garde
-               entière, sans la déformer), et la carte ne coupe plus son haut
-               (« safe center »). */
-            #qz-wrap canvas { background:#fff; border:2px dashed #ced6e0; border-radius:14px; display:block; width:auto; height:auto; max-width:min(100%,280px); max-height:26vh; margin-bottom:8px; flex:0 1 auto; min-height:70px; object-fit:contain; }
-            #qz-wrap .qz-card { justify-content:safe center; }
-            #qz-wrap .qz-q { font-size:21px; font-weight:bold; color:#3742fa; margin-bottom:8px; }
-            #qz-wrap .qz-ansbox { min-height:38px; display:flex; align-items:center; justify-content:center; margin-bottom:4px; }
-            #qz-wrap .qz-reveal { background:#f1f2f6; color:#57606f; padding:8px 15px; font-size:15px; font-weight:bold; border:none; border-radius:8px; cursor:pointer; }
-            #qz-wrap .qz-ans { font-size:20px; color:#2ed573; font-weight:900; background:#f1fef5; padding:6px 15px; border-radius:8px; border:2px solid #2ed573; }
-            #qz-wrap .qz-ctrl { min-height:70px; display:flex; align-items:center; justify-content:center; width:100%; }
-            #qz-wrap .qz-ok, #qz-wrap .qz-ko { color:#fff; border:none; border-radius:10px; font-size:19px; font-weight:bold; padding:12px 24px; cursor:pointer; margin:0 7px; }
-            #qz-wrap .qz-ok { background:#2ed573; box-shadow:0 5px 0 #26b361; }
-            #qz-wrap .qz-ko { background:#ff4757; box-shadow:0 5px 0 #d63031; }
-            #qz-wrap .qz-ok:active, #qz-wrap .qz-ko:active, #qz-wrap .qz-pick:active { transform:translateY(4px); box-shadow:none; }
-            #qz-wrap .qz-dec { display:none; background:#fff3cd; padding:10px; border-radius:12px; border:2px solid #ffeeba; max-width:420px; width:100%; flex-direction:column; gap:8px; }
-            #qz-wrap .qz-dec h3 { margin:0; font-size:15px; text-align:center; color:#e17055; border:none; padding:0; }
-            #qz-wrap .qz-pick { background:#1e90ff; color:#fff; border:none; border-radius:14px; font-size:20px; font-weight:bold; padding:15px; width:100%; max-width:820px; cursor:pointer; box-shadow:0 5px 0 #0c69c5; text-transform:uppercase; flex-shrink:0; }
-            #qz-wrap .qz-h3 { color:#2f3542; border-bottom:2px solid #f1f2f6; padding-bottom:7px; margin:4px 0 8px; font-size:15px; display:flex; justify-content:space-between; align-items:center; font-weight:900; }
-            #qz-wrap .qz-list { list-style:none; padding:0; margin:0; flex:1; overflow-y:auto; }
-            #qz-wrap .qz-stu { display:flex; justify-content:space-between; align-items:center; padding:9px; margin-bottom:5px; border-radius:8px; font-weight:bold; cursor:pointer; font-size:15px; border:1px solid #dfe4ea; background:#fff; }
-            #qz-wrap .qz-stu:hover { border-color:#1e90ff; color:#1e90ff; background:#f8fbff; }
-            #qz-wrap .qz-stu.dead { background:#f1f2f6; color:#a4b0be; text-decoration:line-through; cursor:default; }
-            #qz-wrap .qz-score { background:#ffd32a; color:#2f3542; padding:2px 8px; border-radius:20px; font-size:12px; font-weight:900; border:1px solid #f1c40f; }
-            #qz-wrap .qz-act { background:none; border:none; font-size:17px; cursor:pointer; padding:0 0 0 8px; opacity:.5; }
-            #qz-wrap .qz-act:hover { opacity:1; transform:scale(1.2); }
             #qz-wrap .qz-modal { position:absolute; inset:0; background:rgba(47,53,66,.75); z-index:20; display:none; align-items:center; justify-content:center; }
             #qz-wrap .qz-modal.on { display:flex; }
             #qz-wrap .qz-mbox { background:#fff; padding:22px; border-radius:18px; width:min(560px,92%); max-height:85%; overflow:auto; position:relative; }
@@ -37493,50 +37524,129 @@ registerPlugin('quizBattleTool', 'Jeux', {
             #qz-wrap .qz-eleve.absent { border-color:#dfe4ea; background:#f1f2f6; color:#a4b0be; text-decoration:line-through; opacity:.75; }
             #qz-wrap .qz-eleve.absent svg { filter:grayscale(1); opacity:.5; }
             #qz-wrap .qz-appel-aide { font-size:12px; color:#a4b0be; margin-top:6px; }
-            /* L'ÉLÈVE TIRÉ : son visage, son nom, sa série */
-            /* Le chrono vit sur la ligne du nom : empilés, ils prenaient à
-               eux deux la hauteur qu'il faut à la figure. */
-            #qz-wrap .qz-qui { display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; flex-shrink:0; }
-            #qz-wrap .qz-qui .qz-timer { margin:0 0 0 18px; padding-left:22px; border-left:3px solid #f1f2f6; }
-            #qz-wrap .qz-visage:empty { display:none; }
-            #qz-wrap .qz-visage svg { width:min(9vh,64px); height:min(9vh,64px); display:block; border-radius:18px; }
-            #qz-wrap .qz-serie { background:#ff6b81; color:#fff; border-radius:20px; padding:3px 11px; font-weight:900; font-size:16px; }
+            /* ===== L'ARÈNE, FAITE POUR ÊTRE PROJETÉE =====
+               Fond sombre (un vidéoprojecteur rend mal les grands blancs),
+               les élèves debout en haut, les assis à gauche, l'interrogé au
+               milieu, ses jokers à droite. Les élèves sont des PASTILLES À
+               INITIALES : on les lit de loin, elles tiennent à trente sur une
+               ligne, et elles ne demandent pas d'avatar. Le nom entier ne
+               s'affiche, en grand, que pour l'élève interrogé.
+               LE FOND A UNE COULEUR, PAS SEULEMENT UN DÉGRADÉ : le rattrapage
+               des textes illisibles ne lit que « background-color ». Sans elle,
+               il croyait le blanc d'origine posé sur du blanc et l'assombrissait
+               — un nom gris sur un fond nuit. */
+            #qz-wrap { --qz-tuile:44px; --qz-anneau:clamp(76px,15vh,130px); }
+            #qz-wrap.fen-pleine { --qz-tuile:clamp(42px,6.4vh,68px); --qz-anneau:clamp(96px,19vh,220px); }
+            #qz-wrap.qz-en-jeu .qz-body { flex-direction:column; background-color:#1e2050; background-image:radial-gradient(ellipse at 50% 40%, #3b3f8f 0%, #1e2050 58%, #12132e 100%); color:#fff; }
+            #qz-wrap .qz-t { font-weight:900; font-size:12px; letter-spacing:1.5px; text-transform:uppercase; color:#a4b0ff; white-space:nowrap; }
+            #qz-wrap .qz-list { list-style:none; margin:0; padding:5px; }
+            #qz-wrap .qz-haut { order:-1; display:flex; align-items:center; gap:14px; padding:8px 16px; background:rgba(0,0,0,.28); flex-shrink:0; }
+            #qz-wrap .qz-haut .qz-list { flex:1; min-width:0; display:flex; flex-wrap:wrap; gap:9px; max-height:calc(2 * var(--qz-tuile) + 22px); overflow:auto; }
+            #qz-wrap .qz-haut-fin { display:flex; flex-direction:column; align-items:flex-end; gap:6px; flex-shrink:0; }
+            #qz-wrap .qz-info { background:rgba(255,255,255,.12); padding:5px 12px; border-radius:50px; font-weight:900; color:#ffd32a; font-size:12px; text-transform:uppercase; letter-spacing:1px; white-space:nowrap; }
+            #qz-wrap .qz-podium { background:#2ed573; color:#fff; border:none; border-radius:20px; padding:6px 14px; font:inherit; font-weight:900; font-size:13px; cursor:pointer; box-shadow:0 3px 0 #26b361; }
+            /* La tuile : les initiales, les points, et un ✕ pour asseoir. */
+            #qz-wrap .qz-stu { position:relative; width:var(--qz-tuile); height:var(--qz-tuile); cursor:pointer; border-radius:14px; outline:3px solid transparent; outline-offset:2px; transition:transform .12s, outline-color .12s, opacity .15s; }
+            #qz-wrap .qz-stu > svg { width:100%; height:100%; display:block; }
+            #qz-wrap .qz-stu:hover { transform:translateY(-2px); }
+            #qz-wrap .qz-score { position:absolute; right:-6px; bottom:-6px; background:#ffd32a; color:#2f3542; font-size:11px; font-weight:900; border-radius:10px; padding:0 5px; min-width:8px; text-align:center; line-height:17px; }
+            #qz-wrap .qz-act { position:absolute; right:-7px; top:-7px; width:20px; height:20px; border-radius:50%; border:none; background:#2f3542; color:#fff; font-size:11px; line-height:20px; padding:0; cursor:pointer; opacity:.6; }
+            #qz-wrap .qz-act:hover { opacity:1; }
+            #qz-wrap .qz-stu.qz-vise, #qz-wrap .qz-stu.qz-joue { outline-color:#ffd32a; transform:scale(1.1); }
+            #qz-wrap .qz-assis .qz-stu { width:calc(var(--qz-tuile) * .8); height:calc(var(--qz-tuile) * .8); filter:grayscale(1); opacity:.45; }
+            #qz-wrap .qz-assis .qz-stu:hover { opacity:.9; }
+            #qz-wrap .qz-stu.qz-tombe { animation:qz-tombe .6s ease-out; }
+            @keyframes qz-tombe { from { transform:translateY(-40px) rotate(-14deg); opacity:0; } to { transform:none; } }
+            /* Le corps : les assis, la scène, les jokers ; le tirage en bas. */
+            #qz-wrap .qz-left { flex:1; min-height:0; display:grid; grid-template-columns:minmax(90px,150px) minmax(0,1fr) minmax(130px,190px); grid-template-rows:minmax(0,1fr); grid-template-areas:"assis scene jokers"; gap:10px 16px; padding:12px 16px 14px; }
+            #qz-wrap.qz-libre .qz-left { grid-template-columns:minmax(0,1fr); grid-template-areas:"scene"; }
+            #qz-wrap.qz-libre .qz-assis, #qz-wrap.qz-libre .qz-jokers { display:none; }
+            #qz-wrap .qz-assis { grid-area:assis; display:flex; flex-direction:column; gap:6px; min-height:0; }
+            #qz-wrap .qz-assis .qz-list { display:flex; flex-wrap:wrap; gap:9px; overflow:auto; align-content:flex-start; }
+            #qz-wrap .qz-jokers { grid-area:jokers; display:flex; flex-direction:column; gap:9px; }
+            #qz-wrap .qz-joker { background:rgba(255,255,255,.1); color:#fff; border:2px solid rgba(255,255,255,.25); border-radius:14px; padding:9px 12px; font:inherit; font-weight:800; font-size:15px; text-align:left; cursor:pointer; }
+            #qz-wrap.fen-pleine .qz-joker { font-size:19px; padding:12px 16px; }
+            #qz-wrap .qz-joker:hover:not(:disabled) { background:rgba(255,255,255,.2); }
+            #qz-wrap .qz-joker:disabled { opacity:.35; cursor:default; }
+            #qz-wrap .qz-joker.pris { text-decoration:line-through; }
+            /* La scène. LA FIGURE CÈDE LA PLACE : c'est elle qui rétrécit
+               quand tout ne tient pas (« contain » la garde entière), et la
+               scène ne rogne jamais son haut (« safe center »). */
+            #qz-wrap .qz-card { grid-area:scene; position:relative; min-height:0; min-width:0; overflow:auto; display:flex; flex-direction:column; align-items:center; justify-content:safe center; text-align:center; border-radius:22px; padding:8px; box-sizing:border-box; transition:box-shadow .25s; }
+            #qz-wrap .qz-anneau { position:relative; width:var(--qz-anneau); height:var(--qz-anneau); flex-shrink:0; }
+            #qz-wrap .qz-anneau > svg { position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg); }
+            #qz-wrap .qz-anneau circle { fill:none; stroke-width:6; }
+            #qz-wrap .qz-anneau .fond { stroke:rgba(255,255,255,.12); }
+            #qz-wrap .qz-anneau .temps { stroke:#ffa502; stroke-linecap:round; stroke-dasharray:100; stroke-dashoffset:0; transition:stroke-dashoffset 1s linear, stroke .3s; }
+            #qz-wrap .qz-anneau.urgent .temps { stroke:#ff4757; }
+            #qz-wrap .qz-visage { position:absolute; left:16%; top:16%; right:16%; bottom:16%; }
+            #qz-wrap .qz-visage svg { width:100%; height:100%; display:block; filter:drop-shadow(0 8px 20px rgba(0,0,0,.35)); }
+            #qz-wrap .qz-timer { position:absolute; right:-6%; top:-2%; width:34%; height:34%; border-radius:50%; background:#ff4757; color:#fff; font-weight:900; font-size:calc(var(--qz-anneau) * .16); display:flex; align-items:center; justify-content:center; box-shadow:0 0 0 5px rgba(255,71,87,.3); }
+            /* Sans élève (« le prof désigne »), le chrono prend tout l'anneau. */
+            #qz-wrap .qz-anneau:has(.qz-visage:empty) .qz-timer { left:16%; top:16%; right:16%; bottom:16%; width:auto; height:auto; background:none; box-shadow:none; color:#ffd32a; font-size:calc(var(--qz-anneau) * .32); }
+            #qz-wrap .qz-timer.urgent { animation:qz-pouls .5s ease-in-out infinite alternate; }
+            @keyframes qz-pouls { to { transform:scale(1.15); } }
+            /* La pastille et le nom CÔTE À CÔTE : l'un sous l'autre, ils
+               mangeaient la hauteur de la figure — et la figure, c'est la
+               question elle-même (« 30 ÷ 6 = ? »). */
+            #qz-wrap .qz-tete { display:flex; align-items:center; justify-content:center; gap:22px; flex-shrink:0; max-width:100%; }
+            #qz-wrap .qz-qui { display:flex; flex-direction:column; align-items:flex-start; gap:6px; min-width:0; }
+            #qz-wrap .qz-name { font-size:min(5.5vh,40px); color:#fff; font-weight:900; letter-spacing:.5px; text-align:left; overflow-wrap:anywhere; text-shadow:0 4px 18px rgba(0,0,0,.4); }
+            #qz-wrap.fen-pleine .qz-name { font-size:min(8vh,76px); }
+            #qz-wrap .qz-serie { background:#ff6b81; color:#fff; border-radius:20px; padding:3px 12px; font-weight:900; font-size:18px; }
             #qz-wrap .qz-serie:empty { display:none; }
             #qz-wrap .qz-entree { animation:qz-entree .35s cubic-bezier(.2,1.4,.4,1); }
             @keyframes qz-entree { from { transform:scale(.6); opacity:0; } to { transform:none; opacity:1; } }
-            #qz-wrap .qz-stu.qz-vise { background:#fff3cd; border-color:#ffa502; color:#e17055; transform:scale(1.03); }
-            #qz-wrap .qz-stu.qz-tombe { animation:qz-tombe .6s ease-out; }
-            @keyframes qz-tombe { from { background:#ffe0e3; transform:translateX(-14px); } to { transform:none; } }
-            /* LE TEMPS QUI FILE */
-            #qz-wrap .qz-jauge { width:min(420px,80%); height:10px; background:#f1f2f6; border-radius:6px; overflow:hidden; margin:-2px auto 10px; }
-            #qz-wrap .qz-jauge i { display:block; height:100%; width:100%; background:linear-gradient(90deg,#2ed573,#ffa502); border-radius:6px; transition:width 1s linear, background .3s; }
-            #qz-wrap .qz-jauge.urgent i { background:#ff4757; }
-            #qz-wrap .qz-timer.urgent { animation:qz-pouls .5s ease-in-out infinite alternate; }
-            @keyframes qz-pouls { to { transform:scale(1.18); } }
+            #qz-wrap .qz-ind { min-height:20px; color:#a4b0ff; font-weight:bold; font-size:16px; flex-shrink:0; }
+            /* LA FIGURE PREND TOUTE LA PLACE QUI RESTE, et c'est elle qui cède
+               quand il en manque : toile en proportion dans sa boîte. Entre deux
+               tours, pas de grand rectangle blanc au milieu du noir. */
+            #qz-wrap .qz-figure { flex:1 1 0; min-height:80px; width:100%; display:flex; align-items:center; justify-content:center; margin:4px 0 8px; }
+            #qz-wrap .qz-figure canvas { background:#fff; border-radius:14px; display:block; width:auto; height:auto; max-width:100%; max-height:100%; }
+            #qz-wrap:not(.qz-en-tour) .qz-figure canvas { visibility:hidden; }
+            #qz-wrap .qz-q { font-size:min(3.6vh,24px); font-weight:900; color:#ffd32a; margin:0 0 6px; flex-shrink:0; }
+            #qz-wrap.fen-pleine .qz-q { font-size:min(4.6vh,40px); }
+            #qz-wrap .qz-indice { color:#c8cfff; font-weight:800; font-size:17px; margin-bottom:4px; flex-shrink:0; }
+            #qz-wrap .qz-ansbox { min-height:38px; display:flex; align-items:center; justify-content:center; margin-bottom:4px; flex-shrink:0; }
+            #qz-wrap .qz-reveal { background:rgba(255,255,255,.12); color:#dfe4ea; padding:8px 15px; font-size:15px; font-weight:bold; border:none; border-radius:8px; cursor:pointer; }
+            #qz-wrap .qz-ans { font-size:22px; color:#2ed573; font-weight:900; background:rgba(46,213,115,.12); padding:6px 16px; border-radius:10px; border:2px solid #2ed573; }
+            #qz-wrap.fen-pleine .qz-ans { font-size:min(4.4vh,36px); }
+            #qz-wrap .qz-ctrl { min-height:64px; display:flex; align-items:center; justify-content:center; width:100%; flex-shrink:0; }
+            #qz-wrap .qz-ok, #qz-wrap .qz-ko { color:#fff; border:none; border-radius:14px; font-size:20px; font-weight:900; padding:12px 30px; cursor:pointer; margin:0 9px; }
+            #qz-wrap.fen-pleine #qz-main-ctrl .qz-ok, #qz-wrap.fen-pleine #qz-main-ctrl .qz-ko { font-size:28px; padding:16px 46px; }
+            #qz-wrap .qz-ok { background:#2ed573; box-shadow:0 5px 0 #1f9e55; }
+            #qz-wrap .qz-ko { background:#ff4757; box-shadow:0 5px 0 #c0303c; }
+            #qz-wrap .qz-ok:active, #qz-wrap .qz-ko:active, #qz-wrap .qz-pick:active { transform:translateY(4px); box-shadow:none; }
+            #qz-wrap .qz-dec { display:none; background:rgba(0,0,0,.3); padding:10px 14px; border-radius:16px; border:2px solid rgba(255,211,42,.5); max-width:520px; width:100%; box-sizing:border-box; flex-direction:column; gap:8px; }
+            #qz-wrap .qz-dec h3 { margin:0; font-size:17px; text-align:center; color:#ffd32a; border:none; padding:0; }
+            #qz-wrap .qz-dec .qz-ok, #qz-wrap .qz-dec .qz-ko { font-size:17px; padding:10px 18px; margin:0; }
+            #qz-wrap.fen-pleine .qz-dec { max-width:680px; }
+            #qz-wrap.fen-pleine .qz-dec h3 { font-size:24px; }
+            #qz-wrap.fen-pleine .qz-dec .qz-ok, #qz-wrap.fen-pleine .qz-dec .qz-ko { font-size:24px; padding:14px 28px; }
+            /* LE TIRAGE PREND LA PLACE DE VRAI / FAUX : entre deux tours, c'est
+               le seul bouton qui sert ; pendant le tour, il n'en sert aucun. Une
+               rangée de moins sous la scène, et la figure gagne autant. */
+            #qz-wrap .qz-pick { background:#1e90ff; color:#fff; border:none; border-radius:14px; font-size:20px; font-weight:bold; padding:14px 30px; width:min(100%,520px); cursor:pointer; box-shadow:0 5px 0 #0c69c5; text-transform:uppercase; }
+            #qz-wrap.fen-pleine .qz-pick { font-size:26px; padding:18px 36px; }
+            #qz-wrap.qz-en-tour .qz-pick { display:none; }
+            #qz-wrap .qz-pick:disabled { opacity:.6; cursor:default; }
             /* LES ÉCLATS : juste, faux */
-            #qz-wrap .qz-card { position:relative; transition:box-shadow .25s; }
-            #qz-wrap .qz-card.qz-juste { box-shadow:0 0 0 6px #2ed573, 0 10px 30px rgba(46,213,115,.35); }
-            #qz-wrap .qz-card.qz-rate { box-shadow:0 0 0 6px #ff4757, 0 10px 30px rgba(255,71,87,.35); animation:qz-secoue .45s; }
+            #qz-wrap .qz-card.qz-juste { box-shadow:inset 0 0 0 4px #2ed573, 0 0 50px rgba(46,213,115,.45); }
+            #qz-wrap .qz-card.qz-rate { box-shadow:inset 0 0 0 4px #ff4757, 0 0 50px rgba(255,71,87,.45); animation:qz-secoue .45s; }
             @keyframes qz-secoue { 20%,60% { transform:translateX(-10px); } 40%,80% { transform:translateX(10px); } }
-            #qz-wrap .qz-plus { position:absolute; left:50%; top:30%; font-size:44px; font-weight:900; color:#2ed573; pointer-events:none; animation:qz-monte .9s ease-out forwards; }
+            #qz-wrap .qz-plus { position:absolute; left:50%; top:30%; font-size:48px; font-weight:900; color:#2ed573; pointer-events:none; animation:qz-monte .9s ease-out forwards; }
             @keyframes qz-monte { from { transform:translate(-50%,0) scale(.6); opacity:1; } to { transform:translate(-50%,-80px) scale(1.2); opacity:0; } }
             #qz-wrap .qz-confetti { position:absolute; width:10px; height:14px; border-radius:2px; pointer-events:none; z-index:30; }
-            #qz-wrap .qz-pick:disabled { opacity:.6; cursor:default; }
-            /* EN PLEINE VUE, ON PROJETTE : tout grandit pour se lire du fond
-               de la classe — la figure surtout, qui restait à 280 pixels au
-               milieu d'un écran entier. */
-            #qz-wrap.fen-pleine .qz-bar, #qz-wrap.fen-pleine .qz-card, #qz-wrap.fen-pleine .qz-pick { max-width:1180px; }
-            #qz-wrap.fen-pleine canvas { max-width:min(100%,560px); max-height:40vh; }
-            #qz-wrap.fen-pleine .qz-name, #qz-wrap.fen-pleine .qz-timer { font-size:min(8vh,64px); }
-            #qz-wrap.fen-pleine .qz-visage svg { width:min(12vh,96px); height:min(12vh,96px); }
-            #qz-wrap.fen-pleine .qz-q { font-size:min(4.4vh,34px); }
-            #qz-wrap.fen-pleine .qz-ans { font-size:min(4.4vh,34px); }
-            #qz-wrap.fen-pleine .qz-ok, #qz-wrap.fen-pleine .qz-ko { font-size:24px; padding:15px 32px; }
-            #qz-wrap.fen-pleine .qz-stu { font-size:18px; padding:11px; }
             @media (prefers-reduced-motion: reduce) {
                 #qz-wrap .qz-entree, #qz-wrap .qz-card.qz-rate, #qz-wrap .qz-timer.urgent, #qz-wrap .qz-stu.qz-tombe, #qz-wrap .qz-plus { animation:none; }
+                #qz-wrap .qz-anneau .temps { transition:none; }
             }
-            @media (max-width:820px) { #qz-wrap .qz-body { flex-direction:column; } #qz-wrap .qz-right { border-left:none; border-top:2px solid #dfe4ea; max-height:34%; } }
+            /* Écran étroit : tout en colonne, les jokers en rangée. */
+            @media (max-width:820px) {
+                #qz-wrap .qz-left { grid-template-columns:minmax(0,1fr); grid-template-rows:auto; grid-template-areas:"scene" "jokers" "assis"; overflow:auto; }
+                #qz-wrap .qz-jokers { flex-direction:row; flex-wrap:wrap; }
+                #qz-wrap .qz-jokers .qz-t { display:none; }
+            }
         `;
         this.widgetEl.appendChild(st);
 
@@ -37568,42 +37678,64 @@ registerPlugin('quizBattleTool', 'Jeux', {
                     <div style="text-align:center"><button class="qz-start" id="qz-go">🔥 Lancer l'arène !</button></div>
                 </div>
 
+                <!-- L'ARÈNE. En haut, ceux qui sont debout : leurs initiales et
+                     leurs points. À gauche, ceux qui se sont assis. Au milieu,
+                     l'élève interrogé — son nom en entier, son chrono qui fait
+                     le tour de sa pastille — et sa question. À droite, ses
+                     jokers. -->
+                <div class="qz-haut qz-hide" id="qz-right">
+                    <div class="qz-t">Debout · <span id="qz-n-alive">0</span></div>
+                    <ul class="qz-list" id="qz-alive"></ul>
+                    <div class="qz-haut-fin">
+                        <div class="qz-info" id="qz-mode-info">Mode classique</div>
+                        <button class="qz-podium" id="qz-podium" title="Poser le classement sur le tableau">🏆 Podium</button>
+                    </div>
+                </div>
+
                 <div class="qz-left qz-hide" id="qz-left">
-                    <div class="qz-bar"><div></div><div class="qz-info" id="qz-mode-info">Mode classique</div></div>
+                    <aside class="qz-assis" id="qz-assis">
+                        <div class="qz-t">Assis · <span id="qz-n-dead">0</span></div>
+                        <ul class="qz-list" id="qz-dead"></ul>
+                    </aside>
                     <div class="qz-card">
-                        <div class="qz-qui"><span class="qz-visage" id="qz-visage"></span><div class="qz-name" id="qz-student">Prêt ?</div><span class="qz-serie" id="qz-serie"></span><div class="qz-timer" id="qz-timer">⏳ <span>--</span></div></div>
+                        <div class="qz-tete">
+                        <div class="qz-anneau" id="qz-jauge">
+                            <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="fond" cx="50" cy="50" r="46"/><circle class="temps" cx="50" cy="50" r="46" pathLength="100"/></svg>
+                            <span class="qz-visage" id="qz-visage"></span>
+                            <div class="qz-timer" id="qz-timer"><span>--</span></div>
+                        </div>
+                        <div class="qz-qui"><div class="qz-name" id="qz-student">Prêt ?</div><span class="qz-serie" id="qz-serie"></span></div>
+                        </div>
                         <div class="qz-ind qz-inv" id="qz-ind">Score : 0 / 3</div>
-                        <div class="qz-jauge" id="qz-jauge"><i></i></div>
-                        <canvas id="qz-canvas" width="560" height="400"></canvas>
+                        <div class="qz-figure"><canvas id="qz-canvas" width="560" height="400"></canvas></div>
                         <div class="qz-q" id="qz-qtext">Cliquez sur Tirer au sort</div>
+                        <div class="qz-indice qz-hide" id="qz-indice"></div>
                         <div class="qz-ansbox">
                             <button class="qz-reveal qz-hide" id="qz-reveal">👁️ Révéler</button>
                             <div class="qz-ans qz-hide" id="qz-ans"></div>
                         </div>
                         <div class="qz-ctrl">
                             <div id="qz-main-ctrl" class="qz-hide">
-                                <button class="qz-ok" id="qz-true">☑️ VRAI</button>
-                                <button class="qz-ko" id="qz-false">✖️ FAUX</button>
+                                <button class="qz-ok" id="qz-true">✓ VRAI</button>
+                                <button class="qz-ko" id="qz-false">✗ FAUX</button>
                             </div>
                             <div class="qz-dec" id="qz-dec">
                                 <h3 id="qz-dec-title">⏳ Temps écoulé !</h3>
                                 <div style="display:flex;gap:10px;justify-content:center">
-                                    <button class="qz-ko" style="font-size:15px;padding:10px 15px" id="qz-elim">💀 Éliminer</button>
-                                    <button class="qz-ok" style="font-size:15px;padding:10px 15px" id="qz-pardon">🛡️ Pardonner</button>
-                                    <button class="qz-ok qz-hide" style="font-size:15px;padding:10px 22px" id="qz-next">➡️ Continuer</button>
+                                    <button class="qz-ko" id="qz-elim">💀 Éliminer</button>
+                                    <button class="qz-ok" id="qz-pardon">🛡️ Pardonner</button>
+                                    <button class="qz-ok qz-hide" id="qz-next">➡️ Continuer</button>
                                 </div>
                             </div>
+                            <button class="qz-pick" id="qz-pick">🎲 Tirer au sort (suivant)</button>
                         </div>
                     </div>
-                    <button class="qz-pick" id="qz-pick">🎲 Tirer au sort (suivant)</button>
-                </div>
-
-                <div class="qz-right qz-hide" id="qz-right">
-                    <div class="qz-h3"><span>🧍 Debout</span><span id="qz-n-alive">0</span></div>
-                    <ul class="qz-list" id="qz-alive"></ul>
-                    <div class="qz-h3"><span>🔴 Éliminés</span><span id="qz-n-dead">0</span></div>
-                    <ul class="qz-list" id="qz-dead" style="flex:.4"></ul>
-                    <button class="qz-start" id="qz-podium" style="font-size:15px;padding:11px;margin-top:8px;box-shadow:0 4px 0 #26b361">🏆 Tamponner le podium</button>
+                    <aside class="qz-jokers" id="qz-jokers">
+                        <div class="qz-t">Jokers</div>
+                        <button type="button" class="qz-joker" data-joker="passer" title="Une autre question, le temps repart">🃏 Passer</button>
+                        <button type="button" class="qz-joker" data-joker="ami" title="Il demande à un camarade : 10 secondes de plus">🤝 Un ami</button>
+                        <button type="button" class="qz-joker" data-joker="indice" title="Le début de la réponse">💡 Indice</button>
+                    </aside>
                 </div>
             </div>
 
@@ -37618,7 +37750,8 @@ registerPlugin('quizBattleTool', 'Jeux', {
                         <li>« Tirer au sort » pioche dans un sac : tout le monde passe avant que ça ne reboucle.</li>
                         <li>L'élève répond à l'oral, vous tranchez avec <b>VRAI</b> ou <b>FAUX</b>.</li>
                         <li>En cas d'erreur ou de temps écoulé, la réponse s'affiche et le jeu attend : vous pouvez expliquer avant d'éliminer ou de pardonner.</li>
-                        <li>Les flèches ⬆️ ⬇️ de la liste permettent de repêcher ou d'éliminer à la main.</li>
+                        <li>En haut, les élèves debout, en initiales : touchez-en un pour l'interroger, son ✕ pour l'asseoir. À gauche, les assis : touchez-en un pour le relever. Le nom entier s'affiche pour l'élève interrogé.</li>
+                        <li><b>Les jokers</b>, un de chaque par élève et par partie : 🃏 passer (une autre question), 🤝 un ami (10 secondes de plus), 💡 un indice.</li>
                         <li><b>L'appel</b> se fait avant de lancer : touchez un élève absent, il ne sera pas tiré. C'est le même appel que celui de la bande du haut.</li>
                         <li>Au clavier : <b>Espace</b> tire au sort, <b>V</b> vrai, <b>F</b> faux. 🔊 coupe ou remet les sons.</li>
                         <li>Pour projeter : le bouton ⛶ de la barre de titre met le défi en <b>pleine vue</b>, et tout grandit. Échap la rend à sa taille.</li>
@@ -37695,6 +37828,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
         $('#qz-next').onclick = () => self.startTurn('');
         $('#qz-reveal').onclick = () => { $('#qz-ans').classList.remove('qz-hide'); $('#qz-reveal').classList.add('qz-hide'); };
         $('#qz-podium').onclick = () => self.stampPodium();
+        this.widgetEl.querySelectorAll('.qz-joker').forEach(b => b.onclick = () => self.utiliserJoker(b.dataset.joker));
 
         const sliders = [['#qz-ct', '#qz-v-ct', ' s', 'cTemps'], ['#qz-ro', '#qz-v-ro', ' Q', 'rObj'],
         ['#qz-rt', '#qz-v-rt', ' s', 'rTemps'], ['#qz-st', '#qz-v-st', ' s', 'sTemps'], ['#qz-sc', '#qz-v-sc', ' justes', 'sCible']];
@@ -37818,6 +37952,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.scores = {}; names.forEach(n => this.scores[n] = 0);
         this.tally = { ok: 0, ko: 0 };
         this.series = {}; this.victoireFetee = false; this.vientDeTomber = '';
+        this.jokers = {}; names.forEach(n => this.jokers[n] = { passer: true, ami: true, indice: true });
         if (this.freeMode) this.eleves = {};
         this.arreterLaRoulette();
         this.chronoSuspendu = false;
@@ -37825,6 +37960,10 @@ registerPlugin('quizBattleTool', 'Jeux', {
 
         this.$('#qz-setup').classList.add('qz-hide');
         this.$('#qz-left').classList.remove('qz-hide');
+        // L'arène, sombre pour le projecteur ; sans liste, ni bande, ni
+        // colonne des assis, ni jokers : la question et son chrono.
+        this.widgetEl.classList.add('qz-en-jeu');
+        this.widgetEl.classList.toggle('qz-libre', this.freeMode);
         this.$('#qz-set-btn').classList.remove('qz-hide');
         this.$('#qz-home').classList.remove('qz-hide');
         // Sans liste : pas de colonne d'élèves, pas de podium, et le bouton
@@ -37849,53 +37988,59 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.started = false;
         this.renderAppel();
         this.$('#qz-setup').classList.remove('qz-hide');
+        this.widgetEl.classList.remove('qz-en-jeu', 'qz-libre', 'qz-en-tour');
         this.$('#qz-left').classList.add('qz-hide');
         this.$('#qz-right').classList.add('qz-hide');
         this.$('#qz-set-btn').classList.add('qz-hide');
         this.$('#qz-home').classList.add('qz-hide');
     },
 
+    // LES TUILES. Debout, en haut : les initiales, les points ; touchée, la
+    // tuile interroge l'élève, et son ✕ l'assied. Assis, à gauche, en gris :
+    // touchée, la tuile le relève. Le nom entier est dans l'infobulle.
     updateLists: function () {
         const self = this;
         this.$('#qz-n-alive').textContent = this.aliveList.length;
         this.$('#qz-n-dead').textContent = this.deadList.length;
         const ua = this.$('#qz-alive'), ud = this.$('#qz-dead');
         ua.innerHTML = ''; ud.innerHTML = '';
-        this.aliveList.forEach(n => {
+        const enJeu = this.enTour() || this.$('#qz-dec').style.display === 'flex';
+        const tuile = (n, assis) => {
             const li = document.createElement('li');
-            li.className = 'qz-stu';
+            li.className = 'qz-stu' + (assis && n === this.vientDeTomber ? ' qz-tombe' : '') + (!assis && enJeu && n === this.current ? ' qz-joue' : '');
             li.dataset.nom = n;
-            li.innerHTML = `<span></span><span style="display:flex;align-items:center"><span class="qz-score">⭐ ${this.scores[n]}</span><button class="qz-act" title="Éliminer">⬇️</button></span>`;
-            li.firstChild.textContent = n;
-            li.onclick = () => self.startTurn(n);
-            li.querySelector('.qz-act').onclick = e => { e.stopPropagation(); self.manual(n, false); };
-            ua.appendChild(li);
-        });
-        this.deadList.forEach(n => {
-            const li = document.createElement('li');
-            li.className = 'qz-stu dead' + (n === this.vientDeTomber ? ' qz-tombe' : '');
-            li.innerHTML = `<span></span><span style="display:flex;align-items:center"><span class="qz-score">⭐ ${this.scores[n]}</span><button class="qz-act" title="Repêcher">⬆️</button></span>`;
-            li.firstChild.textContent = n;
-            li.querySelector('.qz-act').onclick = e => { e.stopPropagation(); self.manual(n, true); };
-            ud.appendChild(li);
-        });
+            li.title = assis ? `${n} — toucher pour le relever` : `${n} — toucher pour l'interroger`;
+            li.setAttribute('aria-label', n);
+            const pts = this.scores[n] || 0;
+            li.innerHTML = this.pastilleDe(n) + (pts ? `<span class="qz-score">${pts}</span>` : '')
+                + (assis ? '' : '<button type="button" class="qz-act" title="Asseoir" aria-label="Asseoir">✕</button>');
+            if (assis) li.onclick = () => self.manual(n, true);
+            else {
+                li.onclick = () => self.startTurn(n);
+                li.querySelector('.qz-act').onclick = e => { e.stopPropagation(); self.manual(n, false); };
+            }
+            return li;
+        };
+        this.aliveList.forEach(n => ua.appendChild(tuile(n, false)));
+        this.deadList.forEach(n => ud.appendChild(tuile(n, true)));
         this.vientDeTomber = '';
         if (this.aliveList.length === 1 && this.deadList.length > 0) {
-            this.$('#qz-student').textContent = "🏆 GAGNANT !";
-            this.$('#qz-visage').innerHTML = (this.eleves && this.eleves[this.aliveList[0]]) ? this.visage(this.eleves[this.aliveList[0]], 64) : '';
-            this.$('#qz-serie').textContent = '';
+            // Le gagnant est appelé par son nom entier, comme un interrogé.
+            this.$('#qz-student').textContent = this.aliveList[0];
+            this.$('#qz-visage').innerHTML = this.pastilleDe(this.aliveList[0]);
+            this.$('#qz-serie').textContent = '🏆 Gagnant !';
             if (!this.victoireFetee) {
                 this.victoireFetee = true;
                 this.son('victoire');
                 this.confettis(60);
             }
-            this.$('#qz-qtext').textContent = this.aliveList[0] + " a survécu !";
+            this.$('#qz-qtext').textContent = "Le dernier debout : bravo !";
             this.$('#qz-main-ctrl').classList.add('qz-hide');
             this.$('#qz-pick').classList.add('qz-hide');
             this.$('#qz-timer').querySelector('span').textContent = "✨";
         } else if (!this.aliveList.length) {
             // Tout le monde assis à la main : le bouton ne tirerait personne.
-            this.$('#qz-qtext').textContent = "Plus personne debout : repêchez un élève ⬆️";
+            this.$('#qz-qtext').textContent = "Plus personne debout : touchez un élève assis pour le relever";
             this.$('#qz-pick').classList.add('qz-hide');
         } else {
             this.$('#qz-pick').classList.remove('qz-hide');
@@ -37955,7 +38100,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
             let nom = elu;
             if (!fini) { do { nom = autres[Math.floor(Math.random() * autres.length)]; } while (autres.length > 1 && nom === dernier); }
             dernier = nom;
-            self.montrerLeJoueur(nom, fini);
+            self.montrerLeJoueur(nom, fini, !fini);
             allumer(nom);
             self.son('tic');
             if (fini) {
@@ -38011,6 +38156,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
         // « classique » jugée selon les règles du « sprint ». Il compte
         // désormais à partir du tour suivant.
         this.modeDuTour = this.mode;
+        this.widgetEl.classList.add('qz-en-tour');
         this.$('#qz-dec').style.display = 'none';
         this.$('#qz-main-ctrl').classList.remove('qz-hide');
         const ind = this.$('#qz-ind');
@@ -38036,30 +38182,32 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.$('#qz-qtext').textContent = q.text;
         this.$('#qz-reveal').classList.remove('qz-hide');
         const a = this.$('#qz-ans'); a.classList.add('qz-hide'); a.textContent = q.ans;
+        this.$('#qz-indice').classList.add('qz-hide');
+        this.widgetEl.querySelectorAll('#qz-alive .qz-stu').forEach(li => li.classList.toggle('qz-joue', li.dataset.nom === this.current));
         const ctx = this.effacerLaFigure();
         ctx.save(); q.draw(ctx); ctx.restore();
+        this.renderJokers();
     },
 
     startChrono: function (reprise) {
         const self = this;
         this.arreterChrono();
         const disp = this.$('#qz-timer').querySelector('span');
-        const jauge = this.$('#qz-jauge'), barre = jauge.firstElementChild;
-        // Une reprise après la pause garde la mesure du tour : la jauge
-        // repart d'où elle s'était arrêtée, pas d'un réservoir plein.
+        // LE CHRONO FAIT LE TOUR DE LA PASTILLE : un anneau qui se vide,
+        // lisible du fond de la classe, là où l'on regarde déjà.
+        const jauge = this.$('#qz-jauge');
+        // Une reprise après la pause garde la mesure du tour : l'anneau
+        // repart d'où il s'était arrêté, pas d'un tour plein.
         if (!reprise || !this.chronoTotal) this.chronoTotal = Math.max(1, this.timeLeft);
         const total = this.chronoTotal;
-        barre.style.transition = 'none';
-        barre.style.width = (reprise ? Math.min(100, Math.max(0, this.timeLeft / total * 100)) : 100) + '%';
-        void barre.offsetWidth; barre.style.transition = '';
+        this.poserAnneau(reprise ? this.timeLeft / total : 1, false);
         const tick = () => {
             disp.textContent = self.timeLeft;
             const urgent = self.timeLeft <= 3 && self.timeLeft > 0;
-            self.$('#qz-timer').style.color = self.timeLeft <= 3 ? '#ff4757' : '#ffa502';
             self.$('#qz-timer').classList.toggle('urgent', urgent);
             jauge.classList.toggle('urgent', self.timeLeft <= 3);
-            // La jauge vise la seconde suivante : elle file d'un trait continu.
-            barre.style.width = Math.max(0, (self.timeLeft - 1) / total * 100) + '%';
+            // L'anneau vise la seconde suivante : il file d'un trait continu.
+            self.poserAnneau((self.timeLeft - 1) / total, true);
             if (urgent) self.son('tic');
             if (self.timeLeft <= 0) self.$('#qz-timer').classList.remove('urgent');
             if (self.timeLeft <= 0) { self.arreterChrono(); disp.textContent = "Temps !"; self.timeOut(); return false; }
@@ -38069,6 +38217,17 @@ registerPlugin('quizBattleTool', 'Jeux', {
         // tout de suite : on ne lui laisse pas d'intervalle qui sonnerait
         // « Temps écoulé » à chaque seconde.
         if (tick() !== false) this.timerId = setInterval(tick, 1000);
+    },
+
+    // La part de temps qui reste, de 0 à 1, sur l'anneau ; sans « anime »,
+    // il y saute d'un coup (début de tour, reprise, arène remise à zéro).
+    poserAnneau: function (part, anime) {
+        const t = this.$('#qz-jauge .temps');
+        if (!t) return;
+        const p = Math.min(1, Math.max(0, part || 0));
+        if (!anime) t.style.transition = 'none';
+        t.style.strokeDashoffset = String(100 * (1 - p));
+        if (!anime) { void getComputedStyle(t).strokeDashoffset; t.style.transition = ''; }
     },
 
     showSolution: function (title) {
@@ -38081,6 +38240,8 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.$('#qz-pardon').classList.toggle('qz-hide', !!this.freeMode);
         this.$('#qz-next').classList.toggle('qz-hide', !this.freeMode);
         this.$('#qz-dec').style.display = 'flex';
+        this.widgetEl.classList.add('qz-en-tour');
+        this.renderJokers();
     },
     timeOut: function () {
         if (this.freeMode) this.tally.ko++;
@@ -38143,6 +38304,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
 
     resetArena: function () {
         this.arreterChrono();
+        this.widgetEl.classList.remove('qz-en-tour');
         this.$('#qz-dec').style.display = 'none';
         this.$('#qz-main-ctrl').classList.add('qz-hide');
         this.$('#qz-ind').classList.add('qz-inv');
@@ -38153,13 +38315,14 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.$('#qz-serie').textContent = '';
         this.$('#qz-timer').classList.remove('urgent');
         this.$('#qz-jauge').classList.remove('urgent');
-        this.$('#qz-jauge').firstElementChild.style.width = '100%';
+        this.poserAnneau(1, false);
         this.$('#qz-timer').querySelector('span').textContent = "--";
-        this.$('#qz-timer').style.color = '#ffa502';
+        this.$('#qz-indice').classList.add('qz-hide');
         this.$('#qz-qtext').textContent = this.freeMode ? "Cliquez sur Question suivante" : "Cliquez sur Tirer au sort";
         this.effacerLaFigure();
         if (this.freeMode) { this.$('#qz-ind').classList.remove('qz-inv'); this.$('#qz-ind').textContent = `✅ ${this.tally.ok}   ❌ ${this.tally.ko}`; }
         else this.updateLists();
+        this.renderJokers();
     },
 
     // ---------- Podium tamponnable ----------

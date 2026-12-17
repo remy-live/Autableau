@@ -40452,7 +40452,8 @@ const AvatarsEleves = {
         return `<svg viewBox="0 0 100 100" width="${T}" height="${T}" style="display:block;">`
             + `<rect x="4" y="4" width="92" height="92" rx="22" fill="${t.teinte}"/>`
             + `<text x="50" y="50" text-anchor="middle" dominant-baseline="central" fill="#ffffff"`
-            + ` font-family="sans-serif" font-weight="700" font-size="42">${this.initiales(eleve && eleve.name)}</text></svg>`;
+            // Échappées : un nom qui commence par « < » ou « & » cassait le dessin.
+            + ` font-family="sans-serif" font-weight="700" font-size="42">${this.initiales(eleve && eleve.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text></svg>`;
     },
 
     svg: function (eleve, taille) {

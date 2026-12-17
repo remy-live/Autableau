@@ -10,7 +10,7 @@
 //   3. « Tous présents » remet tout le monde ;
 //   4. la roulette : les noms défilent, le bouton attend, puis la question ;
 //      et sans animation (mouvement réduit), le tirage est immédiat ;
-//   5. la jauge du temps qui file, rouge sur les trois dernières secondes ;
+//   5. l'anneau du temps qui file, rouge sur les trois dernières secondes ;
 //   6. le clavier (V vrai, F faux, Espace tire), l'éclat du juste, la série 🔥 ;
 //   7. la chute de l'éliminé, le bouton des sons qui se retient.
 const { creerRapport, ouvrirApp, APP_URL } = require('./harness.cjs');
@@ -89,11 +89,16 @@ module.exports = async function (browser) {
             tourne: !!P().rouletteId,
             bouton: document.getElementById('qz-pick').disabled,
             allume: [...document.querySelectorAll('#qz-alive .qz-stu.qz-vise')].map(li => li.dataset.nom),
-            question: !document.getElementById('qz-main-ctrl').classList.contains('qz-hide')
+            question: !document.getElementById('qz-main-ctrl').classList.contains('qz-hide'),
+            nom: document.getElementById('qz-student').textContent,
+            pastille: (document.querySelector('#qz-visage svg text') || {}).textContent
         }));
         r.verifie('la roulette tourne, le bouton attend', rl.tourne && rl.bouton, JSON.stringify(rl));
         r.verifie('un nom s\'allume dans la liste pendant qu\'elle tourne', rl.allume.length === 1, JSON.stringify(rl.allume));
         r.verifie('pas encore de question pendant la roulette', !rl.question);
+        // « Nom prénom qui s'affiche quand il est interrogé » : pendant que la
+        // roulette tourne, personne ne l'est encore — les pastilles défilent.
+        r.verifie('pendant la roulette, des pastilles défilent, aucun nom entier', rl.nom === '…' && /^[A-Z]{2}$/.test(rl.pastille || ''), JSON.stringify({ nom: rl.nom, pastille: rl.pastille }));
         await page.waitForFunction(() => !P().rouletteId, { timeout: 5000 });
         await page.waitForTimeout(100);
         rl = await page.evaluate(() => ({
@@ -104,19 +109,21 @@ module.exports = async function (browser) {
         }));
         r.verifie('elle s\'arrête sur un présent, et c\'est lui qu\'on affiche',
             ['Alice Martin', 'Chloé Durand', 'David Moreau', 'Farid Benali'].includes(rl.elu) && rl.affiche === rl.elu, JSON.stringify(rl));
-        r.verifie('avec son visage (le monstre de « Mes classes »)', rl.visage);
+        r.verifie('avec sa pastille (ses initiales, sa couleur de « Mes classes »)', rl.visage);
         r.verifie('puis la question arrive, et le bouton se rend', rl.question && !rl.bouton);
 
-        // ---------------- 5. LA JAUGE ----------------
-        const l0 = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#qz-jauge i')).width));
+        // ---------------- 5. L'ANNEAU DU TEMPS ----------------
+        // Ce qui reste de l'anneau : 100 moins son décalage de trait.
+        const reste = () => 100 - parseFloat(getComputedStyle(document.querySelector('#qz-jauge .temps')).strokeDashoffset);
+        const l0 = await page.evaluate('(' + reste + ')()');
         await page.waitForTimeout(2200);
-        const l1 = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#qz-jauge i')).width));
-        r.verifie('la jauge du temps file', l1 < l0 - 5, `${l0} → ${l1}`);
+        const l1 = await page.evaluate('(' + reste + ')()');
+        r.verifie('l\'anneau du temps se vide', l1 < l0 - 5, `${l0} → ${l1}`);
         await page.evaluate(() => { P().timeLeft = 3; });
         await page.waitForTimeout(1100);
         const urgent = await page.evaluate(() => document.getElementById('qz-jauge').classList.contains('urgent')
             && document.getElementById('qz-timer').classList.contains('urgent'));
-        r.verifie('sur les trois dernières secondes, la jauge rougit et le chrono bat', urgent);
+        r.verifie('sur les trois dernières secondes, l\'anneau rougit et le chrono bat', urgent);
 
         // ---------------- 6. LE CLAVIER, L'ÉCLAT ----------------
         const elu = rl.elu;
@@ -149,10 +156,10 @@ module.exports = async function (browser) {
         await page.click('#qz-elim');
         await page.waitForTimeout(100);
         const chute = await page.evaluate((nom) => {
-            const li = [...document.querySelectorAll('#qz-dead .qz-stu')].find(x => x.textContent.includes(nom));
+            const li = [...document.querySelectorAll('#qz-dead .qz-stu')].find(x => x.dataset.nom === nom);
             return { dedans: !!li, tombe: !!li && li.classList.contains('qz-tombe') };
         }, second);
-        r.verifie('l\'éliminé tombe dans la colonne des éliminés, avec sa chute', chute.dedans && chute.tombe, JSON.stringify(chute));
+        r.verifie('l\'éliminé tombe dans la colonne des assis, avec sa chute', chute.dedans && chute.tombe, JSON.stringify(chute));
 
         // ---------------- 6 bis. LA SÉRIE ----------------
         // La série suit l'élève d'un tour à l'autre : on part de la sienne.

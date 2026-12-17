@@ -288,7 +288,9 @@ module.exports = async function (browser) {
         for (const n of noms) tout.push(...(await (await caches.open(n)).keys()).map(q => q.url.replace(location.origin, '')));
         return tout;
     });
-    const demande = fs.readFileSync(path.join(RACINE, 'index.html'), 'utf8').match(/script\.js\?v=\d+/)[0];
+    // La BALISE, pas le premier « script.js?v=… » venu : le commentaire de
+    // tête de la page en cite un en exemple, et l'on oubliait de le monter.
+    const demande = fs.readFileSync(path.join(RACINE, 'index.html'), 'utf8').match(/src="(script\.js\?v=\d+)"/)[1];
     r.verifie('L\'INSTALLATION MET DE CÔTÉ LES ADRESSES QUE LA PAGE DEMANDE, numéro de version compris (« ' + demande + ' »)',
         misDeCote.some(u => u.endsWith('/' + demande)), JSON.stringify(misDeCote.slice(0, 12)));
     await new Promise(ok => serveur.close(ok));
