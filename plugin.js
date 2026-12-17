@@ -59,6 +59,12 @@ document.addEventListener('keydown', (e) => {
             // le 1er Échap annule le tampon, le 2e ferme la fenêtre.
             const isOpen = (el) => el && el.isConnected && getComputedStyle(el).display !== 'none';
 
+            // UNE FENÊTRE EN PLEINE VUE A DÉJÀ SON ÉCHAP : il la rend à sa
+            // taille (c'est la règle des fenêtres, dans script.js). La cacher
+            // ici, avant elle, la faisait disparaître encore agrandie — et elle
+            // revenait agrandie à la réouverture.
+            if ([...document.querySelectorAll('.fen-pleine')].some(f => f.getClientRects().length)) return;
+
             for (let key in PluginManager.plugins) {
                 const w = PluginManager.plugins[key].widgetEl;
                 if (isOpen(w)) { w.style.display = 'none'; return; }
@@ -22116,7 +22122,10 @@ registerPlugin('randomDrawTool', 'Outils Profs', {
             this.widgetEl.style.display = 'none';
         }
         const ecran = this.overlayEl;
-        if (ecran && ecran.requestFullscreen && document.fullscreenElement !== ecran) {
+        // L'application est déjà en plein écran : l'écran du jeu la couvre
+        // toute, il n'a rien à demander au navigateur — et rien à lui rendre
+        // en sortant. Les pleins écrans ne s'emboîtent plus.
+        if (ecran && ecran.requestFullscreen && !document.fullscreenElement) {
             try { const p = ecran.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* refusé : l'écran couvre déjà la fenêtre */ }
         }
     },
@@ -25925,7 +25934,11 @@ registerPlugin('flashMathTool', 'Exercices', {
     },
     fsClose: function () {
         this.fsStopTimer(); window.removeEventListener('keydown', this._fsKeyHandler); document.removeEventListener('fullscreenchange', this._fsChangeHandler);
-        if (document.fullscreenElement) document.exitFullscreen().catch(err => console.log(err));
+        // ON NE SORT QUE DE SON PROPRE PLEIN ÉCRAN. « Le plein écran interagit
+        // avec les autres plein écran » : fermer les Questions Flash sortait de
+        // N'IMPORTE QUEL plein écran — celui de l'application compris, quand le
+        // navigateur avait refusé le nôtre.
+        if (this.fsElement && document.fullscreenElement === this.fsElement) document.exitFullscreen().catch(err => console.log(err));
         if (this.fsElement) { this.fsElement.remove(); this.fsElement = null; }
     },
 
@@ -37395,7 +37408,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
     // ---------- Fenêtre ----------
     openWidget: function () {
         const self = this;
-        if (this.widgetEl) { this.widgetEl.style.display = 'flex'; this.loadClasses(); return; }
+        if (this.widgetEl) { this.widgetEl.style.display = 'flex'; this.loadClasses(); this.reprendre(); return; }
 
         this.widgetEl = document.createElement('div');
         this.widgetEl.id = 'qz-wrap';
@@ -37403,9 +37416,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
 
         const st = document.createElement('style');
         st.innerHTML = `
-            #qz-wrap.qz-fs { top:0 !important; left:0 !important; width:100% !important; height:100% !important; max-width:none !important; max-height:none !important; border-radius:0 !important; }
-            #qz-wrap .qz-head { background:#fff; padding:9px 14px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #dfe4ea; cursor:grab; touch-action:none; flex-shrink:0; }
-            #qz-wrap .qz-head:active { cursor:grabbing; }
+            #qz-wrap .qz-head { background:#fff; padding:9px 14px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #dfe4ea; flex-shrink:0; }
             #qz-wrap .qz-title { font-weight:900; font-size:15px; color:#3742fa; }
             #qz-wrap .qz-hbtn { background:#f1f2f6; border:none; width:36px; height:36px; border-radius:50%; font-size:16px; cursor:pointer; margin-left:6px; }
             #qz-wrap .qz-hbtn:hover { background:#dfe4ea; }
@@ -37430,7 +37441,15 @@ registerPlugin('quizBattleTool', 'Jeux', {
             #qz-wrap .qz-name { font-size:min(6vh,42px); color:#ff6b81; font-weight:900; text-transform:uppercase; letter-spacing:2px; }
             #qz-wrap .qz-ind { height:22px; color:#3742fa; font-weight:bold; font-size:17px; }
             #qz-wrap .qz-timer { font-size:min(6vh,45px); font-weight:900; color:#ffa502; margin:4px 0 8px; }
-            #qz-wrap canvas { background:#fff; border:2px dashed #ced6e0; border-radius:14px; display:block; width:100%; max-width:280px; max-height:26vh; margin-bottom:8px; }
+            /* LA FIGURE CÈDE LA PLACE. La carte empile le nom, le chrono, la
+               figure, la question, la réponse et VRAI / FAUX : sur un écran de
+               760 pixels, tout ne tenait pas, et la carte, centrée, rognait
+               les deux bouts — le nom en haut, les boutons en bas. C'est
+               maintenant la figure seule qui rétrécit (« contain » la garde
+               entière, sans la déformer), et la carte ne coupe plus son haut
+               (« safe center »). */
+            #qz-wrap canvas { background:#fff; border:2px dashed #ced6e0; border-radius:14px; display:block; width:auto; height:auto; max-width:min(100%,280px); max-height:26vh; margin-bottom:8px; flex:0 1 auto; min-height:70px; object-fit:contain; }
+            #qz-wrap .qz-card { justify-content:safe center; }
             #qz-wrap .qz-q { font-size:21px; font-weight:bold; color:#3742fa; margin-bottom:8px; }
             #qz-wrap .qz-ansbox { min-height:38px; display:flex; align-items:center; justify-content:center; margin-bottom:4px; }
             #qz-wrap .qz-reveal { background:#f1f2f6; color:#57606f; padding:8px 15px; font-size:15px; font-weight:bold; border:none; border-radius:8px; cursor:pointer; }
@@ -37475,7 +37494,10 @@ registerPlugin('quizBattleTool', 'Jeux', {
             #qz-wrap .qz-eleve.absent svg { filter:grayscale(1); opacity:.5; }
             #qz-wrap .qz-appel-aide { font-size:12px; color:#a4b0be; margin-top:6px; }
             /* L'ÉLÈVE TIRÉ : son visage, son nom, sa série */
-            #qz-wrap .qz-qui { display:flex; align-items:center; justify-content:center; gap:14px; }
+            /* Le chrono vit sur la ligne du nom : empilés, ils prenaient à
+               eux deux la hauteur qu'il faut à la figure. */
+            #qz-wrap .qz-qui { display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; flex-shrink:0; }
+            #qz-wrap .qz-qui .qz-timer { margin:0 0 0 18px; padding-left:22px; border-left:3px solid #f1f2f6; }
             #qz-wrap .qz-visage:empty { display:none; }
             #qz-wrap .qz-visage svg { width:min(9vh,64px); height:min(9vh,64px); display:block; border-radius:18px; }
             #qz-wrap .qz-serie { background:#ff6b81; color:#fff; border-radius:20px; padding:3px 11px; font-weight:900; font-size:16px; }
@@ -37500,6 +37522,17 @@ registerPlugin('quizBattleTool', 'Jeux', {
             @keyframes qz-monte { from { transform:translate(-50%,0) scale(.6); opacity:1; } to { transform:translate(-50%,-80px) scale(1.2); opacity:0; } }
             #qz-wrap .qz-confetti { position:absolute; width:10px; height:14px; border-radius:2px; pointer-events:none; z-index:30; }
             #qz-wrap .qz-pick:disabled { opacity:.6; cursor:default; }
+            /* EN PLEINE VUE, ON PROJETTE : tout grandit pour se lire du fond
+               de la classe — la figure surtout, qui restait à 280 pixels au
+               milieu d'un écran entier. */
+            #qz-wrap.fen-pleine .qz-bar, #qz-wrap.fen-pleine .qz-card, #qz-wrap.fen-pleine .qz-pick { max-width:1180px; }
+            #qz-wrap.fen-pleine canvas { max-width:min(100%,560px); max-height:40vh; }
+            #qz-wrap.fen-pleine .qz-name, #qz-wrap.fen-pleine .qz-timer { font-size:min(8vh,64px); }
+            #qz-wrap.fen-pleine .qz-visage svg { width:min(12vh,96px); height:min(12vh,96px); }
+            #qz-wrap.fen-pleine .qz-q { font-size:min(4.4vh,34px); }
+            #qz-wrap.fen-pleine .qz-ans { font-size:min(4.4vh,34px); }
+            #qz-wrap.fen-pleine .qz-ok, #qz-wrap.fen-pleine .qz-ko { font-size:24px; padding:15px 32px; }
+            #qz-wrap.fen-pleine .qz-stu { font-size:18px; padding:11px; }
             @media (prefers-reduced-motion: reduce) {
                 #qz-wrap .qz-entree, #qz-wrap .qz-card.qz-rate, #qz-wrap .qz-timer.urgent, #qz-wrap .qz-stu.qz-tombe, #qz-wrap .qz-plus { animation:none; }
             }
@@ -37517,7 +37550,6 @@ registerPlugin('quizBattleTool', 'Jeux', {
                     <button class="qz-hbtn" id="qz-help-btn" title="Guide">❓</button>
                     <button class="qz-hbtn qz-hide" id="qz-set-btn" title="Réglages">⚙️</button>
                     <button class="qz-hbtn qz-hide" id="qz-home" title="Menu">🏠</button>
-                    <button class="qz-hbtn" id="qz-fs" title="Plein écran">⛶</button>
                     <button class="qz-hbtn" id="qz-x" title="Fermer" style="color:#ff4757">✕</button>
                 </div>
             </div>
@@ -37539,11 +37571,10 @@ registerPlugin('quizBattleTool', 'Jeux', {
                 <div class="qz-left qz-hide" id="qz-left">
                     <div class="qz-bar"><div></div><div class="qz-info" id="qz-mode-info">Mode classique</div></div>
                     <div class="qz-card">
-                        <div class="qz-qui"><span class="qz-visage" id="qz-visage"></span><div class="qz-name" id="qz-student">Prêt ?</div><span class="qz-serie" id="qz-serie"></span></div>
+                        <div class="qz-qui"><span class="qz-visage" id="qz-visage"></span><div class="qz-name" id="qz-student">Prêt ?</div><span class="qz-serie" id="qz-serie"></span><div class="qz-timer" id="qz-timer">⏳ <span>--</span></div></div>
                         <div class="qz-ind qz-inv" id="qz-ind">Score : 0 / 3</div>
-                        <div class="qz-timer" id="qz-timer">⏳ <span>--</span></div>
                         <div class="qz-jauge" id="qz-jauge"><i></i></div>
-                        <canvas id="qz-canvas" width="280" height="200"></canvas>
+                        <canvas id="qz-canvas" width="560" height="400"></canvas>
                         <div class="qz-q" id="qz-qtext">Cliquez sur Tirer au sort</div>
                         <div class="qz-ansbox">
                             <button class="qz-reveal qz-hide" id="qz-reveal">👁️ Révéler</button>
@@ -37590,6 +37621,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
                         <li>Les flèches ⬆️ ⬇️ de la liste permettent de repêcher ou d'éliminer à la main.</li>
                         <li><b>L'appel</b> se fait avant de lancer : touchez un élève absent, il ne sera pas tiré. C'est le même appel que celui de la bande du haut.</li>
                         <li>Au clavier : <b>Espace</b> tire au sort, <b>V</b> vrai, <b>F</b> faux. 🔊 coupe ou remet les sons.</li>
+                        <li>Pour projeter : le bouton ⛶ de la barre de titre met le défi en <b>pleine vue</b>, et tout grandit. Échap la rend à sa taille.</li>
                     </ul>
                 </div>
             </div>
@@ -37629,19 +37661,22 @@ registerPlugin('quizBattleTool', 'Jeux', {
     bind: function () {
         const self = this, $ = s => this.$(s);
 
-        // déplacement de la fenêtre (souris et doigt)
-        const h = $('#qz-drag'); let drag = false, sx = 0, sy = 0;
-        h.addEventListener('pointerdown', e => {
-            if (e.target.closest('button') || self.widgetEl.classList.contains('qz-fs')) return;
-            drag = true; sx = e.clientX - self.widgetEl.offsetLeft; sy = e.clientY - self.widgetEl.offsetTop;
-            if (h.setPointerCapture) { try { h.setPointerCapture(e.pointerId); } catch (err) { } }
-        });
-        h.addEventListener('pointermove', e => { if (drag) { self.widgetEl.style.left = (e.clientX - sx) + 'px'; self.widgetEl.style.top = (e.clientY - sy) + 'px'; } });
-        h.addEventListener('pointerup', () => drag = false);
-        h.addEventListener('pointercancel', () => drag = false);
-
+        // UN SEUL PLEIN ÉCRAN, CELUI DE TOUTES LES FENÊTRES.
+        //
+        // « Le plein écran interagit avec les autres plein écran. » Le Défi
+        // avait le sien — le plein écran du navigateur, sur sa fenêtre — et
+        // l'application lui en donnait un second, la « pleine vue » de la
+        // barre de titre, comme à toutes ses fenêtres. Deux boutons ⛶ l'un
+        // au-dessus de l'autre, qui ne se connaissaient pas : l'un mettait la
+        // fenêtre en grand, l'autre la remettait à une taille que le premier
+        // croyait encore agrandie ; et le sien, appuyé quand l'application
+        // était déjà en plein écran, s'emboîtait dans celui-là, puis en
+        // ressortait sur un écran que l'on n'avait pas quitté.
+        //
+        // Il n'en reste qu'un : celui de la barre de titre, le même partout.
+        // De même, c'est la barre de titre qui déplace la fenêtre — le Défi
+        // avait sa propre poignée, qui se battait avec elle.
         $('#qz-x').onclick = () => self.close();
-        $('#qz-fs').onclick = () => self.toggleFullscreen();
         $('#qz-help-btn').onclick = () => $('#qz-help').classList.add('on');
         $('#qz-set-btn').onclick = () => $('#qz-settings').classList.add('on');
         $('#qz-home').onclick = () => self.backToSetup();
@@ -37687,29 +37722,45 @@ registerPlugin('quizBattleTool', 'Jeux', {
             }
             const open = self.widgetEl.querySelector('.qz-modal.on');
             if (open) { e.stopPropagation(); open.classList.remove('on'); return; }
-            if (document.fullscreenElement) return; // le navigateur sort du plein écran
+            // EN PLEINE VUE, Échap rend d'abord la taille : c'est la règle de
+            // toutes les fenêtres, et on la laisse passer. Le Défi fermait tout
+            // d'un coup, avant elle.
+            if (self.widgetEl.classList.contains('fen-pleine')) return;
+            if (document.fullscreenElement === self.widgetEl) return; // le navigateur sort du plein écran
+            // Sinon il se ferme LUI-MÊME, par « close » : la partie se met en
+            // pause. Laissé à la règle commune des plugins, il était seulement
+            // caché, et son chrono courait derrière.
             e.stopPropagation(); self.close();
         };
         document.addEventListener('keydown', this._esc, true);
-        document.addEventListener('fullscreenchange', () => {
-            const on = document.fullscreenElement === self.widgetEl;
-            self.widgetEl.classList.toggle('qz-fs', on);
-            const b = self.$('#qz-fs'); if (b) { b.textContent = on ? '⤡' : '⛶'; b.title = on ? 'Quitter le plein écran' : 'Plein écran'; }
-        });
     },
 
-    toggleFullscreen: function () {
-        const el = this.widgetEl;
-        if (document.fullscreenElement === el) { document.exitFullscreen(); return; }
-        if (el.requestFullscreen) {
-            el.requestFullscreen().catch(() => { if (typeof showToast === 'function') showToast("Plein écran refusé par le navigateur"); });
-        } else if (typeof showToast === 'function') showToast("Plein écran non pris en charge");
+    // ---------- Le chrono ----------
+    // Un seul endroit l'arrête : « timerId » vaut null quand il ne tourne
+    // pas, et l'on peut donc savoir s'il tournait au moment de ranger.
+    arreterChrono: function () {
+        if (this.timerId) clearInterval(this.timerId);
+        this.timerId = null;
+    },
+
+    // LA FENÊTRE RANGÉE MET LA PARTIE EN PAUSE. Fermée en pleine question, le
+    // chrono s'arrêtait, et elle rouvrait sur une question figée : « VRAI »
+    // et « FAUX » à l'écran, plus de temps qui file, jamais de « Temps
+    // écoulé ». Le tour reprend maintenant là où on l'avait laissé.
+    suspendre: function () {
+        this.chronoSuspendu = !!this.timerId;
+        this.arreterChrono();
+        this.arreterLaRoulette();
+    },
+    reprendre: function () {
+        if (!this.chronoSuspendu) return;
+        this.chronoSuspendu = false;
+        if (this.started && !this.$('#qz-main-ctrl').classList.contains('qz-hide')) this.startChrono(true);
     },
 
     close: function () {
         if (document.fullscreenElement === this.widgetEl) document.exitFullscreen();
-        clearInterval(this.timerId);
-        this.arreterLaRoulette();
+        this.suspendre();
         this.widgetEl.style.display = 'none';
     },
 
@@ -37742,12 +37793,23 @@ registerPlugin('quizBattleTool', 'Jeux', {
         let names = [];
         if (!this.freeMode) {
             const cls = this.classes[parseInt(v, 10)];
-            if (!(cls.students || []).length) { if (typeof showToast === 'function') showToast("Cette classe n'a aucun élève"); return; }
+            if (!cls || !(cls.students || []).length) { if (typeof showToast === 'function') showToast("Cette classe n'a aucun élève"); return; }
             // Les absents de l'appel restent assis : ils ne sont pas tirés.
-            const presents = (typeof Appel !== 'undefined') ? Appel.presents(cls) : cls.students;
-            names = presents.map(s => s.name).filter(Boolean);
-            if (!names.length) { if (typeof showToast === 'function') showToast("Personne n'est présent : refaites l'appel"); return; }
-            this.eleves = {}; presents.forEach(e => { if (e.name) this.eleves[e.name] = e; });
+            const presents = ((typeof Appel !== 'undefined') ? Appel.presents(cls) : cls.students).filter(e => e && e.name);
+            if (!presents.length) { if (typeof showToast === 'function') showToast("Personne n'est présent : refaites l'appel"); return; }
+            // DEUX « LÉA » NE FONT PAS UNE SEULE ÉLÈVE. La partie range ses
+            // joueurs par leur nom : deux homonymes partageaient un score, et
+            // éliminer l'une faisait asseoir l'autre. Chacune reçoit donc son
+            // étiquette, « Léa » et « Léa (2) », le temps de la partie.
+            const compte = {}, vus = {};
+            presents.forEach(e => { compte[e.name] = (compte[e.name] || 0) + 1; });
+            this.eleves = {};
+            presents.forEach(e => {
+                let nom = e.name;
+                if (compte[nom] > 1) { vus[nom] = (vus[nom] || 0) + 1; if (vus[nom] > 1) nom = `${e.name} (${vus[nom]})`; }
+                this.eleves[nom] = e;
+                names.push(nom);
+            });
         }
 
         const key = this.$('#qz-mods .qz-mod.on').dataset.k;
@@ -37757,6 +37819,8 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.tally = { ok: 0, ko: 0 };
         this.series = {}; this.victoireFetee = false; this.vientDeTomber = '';
         if (this.freeMode) this.eleves = {};
+        this.arreterLaRoulette();
+        this.chronoSuspendu = false;
         this.current = ''; this.started = true;
 
         this.$('#qz-setup').classList.add('qz-hide');
@@ -37769,12 +37833,19 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.$('#qz-pick').textContent = this.freeMode ? '▶️ Question suivante' : '🎲 Tirer au sort (suivant)';
         this.$('#qz-student').classList.toggle('qz-hide', this.freeMode);
         this.updateModeInfo();
-        if (this.freeMode) this.resetArena(); else this.updateLists();
+        // « QUAND ON CHANGE DE CATÉGORIE, ÇA RESTE SUR L'ANCIENNE. » Une
+        // nouvelle partie ne nettoyait l'arène qu'en mode sans liste : avec
+        // une classe, on retrouvait la question de la partie d'avant — la
+        // figure d'angles alors qu'on venait de choisir le calcul mental —,
+        // son élève, ses boutons VRAI / FAUX, et même la décision en
+        // attente. Chaque partie part maintenant d'une arène vide.
+        this.resetArena();
     },
 
     backToSetup: function () {
-        clearInterval(this.timerId);
+        this.arreterChrono();
         this.arreterLaRoulette();
+        this.chronoSuspendu = false;
         this.started = false;
         this.renderAppel();
         this.$('#qz-setup').classList.remove('qz-hide');
@@ -37822,12 +37893,19 @@ registerPlugin('quizBattleTool', 'Jeux', {
             this.$('#qz-main-ctrl').classList.add('qz-hide');
             this.$('#qz-pick').classList.add('qz-hide');
             this.$('#qz-timer').querySelector('span').textContent = "✨";
+        } else if (!this.aliveList.length) {
+            // Tout le monde assis à la main : le bouton ne tirerait personne.
+            this.$('#qz-qtext').textContent = "Plus personne debout : repêchez un élève ⬆️";
+            this.$('#qz-pick').classList.add('qz-hide');
         } else {
             this.$('#qz-pick').classList.remove('qz-hide');
         }
     },
 
     manual: function (name, revive) {
+        // La roulette s'arrête d'abord : elle allait peut-être se poser sur
+        // l'élève qu'on assied.
+        this.arreterLaRoulette();
         if (revive) {
             this.deadList = this.deadList.filter(s => s !== name);
             if (this.aliveList.indexOf(name) === -1) this.aliveList.push(name);
@@ -37861,13 +37939,14 @@ registerPlugin('quizBattleTool', 'Jeux', {
         const self = this;
         const autres = this.aliveList.filter(n => n !== elu);
         if (!autres.length || this.mouvementReduit()) { this.startTurn(elu); return; }
-        clearInterval(this.timerId);
+        this.arreterChrono();
+        this.eluEnRoute = elu;
         this.$('#qz-dec').style.display = 'none';
         this.$('#qz-main-ctrl').classList.add('qz-hide');
         this.$('#qz-reveal').classList.add('qz-hide');
         this.$('#qz-ans').classList.add('qz-hide');
         this.$('#qz-qtext').textContent = '🎲 …';
-        this.$('#qz-canvas').getContext('2d').clearRect(0, 0, 280, 200);
+        this.effacerLaFigure();
         this.$('#qz-pick').disabled = true;
         let delai = 45, dernier = '';
         const allumer = (nom) => this.widgetEl.querySelectorAll('#qz-alive .qz-stu').forEach(li => li.classList.toggle('qz-vise', li.dataset.nom === nom));
@@ -37881,6 +37960,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
             self.son('tic');
             if (fini) {
                 self.rouletteId = null;
+                self.eluEnRoute = '';
                 self.$('#qz-pick').disabled = false;
                 setTimeout(() => allumer(''), 500);
                 self.startTurn(elu);
@@ -37892,14 +37972,45 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.rouletteId = setTimeout(pas, 0);
     },
 
+    // UNE ROULETTE INTERROMPUE NE PERD PERSONNE. Arrêtée en route — fenêtre
+    // fermée, retour au menu, élève désigné à la main —, elle avait déjà sorti
+    // son élu du sac : il ne passait plus avant le tour suivant, et l'arène
+    // restait sur « 🎲 … » avec un nom pris au hasard.
     arreterLaRoulette: function () {
-        if (this.rouletteId) { clearTimeout(this.rouletteId); this.rouletteId = null; }
+        if (!this.rouletteId) return;
+        clearTimeout(this.rouletteId);
+        this.rouletteId = null;
+        const elu = this.eluEnRoute; this.eluEnRoute = '';
+        if (elu && this.aliveList.indexOf(elu) !== -1 && this.bagStudents.indexOf(elu) === -1) this.bagStudents.push(elu);
         const b = this.widgetEl && this.$('#qz-pick');
         if (b) b.disabled = false;
+        if (this.widgetEl) {
+            this.widgetEl.querySelectorAll('#qz-alive .qz-vise').forEach(li => li.classList.remove('qz-vise'));
+            if (this.started) this.resetArena();
+        }
+    },
+
+    // La figure est dessinée en 280 × 200, sur une toile deux fois plus fine :
+    // elle reste nette en pleine vue, projetée.
+    effacerLaFigure: function () {
+        const c = this.$('#qz-canvas'), ctx = c.getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, c.width, c.height);
+        ctx.setTransform(c.width / 280, 0, 0, c.height / 200, 0, 0);
+        return ctx;
     },
 
     startTurn: function (name) {
+        // Un élève désigné à la main pendant la roulette : c'est lui qui joue.
+        this.arreterLaRoulette();
+        this.arreterChrono();
+        this.chronoSuspendu = false;
         this.current = name; this.curScore = 0;
+        // LE MODE VAUT POUR TOUT LE TOUR. Changé dans les réglages en pleine
+        // question, il s'appliquait à la réponse suivante — une question de
+        // « classique » jugée selon les règles du « sprint ». Il compte
+        // désormais à partir du tour suivant.
+        this.modeDuTour = this.mode;
         this.$('#qz-dec').style.display = 'none';
         this.$('#qz-main-ctrl').classList.remove('qz-hide');
         const ind = this.$('#qz-ind');
@@ -37925,18 +38036,22 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.$('#qz-qtext').textContent = q.text;
         this.$('#qz-reveal').classList.remove('qz-hide');
         const a = this.$('#qz-ans'); a.classList.add('qz-hide'); a.textContent = q.ans;
-        const ctx = this.$('#qz-canvas').getContext('2d');
-        ctx.clearRect(0, 0, 280, 200);
-        q.draw(ctx);
+        const ctx = this.effacerLaFigure();
+        ctx.save(); q.draw(ctx); ctx.restore();
     },
 
-    startChrono: function () {
+    startChrono: function (reprise) {
         const self = this;
-        clearInterval(this.timerId);
+        this.arreterChrono();
         const disp = this.$('#qz-timer').querySelector('span');
         const jauge = this.$('#qz-jauge'), barre = jauge.firstElementChild;
-        const total = Math.max(1, this.timeLeft);
-        barre.style.transition = 'none'; barre.style.width = '100%'; void barre.offsetWidth; barre.style.transition = '';
+        // Une reprise après la pause garde la mesure du tour : la jauge
+        // repart d'où elle s'était arrêtée, pas d'un réservoir plein.
+        if (!reprise || !this.chronoTotal) this.chronoTotal = Math.max(1, this.timeLeft);
+        const total = this.chronoTotal;
+        barre.style.transition = 'none';
+        barre.style.width = (reprise ? Math.min(100, Math.max(0, this.timeLeft / total * 100)) : 100) + '%';
+        void barre.offsetWidth; barre.style.transition = '';
         const tick = () => {
             disp.textContent = self.timeLeft;
             const urgent = self.timeLeft <= 3 && self.timeLeft > 0;
@@ -37947,11 +38062,13 @@ registerPlugin('quizBattleTool', 'Jeux', {
             barre.style.width = Math.max(0, (self.timeLeft - 1) / total * 100) + '%';
             if (urgent) self.son('tic');
             if (self.timeLeft <= 0) self.$('#qz-timer').classList.remove('urgent');
-            if (self.timeLeft <= 0) { clearInterval(self.timerId); disp.textContent = "Temps !"; self.timeOut(); }
+            if (self.timeLeft <= 0) { self.arreterChrono(); disp.textContent = "Temps !"; self.timeOut(); return false; }
             self.timeLeft--;
         };
-        tick();
-        this.timerId = setInterval(tick, 1000);
+        // Un chrono déjà à zéro (une reprise sur la dernière seconde) finit
+        // tout de suite : on ne lui laisse pas d'intervalle qui sonnerait
+        // « Temps écoulé » à chaque seconde.
+        if (tick() !== false) this.timerId = setInterval(tick, 1000);
     },
 
     showSolution: function (title) {
@@ -37981,26 +38098,26 @@ registerPlugin('quizBattleTool', 'Jeux', {
             this.$('#qz-serie').textContent = serie >= 2 ? `🔥 ${serie}` : '';
         }
         if (this.freeMode) {
-            clearInterval(this.timerId);
+            this.arreterChrono();
             if (ok) this.tally.ok++; else this.tally.ko++;
             ind.textContent = `✅ ${this.tally.ok}   ❌ ${this.tally.ko}`;
             if (ok) { this.startTurn(''); return; }   // juste : on enchaîne
             this.showSolution("❌ Mauvaise réponse");  // faux : on montre et on explique
             return;
         }
-        if (this.mode === 'sprint') {
+        if (this.modeDuTour === 'sprint') {
             if (ok) {
                 this.scores[this.current]++; this.curScore++;
                 ind.textContent = `Score : ${this.curScore} / ${this.target}`;
-                if (this.curScore >= this.target) { clearInterval(this.timerId); this.pardon(); return; }
+                if (this.curScore >= this.target) { this.arreterChrono(); this.pardon(); return; }
             }
             this.loadQuestion();
             return;
         }
-        clearInterval(this.timerId);
+        this.arreterChrono();
         if (!ok) { this.showSolution("❌ Mauvaise réponse !"); return; }
         this.scores[this.current]++;
-        if (this.mode === 'classique') { this.pardon(); return; }
+        if (this.modeDuTour === 'classique') { this.pardon(); return; }
         this.curScore++;
         if (this.curScore >= this.target) { this.pardon(); return; }
         ind.textContent = `Question ${this.curScore + 1} / ${this.target}`;
@@ -38025,7 +38142,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
     },
 
     resetArena: function () {
-        clearInterval(this.timerId);
+        this.arreterChrono();
         this.$('#qz-dec').style.display = 'none';
         this.$('#qz-main-ctrl').classList.add('qz-hide');
         this.$('#qz-ind').classList.add('qz-inv');
@@ -38040,7 +38157,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.$('#qz-timer').querySelector('span').textContent = "--";
         this.$('#qz-timer').style.color = '#ffa502';
         this.$('#qz-qtext').textContent = this.freeMode ? "Cliquez sur Question suivante" : "Cliquez sur Tirer au sort";
-        this.$('#qz-canvas').getContext('2d').clearRect(0, 0, 280, 200);
+        this.effacerLaFigure();
         if (this.freeMode) { this.$('#qz-ind').classList.remove('qz-inv'); this.$('#qz-ind').textContent = `✅ ${this.tally.ok}   ❌ ${this.tally.ko}`; }
         else this.updateLists();
     },
@@ -38070,6 +38187,9 @@ registerPlugin('quizBattleTool', 'Jeux', {
         const self = this, res = this.podiumSVG();
         if (!res) { if (typeof showToast === 'function') showToast("Lancez une partie d'abord"); return; }
         if (document.fullscreenElement === this.widgetEl) document.exitFullscreen();
+        // Le temps de poser le podium, la partie attend — le chrono courait
+        // derrière la fenêtre rangée et finissait en « Temps écoulé ».
+        this.suspendre();
         this.widgetEl.style.display = 'none';
         createStampFromSVG(res.svg, stamp => {
             self.currentStamp = stamp;
