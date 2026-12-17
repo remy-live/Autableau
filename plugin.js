@@ -5816,6 +5816,9 @@ registerPlugin('soundMeterTool', 'Outils Profs', {
     openFullscreen: function () {
         if (this.fsEl) return;
         this.fsEl = document.createElement('div');
+        // Un écran de spectacle : l'équipement des fenêtres n'y touche pas
+        // (voir « estUnEcranDeSpectacle » dans script.js).
+        this.fsEl.dataset.pleinEcran = '1';
         this.fsEl.style.cssText = "position:fixed; top:0; left:0; width:100vw; height:100vh; background:#1e272e; z-index:9999999; display:flex; align-items:center; justify-content:center; flex-direction:column; font-family: sans-serif;";
 
         this.fsEl.innerHTML = `
@@ -21237,7 +21240,7 @@ registerPlugin('randomDrawTool', 'Outils Profs', {
                 .dw-row { display:flex; gap:10px; align-items:center; }
 
                 /* OVERLAY PLEIN ÉCRAN RECOMPOSÉ POUR PANNEAU LATÉRAL */
-                #dw-overlay { position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(30, 39, 46, 0.98); z-index:100001; display:none; flex-direction:row; font-family: sans-serif; }
+                #dw-overlay { position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(30, 39, 46, 0.98); z-index:100049; display:none; flex-direction:row; font-family: sans-serif; }
                 #dw-overlay-sidebar { width:280px; background:rgba(255,255,255,0.05); border-right:1px solid rgba(255,255,255,0.1); height:100%; display:none; flex-direction:column; padding:20px; box-sizing:border-box; overflow-y:auto; }
                 #dw-overlay-main { flex:1; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; }
                 
@@ -21501,6 +21504,17 @@ registerPlugin('randomDrawTool', 'Outils Profs', {
 
         // OVERLAY STRUCTURES DÉCOUPLÉES
         this.overlayEl = document.createElement('div'); this.overlayEl.id = 'dw-overlay';
+        // LE QUIZ EST L'ÉCRAN, PAS UNE FENÊTRE.
+        //
+        // « Le quiz ne se met pas en plein écran […] et puis tout se
+        // superpose. » L'équipement commun le prenait pour un voile : il en
+        // retirait le fond, coiffait la colonne des élèves d'une barre de
+        // titre, et rangeait le tout à l'étage des fenêtres — sous celle du
+        // tirage. On le déclare donc écran de spectacle, que rien ne touche,
+        // et on le pose au-dessus de toutes les fenêtres (100 045 au plus
+        // haut), juste sous les questions (100 050), qui doivent rester
+        // devant.
+        this.overlayEl.dataset.pleinEcran = '1';
         this.overlayEl.innerHTML = `
             <div id="dw-overlay-sidebar"></div>
             <div id="dw-overlay-main">
@@ -21609,6 +21623,7 @@ registerPlugin('randomDrawTool', 'Outils Profs', {
         const winner = winnerObj.name;
 
         this.overlayEl.style.display = 'flex';
+        this.entrerDansLeJeu();
         this.renderFsSidebar();
 
         content.innerHTML = `<div id="dw-anim-container" style="width:100%; height:100%; display:flex; justify-content:center; align-items:center;"></div>`;
@@ -22086,6 +22101,32 @@ registerPlugin('randomDrawTool', 'Outils Profs', {
             this.overlayEl.style.display = 'none';
             document.getElementById('dw-overlay-content').innerHTML = "";
         }
+        this.sortirDuJeu();
+    },
+
+    // « LA FENÊTRE QUIZ DOIT SE FERMER. » Pendant le tirage, elle restait
+    // posée au milieu de l'écran, par-dessus le nom tiré et sous les boutons
+    // « Correct » et « Faux ». Elle s'efface donc le temps du jeu, et revient
+    // telle quelle quand on le quitte : c'est là qu'on relance, qu'on change
+    // de classe ou de mode. Et l'écran du jeu prend tout l'écran, comme les
+    // Questions Flash : c'est ce qu'on projette devant la classe.
+    entrerDansLeJeu: function () {
+        if (this.widgetEl && this.widgetEl.style.display !== 'none') {
+            this.fenetreRangeePourLeJeu = true;
+            this.widgetEl.style.display = 'none';
+        }
+        const ecran = this.overlayEl;
+        if (ecran && ecran.requestFullscreen && document.fullscreenElement !== ecran) {
+            try { const p = ecran.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* refusé : l'écran couvre déjà la fenêtre */ }
+        }
+    },
+
+    sortirDuJeu: function () {
+        if (this.overlayEl && document.fullscreenElement === this.overlayEl && document.exitFullscreen) {
+            try { const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* déjà sorti */ }
+        }
+        if (this.fenetreRangeePourLeJeu && this.widgetEl) this.widgetEl.style.display = 'flex';
+        this.fenetreRangeePourLeJeu = false;
     },
 
     closeWidget: function () {
@@ -25790,6 +25831,7 @@ registerPlugin('flashMathTool', 'Exercices', {
 
         this.fsElement = document.createElement('div');
         this.fsElement.id = 'fl-fullscreen-mode';
+        this.fsElement.dataset.pleinEcran = '1';   // voir « estUnEcranDeSpectacle »
         this.fsElement.style.cssText = `position:fixed; top:0; left:0; width:100vw; height:100vh; background:#f8f9fa; z-index:9999999; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; font-family: sans-serif; user-select:none; overflow-y:auto;`;
         document.body.appendChild(this.fsElement);
 
@@ -37184,11 +37226,170 @@ registerPlugin('quizBattleTool', 'Jeux', {
         const sel = this.widgetEl.querySelector('#qz-class');
         if (!sel) return;
         // Le mode libre vient en premier : on peut lancer sans rien préparer
+        const avant = sel.value;
         sel.innerHTML = '<option value="free">🎤 Sans liste — le prof désigne</option>';
         this.classes.forEach((c, i) => {
             const n = (c.students || []).length;
             sel.innerHTML += `<option value="${i}">${echapperTexte(c.name)} (${n} élève${n > 1 ? 's' : ''})</option>`;
         });
+        if ([...sel.options].some(o => o.value === avant)) sel.value = avant;
+        this.renderAppel();
+    },
+
+    classeChoisie: function () {
+        const sel = this.widgetEl && this.widgetEl.querySelector('#qz-class');
+        if (!sel || sel.value === 'free' || sel.value === '') return null;
+        return this.classes[parseInt(sel.value, 10)] || null;
+    },
+
+    // Le visage de l'élève : son monstre, ou ses initiales si les monstres
+    // sont éteints dans « Mes classes ». Le même partout dans l'application.
+    visage: function (eleve, taille) {
+        if (!eleve || typeof AvatarsEleves === 'undefined') return '';
+        return AvatarsEleves.lireReglage() ? AvatarsEleves.svg(eleve, taille) : AvatarsEleves.pastille(eleve, taille);
+    },
+
+    // ---------- L'appel ----------
+    //
+    // « Quand on appelle nos classes, on ne peut pas supprimer des élèves en
+    // amont. » La partie partait avec toute la classe, absents compris : le
+    // sort tombait sur un élève qui n'était pas là, et il fallait l'éliminer
+    // à la main, devant tout le monde, comme s'il avait perdu.
+    //
+    // L'appel se fait donc avant de lancer : un bouton par élève, touché =
+    // absent. C'est l'appel de l'application, celui de la bande du haut
+    // (« Appel ») : fait ici, il vaut pour le tirage, les points, le plan de
+    // classe — et il tombe de lui-même au changement de jour.
+    renderAppel: function () {
+        if (!this.widgetEl) return;
+        const self = this, boite = this.$('#qz-appel');
+        if (!boite) return;
+        const cls = this.classeChoisie();
+        if (!cls || !(cls.students || []).length) { boite.innerHTML = ''; return; }
+        const resume = (typeof Appel !== 'undefined') ? Appel.resume(cls) : '';
+        boite.innerHTML = `<div class="qz-appel-tete"><span>✋ L'appel <small></small></span><button class="qz-tous" type="button">Tous présents</button></div>
+            <div class="qz-eleves"></div>
+            <div class="qz-appel-aide">Touchez un élève absent : il ne sera pas tiré au sort.</div>`;
+        boite.querySelector('small').textContent = '— ' + resume;
+        const liste = boite.querySelector('.qz-eleves');
+        cls.students.forEach(e => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            const absent = (typeof Appel !== 'undefined') && Appel.estAbsent(e);
+            b.className = 'qz-eleve' + (absent ? ' absent' : '');
+            b.dataset.id = e.id;
+            b.title = absent ? 'Absent — toucher pour le remettre' : 'Présent — toucher s\u2019il est absent';
+            b.innerHTML = this.visage(e, 28) + '<span></span>';
+            b.lastChild.textContent = e.name;
+            b.onclick = () => {
+                if (typeof Appel === 'undefined') return;
+                Appel.basculer(cls, e.id);
+                self.enregistrerLAppel();
+                self.renderAppel();
+            };
+            liste.appendChild(b);
+        });
+        boite.querySelector('.qz-tous').onclick = () => {
+            if (typeof Appel === 'undefined') return;
+            Appel.tousPresents(cls);
+            self.enregistrerLAppel();
+            self.renderAppel();
+        };
+    },
+
+    enregistrerLAppel: function () {
+        if (typeof ClassesStore === 'undefined') return;
+        ClassesStore.saveAll(this.classes).catch(() => { /* écriture refusée : l'appel vaut pour la partie */ });
+        if (typeof majPastilleDeClasse === 'function') try { majPastilleDeClasse(); } catch (e) { /* bande absente */ }
+    },
+
+    // ---------- Les sons ----------
+    // Courts et discrets : un tic, un « juste », un buzz, une fanfare. On les
+    // coupe d'un geste, et le réglage se retient.
+    sonActif: function () {
+        try { return localStorage.getItem('qz-son') !== '0'; } catch (e) { return true; }
+    },
+    reglerLeSon: function (on) {
+        try { localStorage.setItem('qz-son', on ? '1' : '0'); } catch (e) { /* stockage refusé */ }
+        const b = this.$('#qz-son');
+        if (b) { b.textContent = on ? '🔊' : '🔇'; b.title = on ? 'Couper les sons' : 'Remettre les sons'; }
+    },
+    son: function (genre) {
+        if (!this.sonActif()) return;
+        try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            const ac = this._ac || (this._ac = new AC());
+            if (ac.state === 'suspended') ac.resume();
+            const notes = {
+                tic: [[1200, 0, .03, 'square', .04]],
+                ok: [[660, 0, .1, 'triangle', .18], [990, .09, .16, 'triangle', .18]],
+                ko: [[180, 0, .28, 'sawtooth', .12]],
+                tombe: [[440, 0, .12, 'triangle', .14], [330, .1, .12, 'triangle', .14], [220, .2, .2, 'triangle', .14]],
+                victoire: [[523, 0, .12, 'triangle', .18], [659, .12, .12, 'triangle', .18], [784, .24, .12, 'triangle', .18], [1047, .36, .35, 'triangle', .2]]
+            }[genre] || [];
+            const t0 = ac.currentTime;
+            notes.forEach(([f, debut, duree, forme, vol]) => {
+                const o = ac.createOscillator(), g = ac.createGain();
+                o.type = forme; o.frequency.value = f;
+                g.gain.setValueAtTime(vol, t0 + debut);
+                g.gain.exponentialRampToValueAtTime(0.001, t0 + debut + duree);
+                o.connect(g).connect(ac.destination);
+                o.start(t0 + debut); o.stop(t0 + debut + duree + 0.02);
+            });
+        } catch (e) { /* pas de son : le jeu continue */ }
+    },
+
+    // ---------- Les éclats ----------
+    mouvementReduit: function () {
+        return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    },
+    eclat: function (juste) {
+        const carte = this.$('.qz-card');
+        if (!carte) return;
+        carte.classList.remove('qz-juste', 'qz-rate');
+        void carte.offsetWidth;   // relance l'animation
+        carte.classList.add(juste ? 'qz-juste' : 'qz-rate');
+        clearTimeout(this._eclatId);
+        this._eclatId = setTimeout(() => carte.classList.remove('qz-juste', 'qz-rate'), 700);
+        this.son(juste ? 'ok' : 'ko');
+        if (!juste) return;
+        const plus = document.createElement('div');
+        plus.className = 'qz-plus'; plus.textContent = '+1';
+        carte.appendChild(plus);
+        setTimeout(() => plus.remove(), 950);
+        this.confettis(18);
+    },
+    confettis: function (n) {
+        if (this.mouvementReduit() || !this.widgetEl || !this.widgetEl.animate) return;
+        const couleurs = ['#ff6b81', '#1e90ff', '#2ed573', '#ffa502', '#9b59b6', '#eccc68'];
+        const r = this.widgetEl.getBoundingClientRect();
+        for (let i = 0; i < n; i++) {
+            const c = document.createElement('div');
+            c.className = 'qz-confetti';
+            c.style.background = couleurs[i % couleurs.length];
+            const x0 = r.width * (0.3 + Math.random() * 0.4), y0 = r.height * 0.35;
+            c.style.left = x0 + 'px'; c.style.top = y0 + 'px';
+            this.widgetEl.appendChild(c);
+            const dx = (Math.random() - 0.5) * r.width * 0.7, dy = r.height * (0.25 + Math.random() * 0.45);
+            const tour = (Math.random() - 0.5) * 1080;
+            const a = c.animate([
+                { transform: 'translate(0,0) rotate(0deg)', opacity: 1 },
+                { transform: `translate(${dx * 0.6}px,${-r.height * 0.18}px) rotate(${tour / 2}deg)`, opacity: 1, offset: 0.35 },
+                { transform: `translate(${dx}px,${dy}px) rotate(${tour}deg)`, opacity: 0 }
+            ], { duration: 1100 + Math.random() * 700, easing: 'cubic-bezier(.2,.6,.4,1)' });
+            a.onfinish = () => c.remove();
+        }
+    },
+
+    // Le visage et la série de l'élève qui joue.
+    montrerLeJoueur: function (nom, animer) {
+        const n = this.$('#qz-student');
+        n.textContent = nom;
+        this.$('#qz-visage').innerHTML = (this.eleves && this.eleves[nom]) ? this.visage(this.eleves[nom], 64) : '';
+        const serie = (this.series && this.series[nom]) || 0;
+        this.$('#qz-serie').textContent = serie >= 2 ? `🔥 ${serie}` : '';
+        if (animer && !this.mouvementReduit()) { n.classList.remove('qz-entree'); void n.offsetWidth; n.classList.add('qz-entree'); }
     },
 
     // ---------- Fenêtre ----------
@@ -37261,6 +37462,47 @@ registerPlugin('quizBattleTool', 'Jeux', {
             #qz-wrap .qz-slh { display:flex; justify-content:space-between; font-size:13px; font-weight:bold; color:#57606f; }
             #qz-wrap .qz-hide { display:none !important; }
             #qz-wrap .qz-inv { visibility:hidden; }
+            /* L'APPEL : un bouton par élève, touché = absent pour la partie */
+            #qz-wrap .qz-appel { margin-top:12px; }
+            #qz-wrap .qz-appel-tete { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px; font-weight:900; color:#2f3542; font-size:14px; }
+            #qz-wrap .qz-appel-tete small { font-weight:700; color:#747d8c; }
+            #qz-wrap .qz-tous { background:#fff; border:2px solid #2ed573; color:#20a35a; border-radius:20px; padding:4px 12px; font:inherit; font-size:13px; font-weight:800; cursor:pointer; }
+            #qz-wrap .qz-eleves { display:flex; flex-wrap:wrap; gap:7px; max-height:30vh; overflow:auto; padding:2px; }
+            #qz-wrap .qz-eleve { display:inline-flex; align-items:center; gap:6px; padding:4px 11px 4px 4px; border-radius:22px; border:2px solid #2ed573; background:#f1fef5; color:#2f3542; font:inherit; font-size:14px; font-weight:800; cursor:pointer; transition:transform .12s, background .15s, opacity .15s; }
+            #qz-wrap .qz-eleve:hover { transform:translateY(-1px); }
+            #qz-wrap .qz-eleve svg { width:28px; height:28px; border-radius:50%; }
+            #qz-wrap .qz-eleve.absent { border-color:#dfe4ea; background:#f1f2f6; color:#a4b0be; text-decoration:line-through; opacity:.75; }
+            #qz-wrap .qz-eleve.absent svg { filter:grayscale(1); opacity:.5; }
+            #qz-wrap .qz-appel-aide { font-size:12px; color:#a4b0be; margin-top:6px; }
+            /* L'ÉLÈVE TIRÉ : son visage, son nom, sa série */
+            #qz-wrap .qz-qui { display:flex; align-items:center; justify-content:center; gap:14px; }
+            #qz-wrap .qz-visage:empty { display:none; }
+            #qz-wrap .qz-visage svg { width:min(9vh,64px); height:min(9vh,64px); display:block; border-radius:18px; }
+            #qz-wrap .qz-serie { background:#ff6b81; color:#fff; border-radius:20px; padding:3px 11px; font-weight:900; font-size:16px; }
+            #qz-wrap .qz-serie:empty { display:none; }
+            #qz-wrap .qz-entree { animation:qz-entree .35s cubic-bezier(.2,1.4,.4,1); }
+            @keyframes qz-entree { from { transform:scale(.6); opacity:0; } to { transform:none; opacity:1; } }
+            #qz-wrap .qz-stu.qz-vise { background:#fff3cd; border-color:#ffa502; color:#e17055; transform:scale(1.03); }
+            #qz-wrap .qz-stu.qz-tombe { animation:qz-tombe .6s ease-out; }
+            @keyframes qz-tombe { from { background:#ffe0e3; transform:translateX(-14px); } to { transform:none; } }
+            /* LE TEMPS QUI FILE */
+            #qz-wrap .qz-jauge { width:min(420px,80%); height:10px; background:#f1f2f6; border-radius:6px; overflow:hidden; margin:-2px auto 10px; }
+            #qz-wrap .qz-jauge i { display:block; height:100%; width:100%; background:linear-gradient(90deg,#2ed573,#ffa502); border-radius:6px; transition:width 1s linear, background .3s; }
+            #qz-wrap .qz-jauge.urgent i { background:#ff4757; }
+            #qz-wrap .qz-timer.urgent { animation:qz-pouls .5s ease-in-out infinite alternate; }
+            @keyframes qz-pouls { to { transform:scale(1.18); } }
+            /* LES ÉCLATS : juste, faux */
+            #qz-wrap .qz-card { position:relative; transition:box-shadow .25s; }
+            #qz-wrap .qz-card.qz-juste { box-shadow:0 0 0 6px #2ed573, 0 10px 30px rgba(46,213,115,.35); }
+            #qz-wrap .qz-card.qz-rate { box-shadow:0 0 0 6px #ff4757, 0 10px 30px rgba(255,71,87,.35); animation:qz-secoue .45s; }
+            @keyframes qz-secoue { 20%,60% { transform:translateX(-10px); } 40%,80% { transform:translateX(10px); } }
+            #qz-wrap .qz-plus { position:absolute; left:50%; top:30%; font-size:44px; font-weight:900; color:#2ed573; pointer-events:none; animation:qz-monte .9s ease-out forwards; }
+            @keyframes qz-monte { from { transform:translate(-50%,0) scale(.6); opacity:1; } to { transform:translate(-50%,-80px) scale(1.2); opacity:0; } }
+            #qz-wrap .qz-confetti { position:absolute; width:10px; height:14px; border-radius:2px; pointer-events:none; z-index:30; }
+            #qz-wrap .qz-pick:disabled { opacity:.6; cursor:default; }
+            @media (prefers-reduced-motion: reduce) {
+                #qz-wrap .qz-entree, #qz-wrap .qz-card.qz-rate, #qz-wrap .qz-timer.urgent, #qz-wrap .qz-stu.qz-tombe, #qz-wrap .qz-plus { animation:none; }
+            }
             @media (max-width:820px) { #qz-wrap .qz-body { flex-direction:column; } #qz-wrap .qz-right { border-left:none; border-top:2px solid #dfe4ea; max-height:34%; } }
         `;
         this.widgetEl.appendChild(st);
@@ -37271,6 +37513,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
             <div class="qz-head" id="qz-drag">
                 <div class="qz-title">🚀 Le Défi du Prof</div>
                 <div>
+                    <button class="qz-hbtn" id="qz-son" title="Couper les sons">🔊</button>
                     <button class="qz-hbtn" id="qz-help-btn" title="Guide">❓</button>
                     <button class="qz-hbtn qz-hide" id="qz-set-btn" title="Réglages">⚙️</button>
                     <button class="qz-hbtn qz-hide" id="qz-home" title="Menu">🏠</button>
@@ -37284,6 +37527,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
                         <h2>1. La classe</h2>
                         <select id="qz-class"></select>
                         <div style="font-size:12px;color:#a4b0be;margin-top:7px">Les classes sont celles de « Mes classes » : saisies une fois, elles servent à tous les outils.</div>
+                        <div class="qz-appel" id="qz-appel"></div>
                     </div>
                     <div class="qz-sec">
                         <h2>2. Le module</h2>
@@ -37295,9 +37539,10 @@ registerPlugin('quizBattleTool', 'Jeux', {
                 <div class="qz-left qz-hide" id="qz-left">
                     <div class="qz-bar"><div></div><div class="qz-info" id="qz-mode-info">Mode classique</div></div>
                     <div class="qz-card">
-                        <div class="qz-name" id="qz-student">Prêt ?</div>
+                        <div class="qz-qui"><span class="qz-visage" id="qz-visage"></span><div class="qz-name" id="qz-student">Prêt ?</div><span class="qz-serie" id="qz-serie"></span></div>
                         <div class="qz-ind qz-inv" id="qz-ind">Score : 0 / 3</div>
                         <div class="qz-timer" id="qz-timer">⏳ <span>--</span></div>
+                        <div class="qz-jauge" id="qz-jauge"><i></i></div>
                         <canvas id="qz-canvas" width="280" height="200"></canvas>
                         <div class="qz-q" id="qz-qtext">Cliquez sur Tirer au sort</div>
                         <div class="qz-ansbox">
@@ -37343,6 +37588,8 @@ registerPlugin('quizBattleTool', 'Jeux', {
                         <li>L'élève répond à l'oral, vous tranchez avec <b>VRAI</b> ou <b>FAUX</b>.</li>
                         <li>En cas d'erreur ou de temps écoulé, la réponse s'affiche et le jeu attend : vous pouvez expliquer avant d'éliminer ou de pardonner.</li>
                         <li>Les flèches ⬆️ ⬇️ de la liste permettent de repêcher ou d'éliminer à la main.</li>
+                        <li><b>L'appel</b> se fait avant de lancer : touchez un élève absent, il ne sera pas tiré. C'est le même appel que celui de la bande du haut.</li>
+                        <li>Au clavier : <b>Espace</b> tire au sort, <b>V</b> vrai, <b>F</b> faux. 🔊 coupe ou remet les sons.</li>
                     </ul>
                 </div>
             </div>
@@ -37402,6 +37649,9 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.widgetEl.querySelectorAll('.qz-modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('on'); }));
 
         $('#qz-go').onclick = () => self.startGame();
+        $('#qz-class').addEventListener('change', () => self.renderAppel());
+        $('#qz-son').onclick = () => self.reglerLeSon(!self.sonActif());
+        self.reglerLeSon(self.sonActif());
         $('#qz-pick').onclick = () => self.pickRandom();
         $('#qz-true').onclick = () => self.answer(true);
         $('#qz-false').onclick = () => self.answer(false);
@@ -37420,7 +37670,21 @@ registerPlugin('quizBattleTool', 'Jeux', {
 
         // Échap : ferme d'abord une boîte, puis le plein écran, puis la fenêtre
         this._esc = (e) => {
-            if (e.key !== 'Escape' || !self.widgetEl || self.widgetEl.style.display === 'none') return;
+            if (!self.widgetEl || self.widgetEl.style.display === 'none') return;
+            // AU CLAVIER, LE JEU VA PLUS VITE : Espace tire, V dit vrai, F dit
+            // faux. Pas quand on écrit dans un champ, ni hors de la partie.
+            if (e.key !== 'Escape') {
+                if (!self.started || e.ctrlKey || e.metaKey || e.altKey) return;
+                if (e.target && e.target.closest && e.target.closest('input, select, textarea, [contenteditable="true"]')) return;
+                if (self.widgetEl.querySelector('.qz-modal.on')) return;
+                const visible = (id) => { const b = self.$(id); return b && !b.classList.contains('qz-hide') && !b.closest('.qz-hide') && !b.disabled; };
+                const k = e.key.toLowerCase();
+                if ((k === ' ' || k === 'enter') && visible('#qz-pick') && self.$('#qz-main-ctrl').classList.contains('qz-hide')
+                    && self.$('#qz-dec').style.display !== 'flex') { e.preventDefault(); e.stopPropagation(); self.pickRandom(); }
+                else if (k === 'v' && visible('#qz-main-ctrl')) { e.preventDefault(); e.stopPropagation(); self.answer(true); }
+                else if (k === 'f' && visible('#qz-main-ctrl')) { e.preventDefault(); e.stopPropagation(); self.answer(false); }
+                return;
+            }
             const open = self.widgetEl.querySelector('.qz-modal.on');
             if (open) { e.stopPropagation(); open.classList.remove('on'); return; }
             if (document.fullscreenElement) return; // le navigateur sort du plein écran
@@ -37445,6 +37709,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
     close: function () {
         if (document.fullscreenElement === this.widgetEl) document.exitFullscreen();
         clearInterval(this.timerId);
+        this.arreterLaRoulette();
         this.widgetEl.style.display = 'none';
     },
 
@@ -37477,8 +37742,12 @@ registerPlugin('quizBattleTool', 'Jeux', {
         let names = [];
         if (!this.freeMode) {
             const cls = this.classes[parseInt(v, 10)];
-            names = (cls.students || []).map(s => s.name).filter(Boolean);
-            if (!names.length) { if (typeof showToast === 'function') showToast("Cette classe n'a aucun élève"); return; }
+            if (!(cls.students || []).length) { if (typeof showToast === 'function') showToast("Cette classe n'a aucun élève"); return; }
+            // Les absents de l'appel restent assis : ils ne sont pas tirés.
+            const presents = (typeof Appel !== 'undefined') ? Appel.presents(cls) : cls.students;
+            names = presents.map(s => s.name).filter(Boolean);
+            if (!names.length) { if (typeof showToast === 'function') showToast("Personne n'est présent : refaites l'appel"); return; }
+            this.eleves = {}; presents.forEach(e => { if (e.name) this.eleves[e.name] = e; });
         }
 
         const key = this.$('#qz-mods .qz-mod.on').dataset.k;
@@ -37486,6 +37755,8 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.aliveList = names.slice(); this.deadList = []; this.bagQ = []; this.bagStudents = [];
         this.scores = {}; names.forEach(n => this.scores[n] = 0);
         this.tally = { ok: 0, ko: 0 };
+        this.series = {}; this.victoireFetee = false; this.vientDeTomber = '';
+        if (this.freeMode) this.eleves = {};
         this.current = ''; this.started = true;
 
         this.$('#qz-setup').classList.add('qz-hide');
@@ -37503,7 +37774,9 @@ registerPlugin('quizBattleTool', 'Jeux', {
 
     backToSetup: function () {
         clearInterval(this.timerId);
+        this.arreterLaRoulette();
         this.started = false;
+        this.renderAppel();
         this.$('#qz-setup').classList.remove('qz-hide');
         this.$('#qz-left').classList.add('qz-hide');
         this.$('#qz-right').classList.add('qz-hide');
@@ -37520,6 +37793,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.aliveList.forEach(n => {
             const li = document.createElement('li');
             li.className = 'qz-stu';
+            li.dataset.nom = n;
             li.innerHTML = `<span></span><span style="display:flex;align-items:center"><span class="qz-score">⭐ ${this.scores[n]}</span><button class="qz-act" title="Éliminer">⬇️</button></span>`;
             li.firstChild.textContent = n;
             li.onclick = () => self.startTurn(n);
@@ -37528,14 +37802,22 @@ registerPlugin('quizBattleTool', 'Jeux', {
         });
         this.deadList.forEach(n => {
             const li = document.createElement('li');
-            li.className = 'qz-stu dead';
+            li.className = 'qz-stu dead' + (n === this.vientDeTomber ? ' qz-tombe' : '');
             li.innerHTML = `<span></span><span style="display:flex;align-items:center"><span class="qz-score">⭐ ${this.scores[n]}</span><button class="qz-act" title="Repêcher">⬆️</button></span>`;
             li.firstChild.textContent = n;
             li.querySelector('.qz-act').onclick = e => { e.stopPropagation(); self.manual(n, true); };
             ud.appendChild(li);
         });
+        this.vientDeTomber = '';
         if (this.aliveList.length === 1 && this.deadList.length > 0) {
             this.$('#qz-student').textContent = "🏆 GAGNANT !";
+            this.$('#qz-visage').innerHTML = (this.eleves && this.eleves[this.aliveList[0]]) ? this.visage(this.eleves[this.aliveList[0]], 64) : '';
+            this.$('#qz-serie').textContent = '';
+            if (!this.victoireFetee) {
+                this.victoireFetee = true;
+                this.son('victoire');
+                this.confettis(60);
+            }
             this.$('#qz-qtext').textContent = this.aliveList[0] + " a survécu !";
             this.$('#qz-main-ctrl').classList.add('qz-hide');
             this.$('#qz-pick').classList.add('qz-hide');
@@ -37561,6 +37843,7 @@ registerPlugin('quizBattleTool', 'Jeux', {
 
     pickRandom: function () {
         if (this.freeMode) { this.startTurn(''); return; }
+        if (this.rouletteId) return;   // un tirage tourne déjà
         if (!this.aliveList.length) return;
         if (!this.bagStudents.length) {
             this.bagStudents = this.aliveList.slice().sort(() => Math.random() - 0.5);
@@ -37568,7 +37851,51 @@ registerPlugin('quizBattleTool', 'Jeux', {
                 this.bagStudents.unshift(this.bagStudents.pop());
             }
         }
-        this.startTurn(this.bagStudents.pop());
+        this.tournerLaRoulette(this.bagStudents.pop());
+    },
+
+    // LA ROULETTE. Le nom tombait d'un coup, sans suspense. Les noms défilent
+    // maintenant, de plus en plus lentement, et s'allument dans la liste,
+    // avant de s'arrêter sur l'élu — une seconde et demie de suspense.
+    tournerLaRoulette: function (elu) {
+        const self = this;
+        const autres = this.aliveList.filter(n => n !== elu);
+        if (!autres.length || this.mouvementReduit()) { this.startTurn(elu); return; }
+        clearInterval(this.timerId);
+        this.$('#qz-dec').style.display = 'none';
+        this.$('#qz-main-ctrl').classList.add('qz-hide');
+        this.$('#qz-reveal').classList.add('qz-hide');
+        this.$('#qz-ans').classList.add('qz-hide');
+        this.$('#qz-qtext').textContent = '🎲 …';
+        this.$('#qz-canvas').getContext('2d').clearRect(0, 0, 280, 200);
+        this.$('#qz-pick').disabled = true;
+        let delai = 45, dernier = '';
+        const allumer = (nom) => this.widgetEl.querySelectorAll('#qz-alive .qz-stu').forEach(li => li.classList.toggle('qz-vise', li.dataset.nom === nom));
+        const pas = () => {
+            const fini = delai > 260;
+            let nom = elu;
+            if (!fini) { do { nom = autres[Math.floor(Math.random() * autres.length)]; } while (autres.length > 1 && nom === dernier); }
+            dernier = nom;
+            self.montrerLeJoueur(nom, fini);
+            allumer(nom);
+            self.son('tic');
+            if (fini) {
+                self.rouletteId = null;
+                self.$('#qz-pick').disabled = false;
+                setTimeout(() => allumer(''), 500);
+                self.startTurn(elu);
+                return;
+            }
+            delai *= 1.14;
+            self.rouletteId = setTimeout(pas, delai);
+        };
+        this.rouletteId = setTimeout(pas, 0);
+    },
+
+    arreterLaRoulette: function () {
+        if (this.rouletteId) { clearTimeout(this.rouletteId); this.rouletteId = null; }
+        const b = this.widgetEl && this.$('#qz-pick');
+        if (b) b.disabled = false;
     },
 
     startTurn: function (name) {
@@ -37593,7 +37920,8 @@ registerPlugin('quizBattleTool', 'Jeux', {
     loadQuestion: function () {
         if (!this.bagQ.length) this.bagQ = this.questionsDB.map((_, i) => i).sort(() => Math.random() - 0.5);
         const q = this.questionsDB[this.bagQ.pop()].generate();
-        this.$('#qz-student').textContent = this.current;
+        const nouveau = this.$('#qz-student').textContent !== this.current;
+        this.montrerLeJoueur(this.current, nouveau);
         this.$('#qz-qtext').textContent = q.text;
         this.$('#qz-reveal').classList.remove('qz-hide');
         const a = this.$('#qz-ans'); a.classList.add('qz-hide'); a.textContent = q.ans;
@@ -37606,9 +37934,19 @@ registerPlugin('quizBattleTool', 'Jeux', {
         const self = this;
         clearInterval(this.timerId);
         const disp = this.$('#qz-timer').querySelector('span');
+        const jauge = this.$('#qz-jauge'), barre = jauge.firstElementChild;
+        const total = Math.max(1, this.timeLeft);
+        barre.style.transition = 'none'; barre.style.width = '100%'; void barre.offsetWidth; barre.style.transition = '';
         const tick = () => {
             disp.textContent = self.timeLeft;
+            const urgent = self.timeLeft <= 3 && self.timeLeft > 0;
             self.$('#qz-timer').style.color = self.timeLeft <= 3 ? '#ff4757' : '#ffa502';
+            self.$('#qz-timer').classList.toggle('urgent', urgent);
+            jauge.classList.toggle('urgent', self.timeLeft <= 3);
+            // La jauge vise la seconde suivante : elle file d'un trait continu.
+            barre.style.width = Math.max(0, (self.timeLeft - 1) / total * 100) + '%';
+            if (urgent) self.son('tic');
+            if (self.timeLeft <= 0) self.$('#qz-timer').classList.remove('urgent');
             if (self.timeLeft <= 0) { clearInterval(self.timerId); disp.textContent = "Temps !"; self.timeOut(); }
             self.timeLeft--;
         };
@@ -37635,6 +37973,13 @@ registerPlugin('quizBattleTool', 'Jeux', {
 
     answer: function (ok) {
         const ind = this.$('#qz-ind');
+        this.eclat(ok);
+        if (this.current) {
+            this.series = this.series || {};
+            this.series[this.current] = ok ? (this.series[this.current] || 0) + 1 : 0;
+            const serie = this.series[this.current];
+            this.$('#qz-serie').textContent = serie >= 2 ? `🔥 ${serie}` : '';
+        }
         if (this.freeMode) {
             clearInterval(this.timerId);
             if (ok) this.tally.ok++; else this.tally.ko++;
@@ -37668,6 +38013,8 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.aliveList = this.aliveList.filter(s => s !== this.current);
         this.bagStudents = this.bagStudents.filter(s => s !== this.current);
         if (this.deadList.indexOf(this.current) === -1) this.deadList.push(this.current);
+        this.vientDeTomber = this.current;
+        this.son('tombe');
         this.resetArena();
     },
 
@@ -37685,6 +38032,11 @@ registerPlugin('quizBattleTool', 'Jeux', {
         this.$('#qz-reveal').classList.add('qz-hide');
         this.$('#qz-ans').classList.add('qz-hide');
         this.$('#qz-student').textContent = "Suivant...";
+        this.$('#qz-visage').innerHTML = '';
+        this.$('#qz-serie').textContent = '';
+        this.$('#qz-timer').classList.remove('urgent');
+        this.$('#qz-jauge').classList.remove('urgent');
+        this.$('#qz-jauge').firstElementChild.style.width = '100%';
         this.$('#qz-timer').querySelector('span').textContent = "--";
         this.$('#qz-timer').style.color = '#ffa502';
         this.$('#qz-qtext').textContent = this.freeMode ? "Cliquez sur Question suivante" : "Cliquez sur Tirer au sort";

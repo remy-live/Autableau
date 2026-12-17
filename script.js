@@ -3646,6 +3646,11 @@ function ouvrirLeLecteur(ouvrir) {
     if (bande) {
         if (lectureOuverte) poserLaBandeSurLeTiroir();
         bande.classList.toggle('ouverte', lectureOuverte);
+        // Logé dans la bande du haut, il se serre selon sa largeur — qui ne se
+        // lit qu'une fois la bande affichée. Pas besoin de le redire ici :
+        // « en-lecture », posé juste en dessous sur le corps, réveille
+        // l'observateur de « brancherLeLecteur », qui le replace avant que
+        // l'écran ne soit repeint.
     }
     // Le tableau montre un état passé : il faut que cela se voie, sinon on
     // croit avoir perdu son travail.
@@ -3666,9 +3671,95 @@ window.ouvrirLeLecteur = ouvrirLeLecteur;
 // observateur de taille n'y verrait rien. On regarde donc où son bord haut
 // tombe réellement dans la fenêtre, ce qui vaut aussi pendant l'animation.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// DANS LA NOUVELLE DISPOSITION, LE LECTEUR SE LOGE DANS LA BANDE DU HAUT
+//
+//   « Le lecteur est un peu caché par la barre, penses-tu qu'on peut
+//     l'intégrer dans la barre du haut ou du bas ? »
+//
+// Il se posait à vingt-quatre pixels du bord, comme si le tiroir du bas
+// était rangé — or cette disposition n'a pas de tiroir, elle a une BANDE, et
+// la bande de cinquante-deux pixels passait par-dessus : mesuré, il n'en
+// dépassait que le haut du bouton de lecture.
+//
+// POURQUOI EN HAUT ET PAS EN BAS. La bande du bas est pleine — pages,
+// épingles, zoom, Outils, Séance, Réglages — et le lecteur fait sept cents
+// pixels : il n'y entrerait qu'en chassant ce qu'on y vient chercher. Le
+// centre de la bande du haut, lui, est VIDE entre le nom du tableau et
+// l'heure. Le lecteur s'y pose : il ne couvre plus rien du tableau, et c'est
+// justement le tableau qu'on regarde rejouer.
+//
+// IL SE SERRE PLUTÔT QUE DE DÉBORDER. La place change avec la largeur de
+// l'écran et la longueur du nom de la séance : on lâche d'abord ce qui se lit
+// (la durée restante, le rappel de la touche Espace), puis ce qui se règle
+// une fois (la vitesse, le passage), et en dernier recours il ne garde que
+// lire et fermer. On ne lâche jamais lire, avancer, reculer.
+//
+// QUAND LA BANDE DU HAUT S'EN VA — projection, écran entier, bandes
+// rentrées —, le lecteur redevient flottant, et se pose AU-DESSUS de la
+// bande du bas quand elle est là, au lieu de passer dessous.
+// ---------------------------------------------------------------------------
+const SERRAGES_DU_LECTEUR = ['lec-serre-1', 'lec-serre-2', 'lec-serre-3'];
+
+function leLecteurVaDansLaBandeDuHaut() {
+    if (!(window.dispositionNouvelle && window.dispositionNouvelle())) return false;
+    // ON LIT LES CLASSES, PAS LE RECTANGLE : la bande glisse un quart de
+    // seconde, et mesurée pendant le glissement elle serait à moitié là.
+    const c = document.body.classList;
+    if (c.contains('bandes-rentrees') || c.contains('colonne-en-projection') || c.contains('ecran-entier')) return false;
+    const haut = document.getElementById('bande-haut');
+    return !!haut && getComputedStyle(haut).display !== 'none';
+}
+window.leLecteurVaDansLaBandeDuHaut = leLecteurVaDansLaBandeDuHaut;
+
+function logerLeLecteurEnHaut(bande) {
+    const haut = document.getElementById('bande-haut');
+    const HAUTEUR = haut ? (haut.offsetHeight || 38) : 38;
+    let debut = 14;
+    let fin = window.innerWidth - 14;
+    // Ce qui occupe la bande à gauche : le nom de la séance, puis la boîte des
+    // classes qui se pose juste après lui.
+    const gauche = haut && haut.querySelector('.bh-gauche');
+    if (gauche) debut = Math.max(debut, gauche.getBoundingClientRect().right);
+    const boite = document.getElementById('classe-boite');
+    if (boite && getComputedStyle(boite).display !== 'none') {
+        const r = boite.getBoundingClientRect();
+        if (r.width > 0 && r.top < HAUTEUR) debut = Math.max(debut, r.right);
+    }
+    // À droite : l'état, la date, l'heure — et le coin de l'écran au bout.
+    const droite = haut && haut.querySelector('.bh-droite');
+    if (droite) {
+        const r = droite.getBoundingClientRect();
+        if (r.width > 0) fin = Math.min(fin, r.left);
+    }
+    const coin = document.getElementById('barre-ecran');
+    if (coin) {
+        const r = coin.getBoundingClientRect();
+        if (r.width > 0 && r.top < HAUTEUR) fin = Math.min(fin, r.left);
+    }
+    debut = Math.round(debut + 16);
+    fin = Math.round(fin - 16);
+    const place = Math.max(0, fin - debut);
+    bande.style.setProperty('--lec-debut', debut + 'px');
+    bande.style.setProperty('--lec-place', place + 'px');
+    // On serre d'un cran tant qu'il déborde. La largeur se lit tout de suite :
+    // la bande prend la largeur de son contenu, sans plafond, dans cette place.
+    SERRAGES_DU_LECTEUR.forEach(c => bande.classList.remove(c));
+    if (!bande.classList.contains('ouverte')) return;
+    for (const c of SERRAGES_DU_LECTEUR) {
+        if (bande.offsetWidth <= place) break;
+        bande.classList.add(c);
+    }
+}
+
 function poserLaBandeSurLeTiroir() {
     const bande = document.getElementById('bande-lecture');
-    if (!bande || bande.classList.contains('posee')) return;   // déplacée à la main : elle reste où on l'a mise
+    if (!bande) return;
+    const enHaut = leLecteurVaDansLaBandeDuHaut();
+    bande.classList.toggle('dans-la-bande-haut', enHaut);
+    if (enHaut) { logerLeLecteurEnHaut(bande); return; }
+    SERRAGES_DU_LECTEUR.forEach(c => bande.classList.remove(c));
+    if (bande.classList.contains('posee')) return;   // déplacée à la main : elle reste où on l'a mise
     const tiroir = document.getElementById('bottom-drawer');
     let bas = 24;
     if (tiroir && getComputedStyle(tiroir).display !== 'none') {
@@ -3676,6 +3767,10 @@ function poserLaBandeSurLeTiroir() {
         const cache = Math.max(0, window.innerHeight - r.top);   // ce que le tiroir occupe en bas
         if (cache > 4) bas = Math.round(cache) + 14;
     }
+    // La bande du bas compte comme le tiroir : sans elle, le lecteur se posait
+    // dessous. On demande où elle SERA, pas où elle passe.
+    const pris = (typeof basPrisParLaBande === 'function') ? basPrisParLaBande() : 0;
+    if (pris) bas = Math.max(bas, pris + 14);
     bande.style.setProperty('--haut-du-tiroir', bas + 'px');
 }
 window.poserLaBandeSurLeTiroir = poserLaBandeSurLeTiroir;
@@ -3901,6 +3996,8 @@ function reduireLaBande(veut) {
     bandeReduite = (veut === undefined) ? !bandeReduite : !!veut;
     try { localStorage.setItem(CLE_BANDE_REDUITE, bandeReduite ? 'oui' : 'non'); } catch (e) { /* refusé */ }
     if (bande) bande.classList.toggle('reduite', bandeReduite);
+    // Rouverte dans la bande du haut, elle doit retrouver sa place mesurée.
+    if (bande && bande.classList.contains('ouverte')) poserLaBandeSurLeTiroir();
     const bouton = document.getElementById('lecture-reduire');
     if (bouton) {
         bouton.setAttribute('aria-pressed', bandeReduite ? 'true' : 'false');
@@ -4137,6 +4234,14 @@ function brancherLeLecteur() {
     brancherLaPoigneeDeLaBande();
     suivreLeTiroirDuBas();
     reduireLaBande(bandeReduite);
+    // LE LECTEUR CHANGE DE PLACE QUAND LA BANDE DU HAUT S'EN VA OU REVIENT —
+    // projection, écran entier, bandes rentrées : tout cela se dit par une
+    // classe du corps. On ne suit que pendant qu'il est ouvert.
+    const replacerSiOuvert = () => {
+        if (b('bande-lecture').classList.contains('ouverte')) poserLaBandeSurLeTiroir();
+    };
+    new MutationObserver(replacerSiOuvert).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    window.addEventListener('resize', replacerSiOuvert);
     const curseur = b('lecture-curseur');
     if (curseur) {
         curseur.addEventListener('input', () => {
@@ -30142,6 +30247,7 @@ const ATTENTE_DE_LA_TETE_MS = 2200;
 
 function equiperFenetre(el, cle, options) {
     if (!el || el.dataset.equipee) return;
+    if (estUnEcranDeSpectacle(el)) return;
 
     const juger = () => {
         delete el.dataset.fenAttente;
@@ -30295,6 +30401,28 @@ function nomDeLaFenetre(cle, el) {
 // Elles gardent donc leur voile et ne portent ni croix ni pleine vue : leurs
 // boutons sont les seules sorties, et chacune fait quelque chose. Le premier
 // écran avait la même croix et le même trou.
+// UN ÉCRAN DE SPECTACLE N'EST NI UNE FENÊTRE NI UN VOILE.
+//
+// « Le quiz ne se met pas en plein écran […] et puis tout se superpose. »
+// Le Tirage au sort lance son quiz sur un écran qui couvre TOUT : fond sombre,
+// colonne des élèves en lice à gauche, la roue ou le nom au milieu, « Correct »
+// et « Faux » en bas. Pour l'équipement commun, c'était un voile — il couvre
+// l'écran, il est teinté — portant une boîte : la colonne des élèves, haute de
+// l'écran et large de 280 pixels. Il l'a donc traité comme les autres : fond
+// retiré, colonne coiffée d'une barre de titre « ÉLÈVES EN LICE » avec sa
+// croix, le tout rangé à l'étage des fenêtres, SOUS la fenêtre du tirage.
+// Mesuré : le fond à « rgba(0, 0, 0, 0) », l'étage à 100 045, et le tableau,
+// ses bandes et la fenêtre du tirage visibles à travers le quiz.
+//
+// Un écran pareil n'a rien à recevoir : on n'y revient pas plus tard, on ne le
+// déplace pas, il EST l'écran le temps du jeu. L'outil le déclare donc —
+// « data-plein-ecran="1" » — et plus rien ne le touche, ni lui ni ce qu'il
+// contient.
+function estUnEcranDeSpectacle(el) {
+    return !!(el && el.nodeType === 1 && el.closest('[data-plein-ecran="1"]'));
+}
+window.estUnEcranDeSpectacle = estUnEcranDeSpectacle;
+
 const MODALES_SANS_BARRE = ['confirm-modal', 'custom-prompt-modal', 'astuce-modal', 'demo-invite',
     'restore-modal', 'premier-ecran'];
 
@@ -30344,6 +30472,7 @@ function ressembleAUnVoile(el) {
     // « rgba(0, 0, 0, 0) », l'en-tête réduit à 413 pixels et centré, et une
     // barre « En-tête » apparue au milieu de la feuille.
     if (el.dataset.equipee || el.classList.contains('fen-titree')) return false;
+    if (estUnEcranDeSpectacle(el)) return false;
     if (el.closest('#board, .toolbar, .drawer, #demo-barre, #demo-liste, .media-player-panel')) return false;
     const s = getComputedStyle(el);
     if (s.display === 'none' || s.visibility === 'hidden') return false;
@@ -30444,6 +30573,7 @@ function equiperLesModales(racine) {
     let posees = 0;
     voiles.forEach(voile => {
         if (MODALES_SANS_BARRE.includes(voile.id)) return;
+        if (estUnEcranDeSpectacle(voile)) return;
         if (getComputedStyle(voile).display === 'none') return;
         const boite = boiteDeLaModale(voile);
         if (!boite || boite.dataset.equipee) return;
@@ -58790,6 +58920,8 @@ function laFormeDUneFenetre(el) {
     // liste qu'on ferme en cliquant à côté, coiffée comme un logiciel.
     // ET LA LISTE DES BARRES RANGÉES, pour la même raison.
     if (el.id === 'edt-mot-du-cours' || el.id === 'bb-recherche' || el.id === 'bb-liste-barres') return false;
+    // Ni ce qui vit dans un écran de spectacle (voir « estUnEcranDeSpectacle »).
+    if (estUnEcranDeSpectacle(el)) return false;
     const s = getComputedStyle(el);
     if (s.display === 'none' || s.visibility === 'hidden') return false;
     // CE QUI PORTE UNE BARRE DE TITRE EST UNE FENÊTRE, MÊME POSÉE EN

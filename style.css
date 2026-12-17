@@ -17606,3 +17606,53 @@ body.disposition-nouvelle #drag-ghost {
 }
 .pdf-ou-toujours input { width: 18px; height: 18px; margin: 0; }
 .pdf-ou-renoncer { width: 100%; }
+
+/* =========================================================================
+   LE LECTEUR LOGÉ DANS LA BANDE DU HAUT (nouvelle disposition)
+   « Le lecteur est un peu caché par la barre » : il se posait sous la bande
+   du bas. Il prend maintenant le centre de la bande du haut, qui était vide
+   entre le nom du tableau et l'heure. Il y perd son habit de bande flottante
+   — ombre, cadre, poignée — et devient une rangée de la bande, centrée dans
+   la place que « logerLeLecteurEnHaut » mesure.
+   ========================================================================= */
+body.disposition-nouvelle #bande-lecture.dans-la-bande-haut,
+body.disposition-nouvelle #bande-lecture.dans-la-bande-haut.posee {
+    top: 0;
+    bottom: auto;
+    left: calc(var(--lec-debut, 260px) + var(--lec-place, 600px) / 2);
+    /* Un pixel de moins que la bande : son filet du bas reste visible. */
+    height: 37px;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: none;
+    padding: 0 6px;
+    gap: 4px;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--surface-pleine);
+    /* Au-dessus de la bande (999), qui ne se touche pas : le lecteur, lui,
+       se touche. */
+    z-index: 1000;
+    transform: translateX(-50%) translateY(-8px);
+}
+
+body.disposition-nouvelle #bande-lecture.dans-la-bande-haut.ouverte {
+    transform: translateX(-50%);
+}
+
+/* La poignée déplaçait une bande flottante : logée, elle n'a plus d'objet. */
+body.disposition-nouvelle #bande-lecture.dans-la-bande-haut #lecture-poignee { display: none; }
+
+/* Le rond de lecture tient dans trente-huit pixels. */
+body.disposition-nouvelle #bande-lecture.dans-la-bande-haut .lec-jouer { width: 30px; height: 30px; }
+
+/* ON SERRE PAR CRANS, du moins utile au plus utile : ce qui se lit, puis ce
+   qui se règle une fois, puis tout sauf lire et fermer. */
+#bande-lecture.lec-serre-1 .lec-note,
+#bande-lecture.lec-serre-1 .lec-duree { display: none !important; }
+#bande-lecture.lec-serre-2 .lec-vit-boite,
+#bande-lecture.lec-serre-2 .lec-choix { display: none !important; }
+#bande-lecture.lec-serre-3 > *:not(#lecture-jouer):not(#lecture-prec):not(#lecture-suiv):not(#lecture-fermer) {
+    display: none !important;
+}
