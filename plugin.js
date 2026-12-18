@@ -19806,17 +19806,195 @@ registerPlugin('tableStudioTool', 'Outils Profs', {
         window.addEventListener('pointercancel', (e) => this.onMouseUp(e));
         this.workspace.addEventListener('dblclick', (e) => this.onDoubleClick(e));
 
+        // LE BOUTON PREND L'OUTIL ; IL N'OUVRE PLUS L'ATELIER.
+        //
+        // « Le plugin tableau pour dessiner un tableau est une tannée ; ce
+        // serait mieux de pouvoir dessiner directement le tableau, changer
+        // les tailles. » Il ouvrait une fenêtre plein écran, un tableau de
+        // trois sur trois, et il fallait la refermer pour poser — puis viser
+        // la page. On tire maintenant un rectangle sur la page, comme un
+        // cadre : sa taille dit combien de colonnes et de lignes, on le voit
+        // pendant qu'on tire, et l'on écrit dans la première case dès qu'on
+        // lâche. L'atelier reste, pour ses modèles : « Modèles… » dans la
+        // barre du tableau.
         btn.addEventListener('click', (e) => {
             document.querySelectorAll('#bar-tools .btn, #bar-plugins .btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active'); setMode('tableStudio');
-            this.editingImage = null;
-            this.loadTemplate('simple');
-            this.viewport = { x: 100, y: 100 };
-            this.selStart = null; this.selEnd = null;
-            this.saveHistory(true);
-            this.open(); e.stopPropagation();
+            this.currentStamp = null;
+            this.trace = null;
+            if (typeof showToast === 'function') {
+                showToast('Tirez un rectangle : le tableau se dessine à sa taille. Un trait à travers un tableau y ajoute une ligne ou une colonne.');
+            }
+            e.stopPropagation();
         });
     },
+
+    // L'ATELIER, POUR SES MODÈLES : sur un tableau posé, il le reprend ;
+    // sinon il en propose un neuf, comme avant.
+    ouvrirLesModeles: function (imgObj) {
+        if (imgObj && imgObj.pluginData && imgObj.pluginData.state) { this.edit(imgObj); return; }
+        this.editingImage = null;
+        this.loadTemplate('simple');
+        this.viewport = { x: 100, y: 100 };
+        this.selStart = null; this.selEnd = null;
+        this.saveHistory(true);
+        this.open();
+    },
+
+    // ==================================================================
+    // DESSINER LE TABLEAU SUR LA PAGE
+    // ==================================================================
+    //
+    // Une case ordinaire fait cent dix sur quarante-six : la largeur d'un mot
+    // ou d'un nombre écrit en seize pixels, la hauteur d'une ligne de cahier
+    // et demie. Le rectangle tiré se partage en autant de cases de cette
+    // taille qu'il en contient, arrondi au plus proche — et jamais moins
+    // d'une. Un simple appui, sans tirer, pose un trois sur trois.
+    CASE_LARGE: 110,
+    CASE_HAUTE: 46,
+    trace: null,
+
+    grilleDuRectangle: function (w, h) {
+        return {
+            cols: Math.max(1, Math.min(12, Math.round(w / this.CASE_LARGE))),
+            rows: Math.max(1, Math.min(24, Math.round(h / this.CASE_HAUTE)))
+        };
+    },
+
+    // Le rectangle du geste, dans le repère du tableau, coins remis dans l'ordre.
+    rectangleDuTrace: function (t) {
+        return { x: Math.min(t.x0, t.x1), y: Math.min(t.y0, t.y1),
+                 w: Math.abs(t.x1 - t.x0), h: Math.abs(t.y1 - t.y0) };
+    },
+
+    // UN TRAIT, OU UN RECTANGLE ? Un trait est mince dans un sens et long
+    // dans l'autre. C'est la seule différence entre « dessiner un tableau »
+    // et « couper un tableau pour y ajouter une ligne » : on ne demande pas
+    // à l'enseignant de changer d'outil pour l'un ou l'autre.
+    estUnTrait: function (r) {
+        return Math.min(r.w, r.h) < 18 && Math.max(r.w, r.h) > 40;
+    },
+
+    // LE TABLEAU QUE LE TRAIT TRAVERSE, et où il le coupe : le trait doit
+    // commencer et finir HORS de la grille, et la traverser de part en part.
+    coupeDuTrait: function (t) {
+        const r = this.rectangleDuTrace(t);
+        if (!this.estUnTrait(r)) return null;
+        const horizontal = r.w >= r.h;
+        const liste = (typeof images !== 'undefined') ? images : [];
+        for (let i = liste.length - 1; i >= 0; i--) {
+            const o = liste[i];
+            if (!o || o.locked || !o.pluginData || o.pluginData.id !== 'tableStudioTool') continue;
+            const m = this.mesureDuTableau(o);
+            if (!m) continue;
+            if (horizontal) {
+                const y = (t.y0 + t.y1) / 2;
+                if (!(y > m.y0 && y < m.y1)) continue;
+                if (!(r.x < m.x0 && r.x + r.w > m.x1)) continue;
+                // La ligne coupée, et de quel côté de son milieu.
+                const v = (y - o.y) / m.ey - m.pad;
+                let d = 0;
+                for (let k = 0; k < m.etat.rows; k++) {
+                    const h = m.etat.rowH[k];
+                    if (v < d + h) {
+                        const idx = v < d + h / 2 ? k : k + 1;
+                        let bord = 0; for (let j = 0; j < idx; j++) bord += m.etat.rowH[j];
+                        return { obj: o, axe: 'y', idx, modele: k,
+                                 p: o.y + (m.pad + bord) * m.ey, m };
+                    }
+                    d += h;
+                }
+            } else {
+                const x = (t.x0 + t.x1) / 2;
+                if (!(x > m.x0 && x < m.x1)) continue;
+                if (!(r.y < m.y0 && r.y + r.h > m.y1)) continue;
+                const v = (x - o.x) / m.ex - m.pad;
+                let d = 0;
+                for (let k = 0; k < m.etat.cols; k++) {
+                    const w = m.etat.colW[k];
+                    if (v < d + w) {
+                        const idx = v < d + w / 2 ? k : k + 1;
+                        let bord = 0; for (let j = 0; j < idx; j++) bord += m.etat.colW[j];
+                        return { obj: o, axe: 'x', idx, modele: k,
+                                 p: o.x + (m.pad + bord) * m.ex, m };
+                    }
+                    d += w;
+                }
+            }
+        }
+        return null;
+    },
+
+    // L'état d'une grille neuve, de la taille du rectangle : les colonnes se
+    // partagent la largeur, les lignes la hauteur, et les traits sont ceux
+    // de l'atelier.
+    etatNeuf: function (rows, cols, largeur, hauteur) {
+        const memoire = this.state;
+        const lw = Math.max(24, largeur / cols), lh = Math.max(24, hauteur / rows);
+        this.state = { rows, cols,
+                       colW: Array.from({ length: cols }, () => Math.round(lw)),
+                       rowH: Array.from({ length: rows }, () => Math.round(lh)),
+                       cells: {}, hBorders: {}, vBorders: {} };
+        this.applyDefaultBorders();
+        const etat = JSON.parse(JSON.stringify(this.state));
+        this.state = memoire;
+        return etat;
+    },
+
+    // POSER LA GRILLE DESSINÉE, LA PRENDRE EN MAIN, ET ÉCRIRE DANS SA PREMIÈRE
+    // CASE. Le dessin se fait à la taille tirée : la marge de dix pixels du
+    // dessin est prise dedans, pour que le tableau tombe EXACTEMENT sur le
+    // rectangle qu'on a vu.
+    poserLaGrilleDessinee: function (rect, rows, cols) {
+        const pad = 10;
+        const etat = this.etatNeuf(rows, cols, Math.max(24 * cols, rect.w - pad * 2),
+                                   Math.max(24 * rows, rect.h - pad * 2));
+        const memoire = this.state, enCours = this.editingImage;
+        this.state = JSON.parse(JSON.stringify(etat));
+        this.editingImage = null;
+        const dessin = this.dessinDuTableau();
+        this.state = memoire; this.editingImage = enCours;
+        if (!dessin) return false;
+        createStampFromSVG(dessin, (stamp) => {
+            const obj = {
+                id: nextId++, x: rect.x, y: rect.y, w: stamp.w, h: stamp.h,
+                cx: 0, cy: 0, cw: stamp.w, ch: stamp.h,
+                src: stamp.src, z: globalZ++,
+                pluginData: { id: 'tableStudioTool', state: etat }
+            };
+            if (typeof imageCache !== 'undefined') imageCache[stamp.src] = stamp.img;
+            images.push(obj);
+            if (typeof saveState === 'function') saveState();
+            // LA GRILLE POSÉE EST PRISE EN MAIN, et l'on y écrit tout de
+            // suite : la première case s'ouvre, Tab passe à la suivante. On
+            // rend la main à la sélection, parce que c'est elle qui montre
+            // les séparations qu'on tire pour changer les tailles.
+            // Dans cet ordre : rendre la main à la sélection vide la sélection.
+            if (typeof setMode === 'function') setMode('pointer');
+            if (typeof selectedItems !== 'undefined') selectedItems = [{ type: 'image', id: obj.id }];
+            if (typeof draw === 'function') draw();
+            setTimeout(() => this.ecrireDansLaCase(obj, 0, 0), 60);
+        });
+        return true;
+    },
+
+    // AJOUTER LA LIGNE OU LA COLONNE QUE LE TRAIT A COUPÉE. Elle prend la
+    // taille de celle qu'on a coupée : une grille régulière reste régulière.
+    insererALaCoupe: function (coupe) {
+        return this.surCeTableau(coupe.obj, (vif) => {
+            this.state = vif;
+            if (coupe.axe === 'y') {
+                const h = vif.rowH[coupe.modele] || 46;
+                this.insertRow(coupe.idx);
+                vif.rowH[coupe.idx] = h;
+            } else {
+                const w = vif.colW[coupe.modele] || 110;
+                this.insertCol(coupe.idx);
+                vif.colW[coupe.idx] = w;
+            }
+        }, { taillePropre: true });
+    },
+
 
     edit: function (imgObj) {
         this.editingImage = imgObj;
@@ -20677,8 +20855,14 @@ registerPlugin('tableStudioTool', 'Outils Profs', {
         EditionSurLaGrille.ouvrirLeChamp(boite, cellule.t || '', {
             valider: (texte) => {
                 if (texte === (cellule.t || '')) return;
+                // UNE CASE ÉCRITE POUR LA PREMIÈRE FOIS PREND LES RÉGLAGES DE
+                // L'ATELIER — centrée dans les deux sens. Sans eux, le texte
+                // tombait dans le coin haut-gauche de la case, alors que la
+                // même case remplie dans l'atelier est centrée.
                 this.surCeTableau(imgObj, (vif) => {
-                    vif.cells[cle] = Object.assign({}, vif.cells[cle] || {}, { t: texte });
+                    const base = vif.cells[cle] || { t: '', v: false, bg: null, c: '#2d3436',
+                                                     b: false, u: false, aX: 'middle', aY: 'middle' };
+                    vif.cells[cle] = Object.assign({}, base, { t: texte });
                 });
             },
             suivante: (sens) => {
@@ -20737,7 +20921,13 @@ registerPlugin('tableStudioTool', 'Outils Profs', {
                   this.pointillerLesTraits(e, !this.traitsEnPointilles(e)); }) },
 
             { titre: 'La couleur des traits', couleur: this.couleurDesTraits(etat),
-              faire: (c) => this.surCeTableau(imgObj, (e) => { this.peindreLesTraits(e, c); }) }
+              faire: (c) => this.surCeTableau(imgObj, (e) => { this.peindreLesTraits(e, c); }) },
+
+            // L'ATELIER, POUR SES MODÈLES ET SES RÉGLAGES FINS : fusionner,
+            // colorier une case, choisir un gabarit. Le dessin au doigt fait
+            // le courant ; l'atelier garde le reste.
+            { titre: 'Ouvrir l\'atelier : modèles, couleurs des cases, fusions', texte: 'Modèles…',
+              faire: () => this.ouvrirLesModeles(imgObj) }
         ];
     },
 
@@ -20923,6 +21113,52 @@ registerPlugin('tableStudioTool', 'Outils Profs', {
     },
 
     onDraw: function (ctx) {
+        const t = this.trace;
+        if (t && typeof mode !== 'undefined' && mode === 'tableStudio') {
+            const z = (typeof zoom !== 'undefined' && zoom) || 1;
+            const r = this.rectangleDuTrace(t);
+            const coupe = this.coupeDuTrait(t);
+            ctx.save();
+            if (coupe) {
+                // LA LIGNE QUI VA NAÎTRE, EN ROUGE, LÀ OÙ ELLE NAÎTRA.
+                const m = coupe.m;
+                ctx.strokeStyle = '#e74c3c';
+                ctx.lineWidth = 3 / z;
+                ctx.setLineDash([8 / z, 5 / z]);
+                ctx.beginPath();
+                if (coupe.axe === 'y') { ctx.moveTo(m.x0, coupe.p); ctx.lineTo(m.x1, coupe.p); }
+                else { ctx.moveTo(coupe.p, m.y0); ctx.lineTo(coupe.p, m.y1); }
+                ctx.stroke();
+                this.etiquette(ctx, coupe.axe === 'y' ? '＋ une ligne' : '＋ une colonne',
+                               coupe.axe === 'y' ? m.x1 + 8 / z : coupe.p + 6 / z,
+                               coupe.axe === 'y' ? coupe.p - 12 / z : m.y0 - 26 / z, z, '#e74c3c');
+            } else if (this.estUnTrait(r)) {
+                // Un trait qui ne traverse rien : on le montre, sans promesse.
+                ctx.strokeStyle = 'rgba(99, 110, 114, 0.6)';
+                ctx.lineWidth = 2 / z;
+                ctx.setLineDash([6 / z, 5 / z]);
+                ctx.beginPath(); ctx.moveTo(t.x0, t.y0); ctx.lineTo(t.x1, t.y1); ctx.stroke();
+            } else if (r.w > 6 || r.h > 6) {
+                // LA GRILLE À VENIR, ET SON COMPTE.
+                const g = this.grilleDuRectangle(r.w, r.h);
+                ctx.fillStyle = 'rgba(108, 92, 231, 0.06)';
+                ctx.fillRect(r.x, r.y, r.w, r.h);
+                ctx.strokeStyle = '#6c5ce7';
+                ctx.lineWidth = 2 / z;
+                ctx.setLineDash([]);
+                ctx.strokeRect(r.x, r.y, r.w, r.h);
+                ctx.lineWidth = 1 / z;
+                ctx.strokeStyle = 'rgba(108, 92, 231, 0.55)';
+                ctx.beginPath();
+                for (let c = 1; c < g.cols; c++) { const x = r.x + r.w * c / g.cols; ctx.moveTo(x, r.y); ctx.lineTo(x, r.y + r.h); }
+                for (let l = 1; l < g.rows; l++) { const y = r.y + r.h * l / g.rows; ctx.moveTo(r.x, y); ctx.lineTo(r.x + r.w, y); }
+                ctx.stroke();
+                this.etiquette(ctx, g.cols + (g.cols > 1 ? ' colonnes' : ' colonne') + ' × '
+                               + g.rows + (g.rows > 1 ? ' lignes' : ' ligne'),
+                               r.x, r.y - 30 / z, z, '#6c5ce7');
+            }
+            ctx.restore();
+        }
         if (mode === 'tableStudio' && this.currentStamp && typeof mouseLogicalPos !== 'undefined' && mouseLogicalPos) {
             ctx.globalAlpha = 0.7;
             ctx.drawImage(this.currentStamp.img, mouseLogicalPos.x - this.currentStamp.w / 2, mouseLogicalPos.y - this.currentStamp.h / 2);
@@ -21001,7 +21237,27 @@ registerPlugin('tableStudioTool', 'Outils Profs', {
         }
     },
 
+    etiquette: function (ctx, texte, x, y, z, couleur) {
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.font = '700 ' + (14 / z) + 'px Nunito, system-ui, sans-serif';
+        const l = ctx.measureText(texte).width + 16 / z;
+        const h = 24 / z;
+        ctx.fillStyle = couleur;
+        if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(x, y, l, h, 12 / z); ctx.fill(); }
+        else ctx.fillRect(x, y, l, h);
+        ctx.fillStyle = '#ffffff';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(texte, x + 8 / z, y + h / 2 + 0.5 / z);
+        ctx.restore();
+    },
+
     onPointerMove: function (pos) {
+        if (this.trace) {
+            this.trace.x1 = pos.x; this.trace.y1 = pos.y;
+            if (typeof draw === 'function') draw();
+            return true;
+        }
         const g = this.glisseColonne;
         if (!g) return false;
         const depuis = (g.axe === 'y' ? pos.y : pos.x) - g.depart;
@@ -21013,6 +21269,26 @@ registerPlugin('tableStudioTool', 'Outils Profs', {
     },
 
     onPointerUp: function () {
+        if (this.trace) {
+            const t = this.trace;
+            this.trace = null;
+            const r = this.rectangleDuTrace(t);
+            const coupe = this.coupeDuTrait(t);
+            if (coupe) { this.insererALaCoupe(coupe); return true; }
+            if (this.estUnTrait(r)) {
+                if (typeof showToast === 'function') showToast('Pour ajouter une ligne, tracez le trait d\'un bord à l\'autre du tableau');
+                if (typeof draw === 'function') draw();
+                return true;
+            }
+            // UN APPUI SANS TIRER : un trois sur trois, à cet endroit.
+            if (r.w < 12 && r.h < 12) {
+                this.poserLaGrilleDessinee({ x: t.x0, y: t.y0, w: 3 * this.CASE_LARGE + 20, h: 3 * this.CASE_HAUTE + 20 }, 3, 3);
+                return true;
+            }
+            const g = this.grilleDuRectangle(r.w, r.h);
+            this.poserLaGrilleDessinee(r, g.rows, g.cols);
+            return true;
+        }
         const g = this.glisseColonne;
         if (!g) return false;
         this.glisseColonne = null;
@@ -21045,6 +21321,13 @@ registerPlugin('tableStudioTool', 'Outils Profs', {
                                        minimum: 24, bord, vif: bord };
                 return true;
             }
+        }
+        // LE TRACÉ COMMENCE. Le tampon d'un modèle passe avant : il reste posé
+        // d'un appui, comme avant.
+        if (mode === 'tableStudio' && !this.currentStamp) {
+            this.trace = { x0: pos.x, y0: pos.y, x1: pos.x, y1: pos.y };
+            if (typeof draw === 'function') draw();
+            return true;
         }
         if (mode === 'tableStudio' && this.currentStamp) {
             images.push({

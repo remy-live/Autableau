@@ -68,10 +68,9 @@ async function ouvrir(browser, disposition) {
     await page.waitForTimeout(900);   // l'équipement des fenêtres passe
     // UNE AUTRE FENÊTRE RESTE OUVERTE À CÔTÉ — Tableau Studio —, et le quiz
     // doit lui passer devant : c'est elle qui « se superposait ».
-    await page.evaluate(() => {
-        const b = document.querySelector('.btn[data-mode="tableStudio"]');
-        b.click();
-    });
+    // Le bouton « Tableau » prend maintenant un outil de dessin (chapitre
+    // 193) : l'atelier s'ouvre par ses modèles.
+    await page.evaluate(() => PluginManager.plugins.tableStudioTool.ouvrirLesModeles());
     await page.waitForTimeout(900);
     await page.evaluate(() => {
         DrawPlugin.sessionList = ['Alice', 'Bruno', 'Chloé', 'David', 'Emma', 'Farid']

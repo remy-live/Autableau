@@ -77,11 +77,14 @@ module.exports = async function (browser) {
     // s'ajoutent la taille des lettres et le style des traits : « c'est dans le
     // canvas qu'il serait pratique de pouvoir modifier en taille, en style, en
     // colonne le tableau. »
-    r.egal('huit gestes et une pastille de couleur paraissent',
+    // ET UN NEUVIÈME : « Modèles… », depuis que le bouton « Tableau » dessine
+    // la grille sur la page (chapitre 193) — c'est par là que l'atelier
+    // s'ouvre désormais.
+    r.egal('neuf gestes et une pastille de couleur paraissent',
         { combien: barre.boutons.length, couleur: barre.couleur, vue: barre.vue },
-        { combien: 8, couleur: '#2d3436', vue: 'flex' });
+        { combien: 9, couleur: '#2d3436', vue: 'flex' });
     r.verifie('et chacun dit ce qu\'il fait',
-        barre.titres.every(t => /ligne|colonne|lettres|traits/i.test(t)), JSON.stringify(barre.titres));
+        barre.titres.every(t => /ligne|colonne|lettres|traits|atelier/i.test(t)), JSON.stringify(barre.titres));
 
     const gestes = await page.evaluate(async () => {
         const appuyer = async (i) => {
@@ -121,7 +124,7 @@ module.exports = async function (browser) {
         barre: document.querySelectorAll('#quick-plugin-actions .qpa-btn').length
     }));
     r.egal('et la grille reste prise en main : la barre ne s\'en va pas entre deux gestes',
-        tenue, { selection: 1, cible: true, barre: 8 });
+        tenue, { selection: 1, cible: true, barre: 9 });
 
     // LA DERNIÈRE LIGNE NE SE RETIRE PAS. Une grille sans ligne n'est plus une
     // grille : le bouton s'éteint au lieu de la faire disparaître.
@@ -267,7 +270,7 @@ module.exports = async function (browser) {
                  rendue: document.querySelectorAll('#quick-plugin-actions .qpa-btn').length };
     });
     r.egal('verrouillée, la grille ne montre plus ses gestes ; déverrouillée, ils reviennent',
-        verrouillee, { verrouillee: 0, rendue: 8 });
+        verrouillee, { verrouillee: 0, rendue: 9 });
 
     await page.evaluate(() => {
         images.length = 0; selectedItems = [];
