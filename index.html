@@ -6,8 +6,8 @@
     <!-- CETTE PAGE-CI NE SE GARDE PAS EN CACHE.
          « Le lecteur de dictée a deux étages » — il ne les avait plus depuis
          des heures, mais le navigateur servait une page d'avant. Tout le
-         dépôt est protégé par des numéros de version — « style.css?v=315 »,
-         « script.js?v=531 » — et ces numéros sont écrits DANS CETTE PAGE.
+         dépôt est protégé par des numéros de version — « style.css?v=316 »,
+         « script.js?v=532 » — et ces numéros sont écrits DANS CETTE PAGE.
          Gardée en cache, elle réclame les anciens fichiers : le mécanisme
          entier ne sert alors à rien, et l'on croit un correctif absent quand
          il est simplement pas encore reçu. La page se revalide donc à chaque
@@ -28,29 +28,33 @@
          pixel. Et il ne bouge que par « transform » et « opacity », les seules
          propriétés que le navigateur anime sans attendre les scripts — un
          trait animé autrement se figerait justement pendant le chargement
-         qu'il est censé habiller. -->
+         qu'il est censé habiller.
+
+         LA PAGE BLANCHE. « Le bleu rayé, c'est bizarre. » Il était violet,
+         réglé comme un cahier, et s'effaçait sur un tableau blanc : un éclair
+         de couleur à chaque ouverture. Il est maintenant blanc comme le
+         tableau qui va paraître ; l'icône garde sa vague rouge, et le violet
+         ne reste que dans les trois points qui disent qu'on attend. -->
     <style>
         #ecran-de-chargement {
-            --edc-fond: #6c5ce7;
-            --edc-fond-bord: #4b3fd0;
-            --edc-encre: #ffffff;
-            --edc-encre-douce: rgba(255, 255, 255, 0.78);
-            --edc-reglure: rgba(255, 255, 255, 0.07);
+            --edc-fond: #ffffff;
+            --edc-fond-bord: #f3f3fb;
+            --edc-encre: #2d3436;
+            --edc-encre-douce: #636e72;
+            --edc-point: #6c5ce7;
             --edc-cadre: #2d3436;
             --edc-tableau: #ffffff;
             --edc-vague: #e74c3c;
             position: fixed; inset: 0; z-index: 2147483000;
             display: flex; align-items: center; justify-content: center;
-            background:
-                repeating-linear-gradient(to bottom, transparent 0 31px, var(--edc-reglure) 31px 32px),
-                radial-gradient(120% 90% at 50% 38%, var(--edc-fond) 0%, var(--edc-fond-bord) 100%);
+            /* Le dégradé seul, SANS « background-color » : un fond uni ferait
+               prendre l'écran pour le voile d'une modale, que l'équipement des
+               fenêtres dissout — il ne couvrirait plus rien. */
+            background: radial-gradient(110% 90% at 50% 40%, var(--edc-fond) 0%, var(--edc-fond-bord) 100%);
             color: var(--edc-encre);
             font-family: 'Nunito', 'Roboto', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
             transition: opacity .45s ease;
             -webkit-user-select: none; user-select: none;
-        }
-        @media (prefers-color-scheme: dark) {
-            #ecran-de-chargement { --edc-fond: #4b3fd0; --edc-fond-bord: #241c6b; --edc-reglure: rgba(255, 255, 255, 0.05); }
         }
         #ecran-de-chargement.edc-part { opacity: 0; pointer-events: none; }
         #ecran-de-chargement.edc-part .edc-scene { transform: scale(1.04); }
@@ -66,7 +70,7 @@
             position: relative; width: 168px; height: 118px;
             background: var(--edc-tableau);
             border: 7px solid var(--edc-cadre); border-radius: 12px;
-            box-shadow: 0 18px 40px rgba(20, 12, 80, 0.35);
+            box-shadow: 0 14px 34px rgba(108, 92, 231, 0.18);
             overflow: hidden;
         }
         #ecran-de-chargement .edc-pied {
@@ -92,20 +96,22 @@
             animation: edc-monte .6s .3s ease both;
         }
         #ecran-de-chargement .edc-auteur strong { color: var(--edc-encre); font-weight: 700; }
-        #ecran-de-chargement .edc-piste {
-            position: relative; width: 180px; height: 4px; margin-top: 22px;
-            border-radius: 2px; background: rgba(255, 255, 255, 0.22); overflow: hidden;
+        /* Trois points qui sautent l'un après l'autre : on attend, sans
+           barre qui prétende mesurer ce qui reste. */
+        #ecran-de-chargement .edc-points {
+            display: flex; gap: 9px; margin-top: 18px;
             animation: edc-monte .6s .45s ease both;
         }
-        #ecran-de-chargement .edc-lueur {
-            position: absolute; top: 0; bottom: 0; left: 0; width: 40%;
-            border-radius: 2px; background: var(--edc-encre);
-            animation: edc-glisse 1.15s ease-in-out infinite;
+        #ecran-de-chargement .edc-points i {
+            width: 10px; height: 10px; border-radius: 50%; background: var(--edc-point);
+            animation: edc-saute 1.1s ease-in-out infinite;
         }
+        #ecran-de-chargement .edc-points i:nth-child(2) { animation-delay: .15s; }
+        #ecran-de-chargement .edc-points i:nth-child(3) { animation-delay: .3s; }
         @keyframes edc-pose { from { opacity: 0; transform: translateY(10px) scale(.94); } to { opacity: 1; transform: none; } }
         @keyframes edc-trace { from { transform: scaleX(1); } to { transform: scaleX(0); } }
         @keyframes edc-monte { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-        @keyframes edc-glisse { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+        @keyframes edc-saute { 0%, 80%, 100% { transform: translateY(0); opacity: .35; } 40% { transform: translateY(-8px); opacity: 1; } }
         @media (max-width: 480px) {
             #ecran-de-chargement .edc-titre { font-size: 36px; }
             #ecran-de-chargement .edc-tableau { width: 140px; height: 98px; }
@@ -113,11 +119,11 @@
         @media (prefers-reduced-motion: reduce) {
             #ecran-de-chargement, #ecran-de-chargement * { animation: none !important; transition: none !important; }
             #ecran-de-chargement .edc-voile { transform: scaleX(0); }
-            #ecran-de-chargement .edc-lueur { left: 30%; }
+            #ecran-de-chargement .edc-points i { opacity: .7; }
         }
     </style>
 
-    <link rel="stylesheet" href="style.css?v=315">
+    <link rel="stylesheet" href="style.css?v=316">
 
     <!-- S'INSTALLER, POUR OUVRIR LES PDF DEPUIS WINDOWS.
          « Comment faire pour ouvrir un PDF par défaut avec Au Tableau, ou le
@@ -147,7 +153,7 @@
             </div>
             <h1 class="edc-titre">Au Tableau&nbsp;!</h1>
             <p class="edc-auteur">par <strong>Devoddère Rémy</strong></p>
-            <div class="edc-piste" aria-hidden="true"><div class="edc-lueur"></div></div>
+            <div class="edc-points" aria-hidden="true"><i></i><i></i><i></i></div>
         </div>
     </div>
     <script>
@@ -903,9 +909,15 @@
              morceaux, sur quelle page, et ce qui s'y trouve déjà. -->
         <!-- Il dit OÙ il pose : un bouton qui ne le dit pas se relit à chaque
              fois, et la phrase qui le détaille est maintenant sur la seconde
-             ligne, repliée. « Sur cette page » est devenu « sur la page » :
-             un mot de moins, le même sens. -->
-        <button class="bm-btn" id="bm-ranger">⇥ Tout poser sur la page</button>
+             ligne, repliée. « Sur cette page » est devenu « sur la page »,
+             puis « sur la page d'exercices » : « Tout poser sur cette page le
+             pose en fait sur une autre page. Il faudrait juste changer
+             l'intitulé du bouton. » On découpe en regardant le polycopié,
+             et les morceaux ne retombent jamais sur lui : ils vont à la page
+             d'exercices de ce document — celle où l'on est si c'est elle,
+             une page vide qui le devient, ou une neuve. Le nom reste fixe,
+             et il est vrai dans les trois cas. -->
+        <button class="bm-btn" id="bm-ranger">⇥ Tout poser sur la page d’exercices</button>
         <button class="bm-btn bm-mini bm-plus" id="bm-plus" aria-expanded="false"
             data-tooltip="La page du tableau, et ce que « Tout poser » va faire">⋯</button>
         <button class="bm-btn bm-vider" id="bm-vider" data-tooltip="Vider le tiroir — les morceaux déjà posés restent">✕</button>
@@ -4069,9 +4081,16 @@
         <span id="doc-annoter" style="display:none;">
             <button class="doc-btn doc-outil" id="doc-outil-main" data-mode="pointer"
                 data-tooltip="Sélection : reprendre le document en main">
+                <!-- Une MAIN, pas la flèche. « L'icône sélection reprendre en
+                     main le document devrait être une main » : le bouton dit
+                     ce qu'il fait — on reprend la feuille en main pour la
+                     déplacer —, et la flèche se confondait avec le curseur. -->
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M5 3l6.5 17 2.5-6.5 6.5-2.5z" />
+                    stroke-linecap="round" stroke-linejoin="round" class="icone-main">
+                    <path d="M18 11V6a2 2 0 0 0-4 0" />
+                    <path d="M14 10V4a2 2 0 0 0-4 0v2" />
+                    <path d="M10 10.5V6a2 2 0 0 0-4 0v8" />
+                    <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
                 </svg></button>
             <button class="doc-btn doc-outil" id="doc-outil-crayon" data-mode="freehand"
                 data-tooltip="Crayon : écrire à main levée sur le document">
@@ -4816,7 +4835,7 @@
     <!-- Le fond de carte du monde (Natural Earth, domaine public) est livré
          avec l'application : la géographie doit marcher sans connexion. -->
     <script src="./lib/maps/monde.js?v=1"></script>
-    <script src="script.js?v=531"></script>
+    <script src="script.js?v=532"></script>
     <script src="pc-figures.js?v=1"></script>
     <script src="plugin.js?v=148"></script>
     <script src="./lib/documents/documents.js?v=3"></script>

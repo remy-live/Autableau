@@ -3645,6 +3645,7 @@ function ouvrirLeLecteur(ouvrir) {
     const bande = document.getElementById('bande-lecture');
     if (bande) {
         if (lectureOuverte) poserLaBandeSurLeTiroir();
+        else document.body.classList.remove('lecteur-loge-en-haut');
         bande.classList.toggle('ouverte', lectureOuverte);
         // Logé dans la bande du haut, il se serre selon sa largeur — qui ne se
         // lit qu'une fois la bande affichée. Pas besoin de le redire ici :
@@ -3702,7 +3703,23 @@ window.ouvrirLeLecteur = ouvrirLeLecteur;
 const SERRAGES_DU_LECTEUR = ['lec-serre-1', 'lec-serre-2', 'lec-serre-3'];
 
 function leLecteurVaDansLaBandeDuHaut() {
-    if (!(window.dispositionNouvelle && window.dispositionNouvelle())) return false;
+    // ET DANS L'ANCIENNE DISPOSITION AUSSI. « J'ai l'impression que le lecteur
+    // n'a toujours pas la possibilité d'aller dans la barre du haut. » Il n'y
+    // allait que dans la nouvelle ; dans celle de tous les jours, il flottait
+    // en bas, posé sur la poignée du tiroir. Sa barre du haut, c'est la barre
+    // des catégories d'outils : pendant qu'on rejoue, les outils ne servent
+    // pas — le tableau refuse d'être touché —, le lecteur prend donc sa place,
+    // et elle revient quand on le ferme.
+    if (!(window.dispositionNouvelle && window.dispositionNouvelle())) {
+        if (typeof etatDuPleinEcran === 'function' && etatDuPleinEcran() > 0) return false;
+        // DÉPLACÉ À LA MAIN, IL RESTE OÙ ON L'A MIS : ici, la poignée garde
+        // son sens. On le ramène en haut en le tirant contre le bord haut, ou
+        // d'un double-clic sur la poignée.
+        const lecteur = document.getElementById('bande-lecture');
+        if (lecteur && lecteur.classList.contains('posee')) return false;
+        const barre = document.getElementById('bar-plugins');
+        return !!barre && getComputedStyle(barre).display !== 'none';
+    }
     // ON LIT LES CLASSES, PAS LE RECTANGLE : la bande glisse un quart de
     // seconde, et mesurée pendant le glissement elle serait à moitié là.
     const c = document.body.classList;
@@ -3757,6 +3774,9 @@ function poserLaBandeSurLeTiroir() {
     if (!bande) return;
     const enHaut = leLecteurVaDansLaBandeDuHaut();
     bande.classList.toggle('dans-la-bande-haut', enHaut);
+    // Le corps le sait : dans l'ancienne disposition, la barre des
+    // catégories s'efface pour lui laisser la place.
+    document.body.classList.toggle('lecteur-loge-en-haut', enHaut && lectureOuverte);
     if (enHaut) { logerLeLecteurEnHaut(bande); return; }
     SERRAGES_DU_LECTEUR.forEach(c => bande.classList.remove(c));
     if (bande.classList.contains('posee')) return;   // déplacée à la main : elle reste où on l'a mise
@@ -3848,6 +3868,8 @@ function poserLeTiroirDesMorceaux() {
     const auBord = auRail || auCoin;
     const etaitContreLeRail = bande.classList.contains('contre-le-rail');
     bande.classList.toggle('contre-le-rail', auBord);
+    // Les vignettes changent de forme avec le tiroir : leur fenêtre suit.
+    if (typeof cadrerLesVignettes === 'function') cadrerLesVignettes();
     if (auBord) {
         // ET LA PLACE QU'ON LUI AVAIT DONNÉE À LA MAIN L'ATTEND AU RETOUR. Le
         // tiroir se déplace à la poignée, et cette place vit dans ses styles en
@@ -4054,18 +4076,48 @@ function brancherLaPoigneeDeLaBande() {
         bande.classList.add('en-deplacement');
         e.preventDefault();
     });
+    // LA BARRE DU HAUT EST UNE PLACE OÙ L'ON PEUT LE POSER (ancienne
+    // disposition). « Le lecteur n'a toujours pas la possibilité d'aller dans
+    // la barre du haut. » Il y va de lui-même ; tiré ailleurs, il y reste ;
+    // et pendant qu'on le tire, la place du haut se dessine — on la voit, on
+    // l'y lâche, il s'y loge.
+    const ancienne = () => !(window.dispositionNouvelle && window.dispositionNouvelle());
+    const CONTRE_LE_HAUT = 28;
+    const cible = () => {
+        let c = document.getElementById('lecteur-cible-haut');
+        if (!c) {
+            c = document.createElement('div');
+            c.id = 'lecteur-cible-haut';
+            c.setAttribute('aria-hidden', 'true');
+            c.textContent = 'Lâchez ici : le lecteur se loge dans la barre du haut';
+            document.body.appendChild(c);
+        }
+        return c;
+    };
     poignee.addEventListener('pointermove', (e) => {
         if (!prise) return;
         // Quelques pixels de jeu : un double-clic ne doit pas déplacer la bande.
         if (!prise.bouge && Math.abs(e.movementX) + Math.abs(e.movementY) < 1) return;
+        const premier = !prise.bouge;
         prise.bouge = true;
         poserLaBandeA(e.clientX - prise.dx, e.clientY - prise.dy);
+        if (ancienne()) {
+            // Sorti de la barre du haut, il la lui rend aussitôt.
+            if (premier) poserLaBandeSurLeTiroir();
+            const c = cible();
+            c.classList.add('montree');
+            c.classList.toggle('visee', e.clientY < CONTRE_LE_HAUT);
+        }
     });
     const lacher = (e) => {
         if (!prise) return;
         try { poignee.releasePointerCapture(e.pointerId); } catch (err) { /* déjà relâché */ }
+        const contreLeHaut = prise.bouge && ancienne() && e.clientY < CONTRE_LE_HAUT;
         prise = null;
         bande.classList.remove('en-deplacement');
+        const c = document.getElementById('lecteur-cible-haut');
+        if (c) c.classList.remove('montree', 'visee');
+        if (contreLeHaut) replacerLaBande();
     };
     poignee.addEventListener('pointerup', lacher);
     poignee.addEventListener('pointercancel', lacher);
@@ -24266,20 +24318,36 @@ function majLeTiroirDesMorceaux() {
         const img = imageCache[m.src];
         const NW = (img && img.naturalWidth) || m.cw;
         const NH = (img && img.naturalHeight) || m.ch;
-        const H = 56;
-        const k = H / m.ch;
         const vignette = document.createElement('div');
         vignette.className = 'bm-vignette';
         vignette.dataset.id = String(m.id);
+        // Au tableau ordinaire, la vignette prend la forme du morceau : 56 de
+        // haut, 112 de large au plus.
+        const k = Math.min(56 / m.ch, 112 / m.cw);
         vignette.style.width = Math.max(24, Math.min(112, Math.round(m.cw * k))) + 'px';
+        vignette.dataset.cw = String(m.cw);
+        vignette.dataset.ch = String(m.ch);
         vignette.title = `${m.nom} — page ${m.page} · glissez-le sur le tableau`;
+        // LA FENÊTRE A LA FORME DU MORCEAU, ET L'IMAGE S'Y CALE EN PROPORTIONS.
+        //
+        // « Ce qui se met dans le ciseau en haut à droite ne correspond pas au
+        // bout coupé. » L'image était réglée en pixels pour une vignette de
+        // 56 de haut ; ouvert depuis le coin, le tiroir l'étire à toute sa
+        // largeur et 86 de haut — la vignette montrait alors, autour du
+        // morceau, la page d'où il venait. L'image se place désormais en
+        // pourcentages de la fenêtre, qui seule se mesure à la vignette :
+        // quelle que soit la taille de celle-ci, on voit le morceau, rien que
+        // lui.
+        const fenetre = document.createElement('div');
+        fenetre.className = 'bm-cadre';
         const el = document.createElement('img');
         el.src = m.src;
-        el.style.width = (NW * k) + 'px';
-        el.style.height = (NH * k) + 'px';
-        el.style.left = (-m.cx * k) + 'px';
-        el.style.top = (-m.cy * k) + 'px';
-        vignette.appendChild(el);
+        el.style.width = (NW / m.cw * 100) + '%';
+        el.style.height = (NH / m.ch * 100) + '%';
+        el.style.left = (-m.cx / m.cw * 100) + '%';
+        el.style.top = (-m.cy / m.ch * 100) + '%';
+        fenetre.appendChild(el);
+        vignette.appendChild(fenetre);
         // Le repérage automatique en range parfois un de trop — un pied de
         // page, un bandeau d'en-tête. On le jette d'un doigt, sans toucher aux
         // autres.
@@ -24293,8 +24361,32 @@ function majLeTiroirDesMorceaux() {
         vignette.appendChild(jeter);
         rail.appendChild(vignette);
     });
+    cadrerLesVignettes();
     brancherLesVignettes();
 }
+
+// La fenêtre de chaque vignette tient dans la vignette sans la déformer :
+// centrée, à la plus grande taille où le morceau entre tout entier. Elle se
+// recalcule quand le tiroir change de forme — collé au bord, il est plus
+// large et plus haut.
+function cadrerLesVignettes() {
+    const bande = document.getElementById('bande-morceaux');
+    const auBord = !!(bande && bande.classList.contains('contre-le-rail'));
+    document.querySelectorAll('#bm-rail .bm-vignette').forEach(v => {
+        const f = v.querySelector('.bm-cadre');
+        const cw = +v.dataset.cw, ch = +v.dataset.ch;
+        if (!f || !(cw > 0) || !(ch > 0)) return;
+        // Caché, le tiroir ne se mesure pas : on prend alors les tailles que
+        // la feuille de style lui donne (196 × 86 au bord, sinon la largeur
+        // posée sur la vignette et 56 de haut).
+        const W = v.clientWidth || (auBord ? 196 : parseFloat(v.style.width) || 112);
+        const H = v.clientHeight || (auBord ? 86 : 56);
+        const k = Math.min(W / cw, H / ch);
+        f.style.width = (cw * k) + 'px';
+        f.style.height = (ch * k) + 'px';
+    });
+}
+window.cadrerLesVignettes = cadrerLesVignettes;
 
 // CE QU'ON A JETÉ NE REVIENT PAS. « ⌁ Repérer » relit la page et retrouve
 // évidemment les mêmes blocs : on jetait le bandeau d'en-tête, on relançait le
@@ -25357,12 +25449,21 @@ function majLeBoutonPoser() {
     const b = document.getElementById('bm-ranger');
     if (!b) return;
     const occupe = (typeof boiteDuTravail === 'function') && !!boiteDuTravail();
-    b.setAttribute('data-tooltip', occupe
-        ? 'Vider le tiroir sur la page où vous êtes — ce qui s’y trouve déjà se range avec'
-        : 'Vider le tiroir sur la page où vous êtes, qui est vide');
+    const combien = (typeof morceauxEnAttente !== 'undefined') ? morceauxEnAttente.length : 0;
+    // L'INFOBULLE NON PLUS NE DIT PLUS « LA PAGE OÙ VOUS ÊTES ». Elle le
+    // disait toujours, alors que depuis la page du polycopié les morceaux
+    // partent ailleurs : c'était le même mensonge que l'ancien libellé.
+    const ici = (typeof destinationDesMorceaux === 'function' && combien)
+        ? destinationDesMorceaux(morceauxEnAttente[0]) : null;
+    b.setAttribute('data-tooltip', ici && ici.neuve
+        ? 'Vider le tiroir sur une page d’exercices neuve, ouverte juste après celle-ci'
+        : ici && !ici.surPlace
+            ? 'Vider le tiroir sur la page d’exercices de ce document — on vous y emmène'
+            : occupe
+                ? 'Vider le tiroir sur la page où vous êtes — ce qui s’y trouve déjà se range avec'
+                : 'Vider le tiroir sur la page où vous êtes, qui est vide');
     const mot = document.getElementById('bm-explique');
     if (!mot) return;
-    const combien = (typeof morceauxEnAttente !== 'undefined') ? morceauxEnAttente.length : 0;
     if (!combien) {
         mot.textContent = 'Le tiroir est vide : découpez d’abord un morceau dans un document.';
         return;

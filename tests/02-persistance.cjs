@@ -1237,9 +1237,11 @@ module.exports = async function (browser) {
     r.verifie('et ne mange pas la moitié de l\'écran',
         taille.l < 800, `${taille.l} px de large`);
 
-    // ELLE SUIT LE TIROIR DU BAS. La mesure n'était prise qu'à l'ouverture du
-    // lecteur : replier le tiroir ensuite laissait la bande flotter loin du
-    // bord, et le rouvrir la faisait chevaucher les boutons.
+    // ELLE EST LOGÉE DANS LA BARRE DU HAUT, et le tiroir du bas ne la bouge
+    // plus. Elle le suivait quand elle flottait au-dessus de lui ; « le
+    // lecteur n'a toujours pas la possibilité d'aller dans la barre du
+    // haut » : elle y va maintenant d'elle-même, à la place des catégories
+    // d'outils, qui ne servent pas pendant qu'on rejoue.
     const tiroirOuvert = await boiteDeLaBande();
     await page.evaluate(() => toggleBottomDrawer());
     await page.waitForTimeout(700);
@@ -1247,12 +1249,11 @@ module.exports = async function (browser) {
     await page.evaluate(() => toggleBottomDrawer());
     await page.waitForTimeout(700);
     const tiroirRouvert = await boiteDeLaBande();
-    r.verifie('le tiroir se ferme, la bande descend',
-        tiroirFerme.bas < tiroirOuvert.bas - 40,
-        `${tiroirOuvert.bas} px du bas → ${tiroirFerme.bas} px`);
-    r.verifie('le tiroir remonte, la bande remonte avec lui',
-        Math.abs(tiroirRouvert.bas - tiroirOuvert.bas) <= 2,
-        `${tiroirFerme.bas} px → ${tiroirRouvert.bas} px, attendu ${tiroirOuvert.bas}`);
+    r.verifie('la bande est logée en haut, contre le bord',
+        tiroirOuvert.y === 0, JSON.stringify(tiroirOuvert));
+    r.verifie('le tiroir du bas, fermé puis rouvert, ne la bouge pas',
+        tiroirFerme.y === tiroirOuvert.y && tiroirRouvert.y === tiroirOuvert.y,
+        `${tiroirOuvert.y} → ${tiroirFerme.y} → ${tiroirRouvert.y}`);
 
     // ON LA DÉPLACE PAR SA POIGNÉE, et elle cesse alors de suivre le tiroir :
     // une place choisie à la main ne doit pas être reprise.
@@ -1263,7 +1264,8 @@ module.exports = async function (browser) {
     let poignee = await priseDeLaPoignee();
     await page.mouse.move(poignee.x, poignee.y);
     await page.mouse.down();
-    await page.mouse.move(320, 210, { steps: 12 });
+    // Loin de sa place, qui est maintenant le bord haut : vers le milieu.
+    await page.mouse.move(320, 410, { steps: 12 });
     await page.mouse.up();
     await page.waitForTimeout(250);
     const deplacee = await boiteDeLaBande();
@@ -1279,6 +1281,10 @@ module.exports = async function (browser) {
     r.egal('une fois déplacée, le tiroir ne la reprend plus',
         deplaceeEtTiroir.y, deplacee.y);
 
+    r.verifie('déplacée, elle rend la barre du haut',
+        await page.evaluate(() => !document.body.classList.contains('lecteur-loge-en-haut')
+            && getComputedStyle(document.getElementById('bar-plugins')).visibility !== 'hidden'));
+
     poignee = await priseDeLaPoignee();
     await page.mouse.dblclick(poignee.x, poignee.y);
     await page.waitForTimeout(400);
@@ -1286,6 +1292,35 @@ module.exports = async function (browser) {
     r.verifie('un double-clic sur la poignée la remet à sa place',
         Math.abs(remise.y - tiroirOuvert.y) <= 2 && Math.abs(remise.bas - tiroirOuvert.bas) <= 2,
         JSON.stringify({ remise, attendu: tiroirOuvert }));
+
+    // ET ON L'Y RAMÈNE EN LA TIRANT CONTRE LE BORD HAUT : la place se dessine
+    // pendant qu'on tire, et l'on y lâche la bande.
+    poignee = await priseDeLaPoignee();
+    await page.mouse.move(poignee.x, poignee.y);
+    await page.mouse.down();
+    await page.mouse.move(360, 300, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    const libre = await boiteDeLaBande();
+    poignee = await priseDeLaPoignee();
+    await page.mouse.move(poignee.x, poignee.y);
+    await page.mouse.down();
+    await page.mouse.move(400, 60, { steps: 8 });
+    await page.mouse.move(400, 6, { steps: 6 });
+    const cibleVue = await page.evaluate(() => {
+        const c = document.getElementById('lecteur-cible-haut');
+        return { montree: !!c && c.classList.contains('montree'), visee: !!c && c.classList.contains('visee') };
+    });
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    const rentree = await boiteDeLaBande();
+    r.egal('tirée vers le haut, la place du haut se montre et s\'allume', cibleVue, { montree: true, visee: true });
+    r.verifie('lâchée contre le bord haut, elle s\'y loge de nouveau',
+        libre.y > 100 && rentree.y === tiroirOuvert.y && rentree.x === tiroirOuvert.x,
+        JSON.stringify({ libre, rentree, attendu: tiroirOuvert }));
+    r.egal('et la place du haut s\'efface',
+        await page.evaluate(() => { const c = document.getElementById('lecteur-cible-haut'); return !!c && c.classList.contains('montree'); }),
+        false);
 
     // RÉDUITE, IL NE RESTE QUE LA LECTURE.
     await page.click('#lecture-reduire');

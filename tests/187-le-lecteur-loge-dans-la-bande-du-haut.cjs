@@ -151,15 +151,23 @@ module.exports = async function (browser) {
     }
 
     // =====================================================================
-    // 5. L'ANCIENNE DISPOSITION NE CHANGE PAS
+    // 5. L'ANCIENNE DISPOSITION : IL PREND LA PLACE DE LA BARRE DU HAUT
     // =====================================================================
+    //
+    // Ce chapitre gardait qu'elle ne changeait pas — il flottait au-dessus du
+    // tiroir. « J'ai l'impression que le lecteur n'a toujours pas la
+    // possibilité d'aller dans la barre du haut » : c'est dans cette
+    // disposition-là qu'on l'attendait. Le chapitre 192 garde le détail.
     {
         const { context, page, erreurs } = await ouvrir(browser, 'ancienne', 1280);
         const m = await page.evaluate(() => MESURE());
-        r.verifie('ancienne : il flotte, hors d\'une bande du haut', m.ouverte && !m.enHaut, JSON.stringify(m.lec));
-        r.verifie('ancienne : il se pose au-dessus du tiroir du bas',
+        r.verifie('ancienne : il se loge en haut, collé au bord', m.ouverte && m.enHaut && Math.abs(m.lec.t) < 1,
+            JSON.stringify(m.lec));
+        r.verifie('ancienne : loin du tiroir du bas',
             !m.tiroir || m.lec.b <= m.tiroir.t + 0.5, JSON.stringify({ lec: m.lec, tiroir: m.tiroir }));
-        r.verifie('ancienne : la poignée est là', m.visibles.includes('lecture-poignee'), m.visibles.join(','));
+        // La poignée reste : c'est par elle qu'on le sort de la barre, ou
+        // qu'on l'y ramène (chapitres 02 et 192).
+        r.verifie('ancienne : logé, il garde sa poignée', m.visibles.includes('lecture-poignee'), m.visibles.join(','));
         r.egal('aucune erreur (ancienne)', erreurs.slice(0, 3), []);
         await context.close();
     }

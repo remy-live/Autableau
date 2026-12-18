@@ -3754,8 +3754,13 @@ module.exports = async function (browser) {
                  bulle: [t.x, t.y, t.width, t.height].map(Math.round),
                  tiroir: [b.x, b.y, b.width, b.height].map(Math.round) };
     });
+    // 720 et non plus 640 : le bouton dit maintenant « sur la page
+    // d'exercices » — « Tout poser sur cette page le pose en fait sur une
+    // autre page » —, onze lettres de plus, soixante-cinq pixels. Un libellé
+    // vrai vaut ces pixels ; le tiroir reste sur une ligne, à peine plus de
+    // la moitié d'un écran de 1280.
     r.verifie('LE TIROIR TIENT SUR UNE LIGNE, et ne mange plus le quart du bas',
-        !tiroirCompact.rien && tiroirCompact.ferme.h <= 86 && tiroirCompact.ferme.l <= 640,
+        !tiroirCompact.rien && tiroirCompact.ferme.h <= 86 && tiroirCompact.ferme.l <= 720,
         JSON.stringify(tiroirCompact.ferme));
     // Avant : six boutons et vingt-deux mots, dont deux phrases entières.
     r.verifie('il ne porte que ce qui sert à prendre un morceau : quatre boutons, six mots',

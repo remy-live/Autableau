@@ -12124,6 +12124,17 @@ body.colonne-ecartee-du-volet #system-toolbar-main { margin-left: var(--ecart-du
 }
 
 .bm-vignette:hover { border-color: #6c5ce7; box-shadow: 0 3px 10px rgba(108, 92, 231, 0.25); }
+/* La fenêtre a la forme du morceau, centrée dans la vignette ; l'image s'y
+   place en pourcentages (voir majLeTiroirDesMorceaux). Une vignette plus
+   grande que le morceau montre du blanc autour, jamais la page voisine. */
+.bm-vignette .bm-cadre {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    overflow: hidden;
+    pointer-events: none;
+}
 .bm-vignette img { position: absolute; left: 0; top: 0; max-width: none; pointer-events: none; }
 .bm-vignette.enMain { opacity: 0.35; }
 
@@ -17646,6 +17657,58 @@ body.disposition-nouvelle #bande-lecture.dans-la-bande-haut #lecture-poignee { d
 
 /* Le rond de lecture tient dans trente-huit pixels. */
 body.disposition-nouvelle #bande-lecture.dans-la-bande-haut .lec-jouer { width: 30px; height: 30px; }
+
+/* DANS L'ANCIENNE DISPOSITION, IL PREND LA PLACE DE LA BARRE DU HAUT.
+   « Le lecteur n'a toujours pas la possibilité d'aller dans la barre du
+   haut. » Pendant qu'on rejoue, les catégories d'outils ne servent à rien :
+   le tableau ne se touche pas. Le lecteur descend donc du bord haut, avec
+   l'habit de cette barre — collé au bord, coins arrondis en bas —, centré
+   entre la boîte des classes et le coin de l'écran, et la barre revient
+   quand on le ferme. */
+body:not(.disposition-nouvelle) #bande-lecture.dans-la-bande-haut,
+body:not(.disposition-nouvelle) #bande-lecture.dans-la-bande-haut.posee {
+    top: 0;
+    bottom: auto;
+    left: calc(var(--lec-debut, 90px) + var(--lec-place, 900px) / 2);
+    width: max-content;
+    max-width: none;
+    border: 2px solid var(--ink, #2d3436);
+    border-top: none;
+    border-radius: 0 0 14px 14px;
+    z-index: 1000;
+    transform: translateX(-50%) translateY(-10px);
+}
+body:not(.disposition-nouvelle) #bande-lecture.dans-la-bande-haut.ouverte {
+    transform: translateX(-50%);
+}
+/* La poignée reste : tiré par elle, il quitte la barre et flotte où on le
+   lâche ; tiré contre le bord haut, il y revient. */
+#lecteur-cible-haut {
+    position: fixed;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 999;
+    display: none;
+    padding: 12px 22px;
+    border: 2px dashed #6c5ce7;
+    border-top: none;
+    border-radius: 0 0 14px 14px;
+    background: rgba(108, 92, 231, 0.08);
+    color: #4b3fd0;
+    font-size: 13px;
+    font-weight: 700;
+    pointer-events: none;
+    white-space: nowrap;
+}
+#lecteur-cible-haut.montree { display: block; }
+#lecteur-cible-haut.visee { background: rgba(108, 92, 231, 0.22); border-style: solid; }
+/* Effacée, pas retirée : « display » reste, c'est lui que le lecteur lit
+   pour savoir si la barre est là. */
+body.lecteur-loge-en-haut:not(.disposition-nouvelle) #bar-plugins {
+    visibility: hidden;
+    pointer-events: none;
+}
 
 /* ON SERRE PAR CRANS, du moins utile au plus utile : ce qui se lit, puis ce
    qui se règle une fois, puis tout sauf lire et fermer. */
